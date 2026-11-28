@@ -14,7 +14,22 @@ import {
 } from "nsh/updater";
 import nshConfig from "./nsh.json";
 import { fetchMergedReleaseNotes, type GitHubReleaseItem } from "./updaterNotes";
+import {
+  globalUpdateReceived,
+  globalUpdateSpeedBps,
+  globalUpdateTotal,
+  recordUpdateTransfer as noteUpdateTransfer,
+  resetUpdateTransfer as clearUpdateTransfer,
+} from "./updaterTransfer";
 import { isNativeHost } from "./youtube/host";
+
+export {
+  globalUpdateReceived,
+  globalUpdateSpeedBps,
+  globalUpdateTotal,
+} from "./updaterTransfer";
+
+/** Byte progress and per-second speed: desktop/updaterTransfer.ts */
 
 export type { AppUpdate, PackageUpdate, UpdateProgress };
 
@@ -74,6 +89,22 @@ export const globalUpdateResult = signal<UpdateCheckResult | null>(null);
 export const globalUpdateModalOpen = signal<boolean>(false);
 export const globalUpdateStatus = signal<UpdateStatus>("idle");
 export const globalUpdateProgress = signal<number>(0);
+
+export function resetUpdateTransfer(): void {
+  clearUpdateTransfer();
+  globalUpdateProgress.set(0);
+}
+
+export function recordUpdateTransfer(
+  progress: UpdateProgress,
+  now = Date.now(),
+): void {
+  noteUpdateTransfer(progress, now);
+  const total = globalUpdateTotal();
+  if (total) {
+    globalUpdateProgress.set(Math.min(1, globalUpdateReceived() / total));
+  }
+}
 export const globalUpdateChecking = signal<boolean>(false);
 export const globalUpdateApplying = signal<boolean>(false);
 export const globalUpdateError = signal<string | null>(null);
@@ -144,14 +175,12 @@ export async function runGlobalApplyUpdate(): Promise<void> {
   if (!res || !res.hasUpdate || globalUpdateApplying()) return;
   globalUpdateApplying.set(true);
   globalUpdateStatus.set("downloading");
-  globalUpdateProgress.set(0);
+  resetUpdateTransfer();
   globalUpdateError.set(null);
 
   try {
-    await applyUpdate(res, ({ received, total }) => {
-      if (total && total > 0) {
-        globalUpdateProgress.set(Math.min(1, received / total));
-      }
+    await applyUpdate(res, (progress) => {
+      recordUpdateTransfer(progress);
     });
     globalUpdateStatus.set("restarting");
   } catch (err: unknown) {
