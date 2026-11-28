@@ -16,6 +16,9 @@ struct VideoStageView: View {
     let sentenceLength: SentenceLengthMode
     let blockerEnabled: Bool
     @Binding var blockerRect: SubtitleBlockerRect
+    let stageSize: CGSize
+    let showLayoutToggle: Bool
+    let layoutMode: PlayerLayoutMode
     let theme: EarTheme
     let copy: AppCopy
 
@@ -24,6 +27,7 @@ struct VideoStageView: View {
     let onSeek: (Double) -> Void
     let onToggleMute: () -> Void
     let onFullscreen: () -> Void
+    let onToggleLayout: () -> Void
     let onChangeSentenceLength: (SentenceLengthMode) -> Void
     let onToggleBlocker: (Bool) -> Void
     let onCommitBlockerRect: (SubtitleBlockerRect) -> Void
@@ -36,18 +40,9 @@ struct VideoStageView: View {
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var showOverlay: Bool { !isPlaying || controlsVisible }
 
-    private func stageHeight(for width: CGFloat) -> CGFloat {
-        let screenHeight = UIScreen.main.bounds.height
-        let maxHeight = screenHeight * 0.38
-        guard let aspect = item?.mediaAspect, aspect > 0 else {
-            return min(width * 9.0 / 16.0, maxHeight)
-        }
-        return min(width / CGFloat(aspect), maxHeight)
-    }
-
     var body: some View {
-        let width = UIScreen.main.bounds.width
-        let height = stageHeight(for: width)
+        let width = max(1, stageSize.width)
+        let height = max(1, stageSize.height)
 
         ZStack {
             Color.black
@@ -191,6 +186,20 @@ struct VideoStageView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+            if showLayoutToggle {
+                Button {
+                    onToggleLayout()
+                    bumpAutoHide()
+                } label: {
+                    Image(systemName: layoutMode == .side ? "rectangle.split.1x2" : "rectangle.split.2x1")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(.black.opacity(0.45), in: Circle())
+                }
+                .accessibilityLabel(layoutMode == .side ? copy.switchToStackedLayout : copy.switchToSideLayout)
+            }
 
             Menu {
                 Picker(copy.sentenceLength, selection: Binding(

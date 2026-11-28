@@ -2,35 +2,95 @@ import SwiftUI
 
 @main
 struct EarApp: App {
-    @Environment(\.scenePhase) private var scenePhase
     @State private var engine = MirrorEngine()
-    @State private var incomingPairPayload: PairPayload?
+    @State private var sceneCoordinator = AppSceneCoordinator()
 
     var body: some Scene {
         WindowGroup {
-            LibraryView(
+            EarSceneRootView(
                 engine: engine,
-                incomingPairPayload: $incomingPairPayload
+                coordinator: sceneCoordinator
             )
             .preferredColorScheme(engine.settings.appearance.colorScheme)
             .tint(engine.settings.accent.color)
-            .task {
-                await engine.hydrate()
-                await engine.pollAllMacs()
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(5))
-                    if scenePhase == .active && !engine.macs.isEmpty {
-                        await engine.pollAllMacs()
-                    }
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class AppSceneCoordinator {
+    private var activeScenes: Set<UUID> = []
+    private var foregroundScenes: Set<UUID> = []
+    private var pollingTask: Task<Void, Never>?
+
+    var hasActiveScene: Bool { !activeScenes.isEmpty }
+
+    func startIfNeeded(engine: MirrorEngine) {
+        guard pollingTask == nil else { return }
+        pollingTask = Task { @MainActor [weak self] in
+            await engine.hydrate()
+            await engine.pollAllMacs()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self else { return }
+                if self.hasActiveScene && !engine.macs.isEmpty {
+                    await engine.pollAllMacs()
                 }
             }
-            .onChange(of: scenePhase) { _, phase in
-                engine.setAppLifecycle(isBackground: phase == .background)
-            }
-            .onOpenURL { url in
-                if let payload = MirrorValidation.parsePairUrl(url.absoluteString) {
-                    incomingPairPayload = payload
-                }
+        }
+    }
+
+    func updateScene(_ id: UUID, phase: ScenePhase, engine: MirrorEngine) {
+        switch phase {
+        case .active:
+            activeScenes.insert(id)
+            foregroundScenes.insert(id)
+        case .inactive:
+            activeScenes.remove(id)
+            foregroundScenes.insert(id)
+        case .background:
+            activeScenes.remove(id)
+            foregroundScenes.remove(id)
+        @unknown default:
+            break
+        }
+        engine.setAppLifecycle(isBackground: foregroundScenes.isEmpty)
+    }
+
+    func removeScene(_ id: UUID, engine: MirrorEngine) {
+        activeScenes.remove(id)
+        foregroundScenes.remove(id)
+        engine.setAppLifecycle(isBackground: foregroundScenes.isEmpty)
+    }
+}
+
+private struct EarSceneRootView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    let engine: MirrorEngine
+    let coordinator: AppSceneCoordinator
+
+    @State private var sceneId = UUID()
+    @State private var incomingPairPayload: PairPayload?
+
+    var body: some View {
+        LibraryView(
+            engine: engine,
+            incomingPairPayload: $incomingPairPayload
+        )
+        .task {
+            coordinator.updateScene(sceneId, phase: scenePhase, engine: engine)
+            coordinator.startIfNeeded(engine: engine)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            coordinator.updateScene(sceneId, phase: phase, engine: engine)
+        }
+        .onDisappear {
+            coordinator.removeScene(sceneId, engine: engine)
+        }
+        .onOpenURL { url in
+            if let payload = MirrorValidation.parsePairUrl(url.absoluteString) {
+                incomingPairPayload = payload
             }
         }
     }

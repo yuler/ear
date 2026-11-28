@@ -1,3 +1,4 @@
+// Dual-zone studio pane and keyboard shortcut triggers: ios/Ear/Views/Player/VideoDetailStudioPane.swift
 import AVFoundation
 import AVKit
 import SwiftUI
@@ -9,6 +10,7 @@ struct VideoDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var player = AVPlayer()
     @State private var audioController = AudioSessionController()
@@ -37,6 +39,9 @@ struct VideoDetailView: View {
     @State private var revealedWords: Set<String> = []
     @State private var selectedWord: SelectedWord?
     @State private var inspectorCollapsed = false
+    @State private var layoutOverride: PlayerLayoutMode?
+    @State private var lastAutoLayoutMode: PlayerLayoutMode = .stacked
+    @State private var isEditingInlineNote = false
 
     @State private var fullscreenPresented = false
     @State private var infoPresented = false
@@ -46,96 +51,115 @@ struct VideoDetailView: View {
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: colorScheme, appAccent: engine.settings.accent) }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
+    private var isRegularWidth: Bool { horizontalSizeClass == .regular }
+    private var shortcutsDisabled: Bool {
+        isEditingInlineNote || infoPresented || rawSubsPresented || noteSheetSentence != nil || fullscreenPresented
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            VideoStageView(
-                player: player,
-                item: item,
-                mediaURL: mediaURL,
-                thumbURL: thumbURL,
-                mediaLoadFailed: mediaLoadFailed,
-                isPlaying: isPlaying,
-                isMuted: isMuted,
-                currentTimeSec: currentTimeSec,
-                durationSec: durationSec,
-                sentences: sentences,
-                sentenceLength: studyState.sentenceLength,
-                blockerEnabled: studyState.blockerEnabled,
-                blockerRect: $studyState.blockerRect,
-                theme: theme,
-                copy: copy,
-                onBack: { dismiss() },
-                onTogglePlay: { togglePlay() },
-                onSeek: { seek(to: $0) },
-                onToggleMute: { toggleMute() },
-                onFullscreen: { fullscreenPresented = true },
-                onChangeSentenceLength: { changeSentenceLength($0) },
-                onToggleBlocker: { enabled in
-                    studyState.blockerEnabled = enabled
-                    persistStudyState()
-                },
-                onCommitBlockerRect: { rect in
-                    studyState.blockerRect = rect
-                    persistStudyState()
-                },
-                onOpenRawSubtitles: { rawSubsPresented = true },
-                onOpenVideoInfo: { infoPresented = true }
-            )
-
-            if let cur = currentSentence {
-                let isMasked = maskAll && !revealedIndices.contains(cur.index)
-                ActiveSentenceInspectorView(
-                    sentence: cur,
-                    totalCount: sentences.count,
-                    currentTimeSec: currentTimeSec,
-                    isPlaying: isPlaying,
-                    masked: isMasked,
-                    selectedWord: selectedWord,
-                    revealedWords: revealedWords,
-                    isBookmarked: studyState.bookmarkedIndices.contains(cur.index),
-                    isWordStarred: { isWordStarred($0) },
-                    noteText: studyState.notes[cur.index] ?? "",
-                    isCollapsed: $inspectorCollapsed,
-                    theme: theme,
-                    copy: copy,
-                    onWordPress: { tokenIdx, raw in
-                        handleWordPress(sentence: cur, tokenIdx: tokenIdx, raw: raw, sentenceMasked: isMasked)
-                    },
-                    onClearWord: { selectedWord = nil },
-                    onStarWord: { toggleStarWord($0) },
-                    onToggleBookmark: { toggleBookmark(cur.index) },
-                    onToggleReveal: { toggleRevealSentence(cur.index) },
-                    onRepeatSentence: { repeatCurrent() },
-                    onCopySentence: { copySentence(cur) },
-                    onOpenNote: { noteSheetSentence = cur },
-                    onOpenRawSubtitles: { rawSubsPresented = true }
+            GeometryReader { geo in
+                let isDualStudio = PlayerLayoutMath.isDualStudio(
+                    width: geo.size.width,
+                    isRegularHorizontal: isRegularWidth
                 )
-
-                TranscriptStreamView(
-                    sentences: sentences,
-                    activeIndex: activeIndex,
-                    maskAll: maskAll,
-                    revealedIndices: revealedIndices,
-                    bookmarkedIndices: studyState.bookmarkedIndices,
-                    notes: studyState.notes,
-                    theme: theme,
-                    copy: copy,
-                    onPlaySentence: { playSentence($0) },
-                    onToggleReveal: { toggleRevealSentence($0) },
-                    onCopySentence: { copySentence($0) },
-                    onToggleBookmark: { toggleBookmark($0) },
-                    onOpenNote: { idx in
-                        if idx >= 0, idx < sentences.count {
-                            noteSheetSentence = sentences[idx]
-                        }
-                    }
+                let autoMode = PlayerLayoutMath.resolveAutoLayoutMode(
+                    prev: lastAutoLayoutMode,
+                    width: geo.size.width,
+                    height: geo.size.height,
+                    mediaAspect: item?.mediaAspect
                 )
-            } else {
-                ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(theme.well)
+                let effectiveMode = layoutOverride ?? autoMode
+                let layout = PlayerLayoutMath.computeLayout(
+                    mode: effectiveMode,
+                    isDualStudio: isDualStudio,
+                    width: geo.size.width,
+                    height: geo.size.height,
+                    mediaAspect: item?.mediaAspect
+                )
+                let stageContainerLayout = layout.isDualStudio && layout.mode == .side
+                    ? AnyLayout(HStackLayout(spacing: 0))
+                    : AnyLayout(VStackLayout(spacing: 0))
+
+                stageContainerLayout {
+                    VideoStageView(
+                        player: player,
+                        item: item,
+                        mediaURL: mediaURL,
+                        thumbURL: thumbURL,
+                        mediaLoadFailed: mediaLoadFailed,
+                        isPlaying: isPlaying,
+                        isMuted: isMuted,
+                        currentTimeSec: currentTimeSec,
+                        durationSec: durationSec,
+                        sentences: sentences,
+                        sentenceLength: studyState.sentenceLength,
+                        blockerEnabled: studyState.blockerEnabled,
+                        blockerRect: $studyState.blockerRect,
+                        stageSize: CGSize(width: layout.videoWidth, height: layout.videoHeight),
+                        showLayoutToggle: layout.isDualStudio,
+                        layoutMode: layout.mode,
+                        theme: theme,
+                        copy: copy,
+                        onBack: { dismiss() },
+                        onTogglePlay: { togglePlay() },
+                        onSeek: { seek(to: $0) },
+                        onToggleMute: { toggleMute() },
+                        onFullscreen: { fullscreenPresented = true },
+                        onToggleLayout: { toggleLayoutMode(current: effectiveMode, autoMode: autoMode) },
+                        onChangeSentenceLength: { changeSentenceLength($0) },
+                        onToggleBlocker: { enabled in
+                            studyState.blockerEnabled = enabled
+                            persistStudyState()
+                        },
+                        onCommitBlockerRect: { rect in
+                            studyState.blockerRect = rect
+                            persistStudyState()
+                        },
+                        onOpenRawSubtitles: { rawSubsPresented = true },
+                        onOpenVideoInfo: { infoPresented = true }
+                    )
+
+                    VideoDetailStudioPane(
+                        layout: layout,
+                        currentSentence: currentSentence,
+                        sentences: sentences,
+                        activeIndex: activeIndex,
+                        currentTimeSec: currentTimeSec,
+                        isPlaying: isPlaying,
+                        maskAll: maskAll,
+                        revealedIndices: revealedIndices,
+                        revealedWords: revealedWords,
+                        selectedWord: selectedWord,
+                        studyState: studyState,
+                        inspectorCollapsed: $inspectorCollapsed,
+                        theme: theme,
+                        copy: copy,
+                        onWordPress: { cur, tokenIdx, raw, isMasked in
+                            handleWordPress(sentence: cur, tokenIdx: tokenIdx, raw: raw, sentenceMasked: isMasked)
+                        },
+                        onClearWord: { selectedWord = nil },
+                        onStarWord: { toggleStarWord($0) },
+                        onToggleBookmark: { toggleBookmark($0) },
+                        onToggleReveal: { toggleRevealSentence($0) },
+                        onRepeatSentence: { repeatCurrent() },
+                        onCopySentence: { copySentence($0) },
+                        onPlaySentence: { playSentence($0) },
+                        onOpenNote: { noteSheetSentence = $0 },
+                        onNoteChange: { idx, updated in updateNote(for: idx, text: updated) },
+                        onNoteFocusChange: { isEditingInlineNote = $0 },
+                        onOpenRawSubtitles: { rawSubsPresented = true }
+                    )
+                }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .onChange(of: autoMode) { _, next in
+                    lastAutoLayoutMode = next
+                }
+                .onAppear {
+                    lastAutoLayoutMode = autoMode
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             PlayerBottomDockView(
                 isPlaying: isPlaying,
@@ -144,21 +168,15 @@ struct VideoDetailView: View {
                 maskAll: maskAll,
                 sentencePause: sentencePause,
                 rate: rate,
+                isRegularWidth: isRegularWidth,
                 theme: theme,
                 copy: copy,
-                onToggleMask: {
-                    maskAll.toggle()
-                    UISelectionFeedbackGenerator().selectionChanged()
-                },
+                onToggleMask: { toggleMaskAll() },
                 onPrevSentence: { prevSentence() },
                 onTogglePlay: { togglePlay() },
                 onRepeatCurrent: { repeatCurrent() },
                 onNextSentence: { nextSentence() },
-                onToggleSentencePause: {
-                    sentencePause.toggle()
-                    clipEndMs = sentencePause ? currentSentence?.endMs : nil
-                    UISelectionFeedbackGenerator().selectionChanged()
-                },
+                onToggleSentencePause: { toggleSentencePause() },
                 onCycleRate: {
                     rate = rate.next()
                     if isPlaying { player.rate = Float(rate.rawValue) }
@@ -167,33 +185,34 @@ struct VideoDetailView: View {
             )
         }
         .background(theme.well)
+        .background {
+            if !shortcutsDisabled {
+                PlayerKeyboardShortcutTriggers(
+                    onTogglePlay: { togglePlay() },
+                    onPrevSentence: { prevSentence() },
+                    onNextSentence: { nextSentence() },
+                    onRepeatCurrent: { repeatCurrent() },
+                    onToggleMask: { toggleMaskAll() },
+                    onToggleSentencePause: { toggleSentencePause() }
+                )
+            }
+        }
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $infoPresented) {
-            if let item {
-                VideoInfoSheetView(item: item, captionTrack: captionTrack, mediaURL: mediaURL, copy: copy)
-            }
-        }
-        .sheet(isPresented: $rawSubsPresented) {
-            RawSubtitlesSheetView(cues: rawCues, sentences: sentences, copy: copy)
-        }
-        .sheet(item: $noteSheetSentence) { sentence in
-            NoteEditorSheetView(
-                sentence: sentence,
-                initialText: studyState.notes[sentence.index] ?? "",
-                copy: copy
-            ) { updated in
-                if updated.isEmpty {
-                    studyState.notes.removeValue(forKey: sentence.index)
-                } else {
-                    studyState.notes[sentence.index] = updated
-                }
-                persistStudyState()
-            }
-        }
-        .fullScreenCover(isPresented: $fullscreenPresented) {
-            FullscreenAVPlayerSheet(player: player)
-                .ignoresSafeArea()
-        }
+        .modifier(VideoDetailSheetsModifier(
+            player: player,
+            item: item,
+            captionTrack: captionTrack,
+            mediaURL: mediaURL,
+            rawCues: rawCues,
+            sentences: sentences,
+            notes: studyState.notes,
+            copy: copy,
+            infoPresented: $infoPresented,
+            rawSubsPresented: $rawSubsPresented,
+            noteSheetSentence: $noteSheetSentence,
+            fullscreenPresented: $fullscreenPresented,
+            onSaveNote: { idx, updated in updateNote(for: idx, text: updated) }
+        ))
         .task(id: videoId) {
             await setupMediaAndCaptions()
         }
@@ -207,6 +226,30 @@ struct VideoDetailView: View {
         guard !sentences.isEmpty else { return nil }
         let idx = max(0, min(sentences.count - 1, activeIndex))
         return sentences[idx]
+    }
+
+    private func toggleLayoutMode(current: PlayerLayoutMode, autoMode: PlayerLayoutMode) {
+        let next: PlayerLayoutMode = current == .side ? .stacked : .side
+        withAnimation(.easeInOut(duration: 0.24)) {
+            layoutOverride = (next == autoMode) ? nil : next
+        }
+    }
+
+    private func toggleMaskAll() {
+        maskAll.toggle()
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func toggleSentencePause() {
+        sentencePause.toggle()
+        clipEndMs = sentencePause ? currentSentence?.endMs : nil
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func updateNote(for index: Int, text: String) {
+        if studyState.setNote(text, for: index) {
+            persistStudyState()
+        }
     }
 
     private func setupMediaAndCaptions() async {
@@ -429,31 +472,16 @@ struct VideoDetailView: View {
     }
 
     private func toggleBookmark(_ idx: Int) {
-        if studyState.bookmarkedIndices.contains(idx) {
-            studyState.bookmarkedIndices.remove(idx)
-        } else {
-            studyState.bookmarkedIndices.insert(idx)
-        }
+        studyState.toggleBookmark(idx)
         persistStudyState()
         UISelectionFeedbackGenerator().selectionChanged()
-    }
-
-    private func isWordStarred(_ raw: String) -> Bool {
-        let norm = SubtitleStudioHelpers.normalizeWordToken(raw)
-        guard !norm.isEmpty else { return false }
-        return studyState.starredWords.contains(norm)
     }
 
     private func toggleStarWord(_ raw: String) {
-        let norm = SubtitleStudioHelpers.normalizeWordToken(raw)
-        guard !norm.isEmpty else { return }
-        if studyState.starredWords.contains(norm) {
-            studyState.starredWords.remove(norm)
-        } else {
-            studyState.starredWords.insert(norm)
+        if studyState.toggleStarWord(raw) {
+            persistStudyState()
+            UISelectionFeedbackGenerator().selectionChanged()
         }
-        persistStudyState()
-        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     private func copySentence(_ sentence: Sentence) {
