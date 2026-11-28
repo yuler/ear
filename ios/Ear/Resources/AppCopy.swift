@@ -172,4 +172,7 @@ public struct AppCopy: Sendable {
     public var resolution: String { zh ? "分辨率" : "Resolution" }
     public var quality: String { zh ? "画质" : "Quality" }
     public var site: String { zh ? "来源" : "Site" }
+    public var switchToSideLayout: String { zh ? "切换为左右分栏" : "Switch to Side-by-Side" }
+    public var switchToStackedLayout: String { zh ? "切换为上下分栏" : "Switch to Stacked" }
+    public var prioritizeSync: String { zh ? "优先镜像" : "Prioritize Sync" }
 }

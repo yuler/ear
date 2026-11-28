@@ -18,6 +18,8 @@ struct ActiveSentenceInspectorView: View {
     let isWordStarred: (String) -> Bool
     let noteText: String
     @Binding var isCollapsed: Bool
+    let isDualStudio: Bool
+    let inlineNoteEditing: Bool
     let theme: EarTheme
     let copy: AppCopy
 
@@ -29,7 +31,12 @@ struct ActiveSentenceInspectorView: View {
     let onRepeatSentence: () -> Void
     let onCopySentence: () -> Void
     let onOpenNote: () -> Void
+    let onNoteChange: (String) -> Void
+    let onNoteFocusChange: (Bool) -> Void
     let onOpenRawSubtitles: () -> Void
+
+    @State private var draftNote: String = ""
+    @FocusState private var noteFieldFocused: Bool
 
     private var tokens: [String] {
         SubtitleStudioHelpers.splitSentenceTokens(sentence.text)
@@ -58,18 +65,34 @@ struct ActiveSentenceInspectorView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if isCollapsed {
+            if isCollapsed && !isDualStudio {
                 collapsedBar
             } else {
                 calloutStrip
                 studyCard
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(theme.ground)
+        .padding(.horizontal, isDualStudio ? 16 : 12)
+        .padding(.vertical, isDualStudio ? 12 : 8)
+        .background(isDualStudio ? Color.clear : theme.ground)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(theme.line).frame(height: 0.5)
+            if !isDualStudio {
+                Rectangle().fill(theme.line).frame(height: 0.5)
+            }
+        }
+        .onAppear {
+            draftNote = noteText
+        }
+        .onChange(of: sentence.index) { _, _ in
+            draftNote = noteText
+        }
+        .onChange(of: noteText) { _, updated in
+            if updated != draftNote {
+                draftNote = updated
+            }
+        }
+        .onChange(of: noteFieldFocused) { _, focused in
+            onNoteFocusChange(focused)
         }
     }
 
@@ -176,15 +199,17 @@ struct ActiveSentenceInspectorView: View {
                 .accessibilityLabel(isBookmarked ? copy.unbookmark : copy.bookmark)
             }
 
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { isCollapsed = true }
-            } label: {
-                Image(systemName: "chevron.up")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
+            if !isDualStudio {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { isCollapsed = true }
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                }
+                .accessibilityLabel(copy.collapse)
             }
-            .accessibilityLabel(copy.collapse)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -222,7 +247,9 @@ struct ActiveSentenceInspectorView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if hasNote {
+                if inlineNoteEditing {
+                    inlineNoteBox
+                } else if hasNote {
                     Button(action: onOpenNote) {
                         HStack(spacing: 6) {
                             Image(systemName: "note.text")
@@ -312,7 +339,13 @@ struct ActiveSentenceInspectorView: View {
             microButton(icon: "doc.on.doc", active: false, label: copy.copy, action: onCopySentence)
             microButton(icon: isBookmarked ? "bookmark.fill" : "bookmark", active: isBookmarked, label: isBookmarked ? copy.unbookmark : copy.bookmark, action: onToggleBookmark)
 
-            Button(action: onOpenNote) {
+            Button {
+                if inlineNoteEditing {
+                    noteFieldFocused = true
+                } else {
+                    onOpenNote()
+                }
+            } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "note.text")
                         .font(.system(size: 13, weight: .medium))
@@ -352,6 +385,44 @@ struct ActiveSentenceInspectorView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+
+    private var inlineNoteBox: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "note.text")
+                .font(.caption)
+                .foregroundStyle(hasNote || noteFieldFocused ? theme.brand : .secondary)
+                .padding(.top, 4)
+
+            TextField(copy.notePlaceholder, text: $draftNote, axis: .vertical)
+                .font(.subheadline)
+                .lineLimit(1...4)
+                .focused($noteFieldFocused)
+                .onChange(of: draftNote) { _, newValue in
+                    onNoteChange(newValue)
+                }
+
+            if !draftNote.isEmpty {
+                Button {
+                    draftNote = ""
+                    onNoteChange("")
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(copy.clearNote)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(theme.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(noteFieldFocused ? theme.brand.opacity(0.6) : theme.line.opacity(0.8), lineWidth: 1)
+        )
     }
 
     private func cleanedWordDisplay(_ raw: String) -> String {

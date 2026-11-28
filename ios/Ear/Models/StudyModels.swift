@@ -71,4 +71,40 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
         self.sentenceLength = try c.decodeIfPresent(SentenceLengthMode.self, forKey: .sentenceLength) ?? .short
         self.lastPositionSec = try c.decodeIfPresent(Double.self, forKey: .lastPositionSec)
     }
+
+    public mutating func toggleBookmark(_ index: Int) {
+        if bookmarkedIndices.contains(index) {
+            bookmarkedIndices.remove(index)
+        } else {
+            bookmarkedIndices.insert(index)
+        }
+    }
+
+    public func isWordStarred(_ raw: String) -> Bool {
+        let norm = SubtitleStudioHelpers.normalizeWordToken(raw)
+        return !norm.isEmpty && starredWords.contains(norm)
+    }
+
+    @discardableResult
+    public mutating func toggleStarWord(_ raw: String) -> Bool {
+        let norm = SubtitleStudioHelpers.normalizeWordToken(raw)
+        guard !norm.isEmpty else { return false }
+        if starredWords.contains(norm) {
+            starredWords.remove(norm)
+        } else {
+            starredWords.insert(norm)
+        }
+        return true
+    }
+
+    @discardableResult
+    public mutating func setNote(_ text: String, for index: Int) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return notes.removeValue(forKey: index) != nil
+        }
+        guard notes[index] != text else { return false }
+        notes[index] = text
+        return true
+    }
 }

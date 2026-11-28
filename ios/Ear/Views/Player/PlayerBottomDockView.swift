@@ -7,6 +7,7 @@ struct PlayerBottomDockView: View {
     let maskAll: Bool
     let sentencePause: Bool
     let rate: PlaybackRate
+    let isRegularWidth: Bool
     let theme: EarTheme
     let copy: AppCopy
 
@@ -90,6 +91,8 @@ struct PlayerBottomDockView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+        .frame(maxWidth: isRegularWidth ? 560 : .infinity)
+        .frame(maxWidth: .infinity)
         .background(theme.card)
         .overlay(alignment: .top) {
             Rectangle().fill(theme.line).frame(height: 0.5)
