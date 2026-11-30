@@ -192,3 +192,170 @@ public enum SubtitleBlockerDragMath {
         }
     }
 }
+
+public struct WordFlowArrangement: Equatable, Sendable {
+    public let size: CGSize
+    public let frames: [CGRect]
+
+    public init(size: CGSize, frames: [CGRect]) {
+        self.size = size
+        self.frames = frames
+    }
+}
+
+public enum WordFlowLayoutMath {
+    /// Arrange word chip sizes into wrapped rows within `maxWidth`.
+    /// When `fillProposedWidth` is true and `maxWidth` is finite, the returned size
+    /// spans `maxWidth` so SwiftUI never shrinks the layout bounds to `maxRowWidth`
+    /// and causes subpixel drift to wrap the last word onto an unallocated row.
+    public static func arrange(
+        sizes: [CGSize],
+        maxWidth: CGFloat,
+        horizontalSpacing: CGFloat = 4,
+        verticalSpacing: CGFloat = 6,
+        fillProposedWidth: Bool = true
+    ) -> WordFlowArrangement {
+        guard !sizes.isEmpty else {
+            let width = (fillProposedWidth && maxWidth.isFinite) ? max(0, maxWidth) : 0
+            return WordFlowArrangement(size: CGSize(width: width, height: 0), frames: [])
+        }
+
+        let limit = maxWidth.isFinite ? max(0, maxWidth) : CGFloat.infinity
+        let epsilon: CGFloat = 0.5
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var maxRowWidth: CGFloat = 0
+        var frames: [CGRect] = []
+        frames.reserveCapacity(sizes.count)
+
+        for rawSize in sizes {
+            let itemWidth = limit.isFinite ? min(rawSize.width, limit) : rawSize.width
+            let itemSize = CGSize(width: itemWidth, height: rawSize.height)
+            if x > 0 && x + itemSize.width > limit + epsilon {
+                maxRowWidth = max(maxRowWidth, x - horizontalSpacing)
+                x = 0
+                y += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: itemSize))
+            x += itemSize.width + horizontalSpacing
+            rowHeight = max(rowHeight, itemSize.height)
+        }
+
+        maxRowWidth = max(maxRowWidth, max(0, x - horizontalSpacing))
+        let totalHeight = y + rowHeight
+        let finalWidth: CGFloat
+        if fillProposedWidth && limit.isFinite {
+            finalWidth = limit
+        } else {
+            finalWidth = limit.isFinite ? min(limit, maxRowWidth) : maxRowWidth
+        }
+        return WordFlowArrangement(
+            size: CGSize(width: finalWidth, height: totalHeight),
+            frames: frames
+        )
+    }
+}
+
+public struct VideoMosaicCropMapping: Equatable, Sendable {
+    /// Crop rect in Core Image pixel coordinates (bottom-left origin).
+    public let ciCropRect: CGRect
+    /// Pixelate block size in source video pixels.
+    public let pixelScale: CGFloat
+    /// Normalized sub-rect inside the blocker view where the video actually appears (top-left origin, 0...1).
+    public let normalizedOverlayFrame: CGRect
+
+    public init(ciCropRect: CGRect, pixelScale: CGFloat, normalizedOverlayFrame: CGRect) {
+        self.ciCropRect = ciCropRect
+        self.pixelScale = pixelScale
+        self.normalizedOverlayFrame = normalizedOverlayFrame
+    }
+}
+
+public enum VideoMosaicMath {
+    /// Desktop default blocker intensity (80%) for parity.
+    public static let defaultIntensity: Double = 80.0
+
+    /// Compute the aspect-fit display rect of a video inside `containerSize`
+    /// (matches `AVPlayerLayer` `.resizeAspect`).
+    public static func aspectFitRect(videoSize: CGSize, in containerSize: CGSize) -> CGRect {
+        guard videoSize.width > 0, videoSize.height > 0,
+              containerSize.width > 0, containerSize.height > 0 else {
+            return .zero
+        }
+        let scale = min(containerSize.width / videoSize.width, containerSize.height / videoSize.height)
+        let w = videoSize.width * scale
+        let h = videoSize.height * scale
+        return CGRect(
+            x: (containerSize.width - w) * 0.5,
+            y: (containerSize.height - h) * 0.5,
+            width: w,
+            height: h
+        )
+    }
+
+    /// Map a percentage-based `SubtitleBlockerRect` in `containerSize` (top-left origin)
+    /// into the underlying video's Core Image pixel coordinates (bottom-left origin)
+    /// and compute the mosaic block scale matching desktop's 80% intensity.
+    public static func cropMapping(
+        blockerRect: SubtitleBlockerRect,
+        containerSize: CGSize,
+        videoExtent: CGRect,
+        intensity: Double = defaultIntensity
+    ) -> VideoMosaicCropMapping? {
+        guard containerSize.width > 0, containerSize.height > 0,
+              videoExtent.width > 0, videoExtent.height > 0 else {
+            return nil
+        }
+
+        let blockerFrame = CGRect(
+            x: containerSize.width * CGFloat(blockerRect.x / 100.0),
+            y: containerSize.height * CGFloat(blockerRect.y / 100.0),
+            width: max(1, containerSize.width * CGFloat(blockerRect.width / 100.0)),
+            height: max(1, containerSize.height * CGFloat(blockerRect.height / 100.0))
+        )
+
+        let displayRect = aspectFitRect(videoSize: videoExtent.size, in: containerSize)
+        let intersection = blockerFrame.intersection(displayRect)
+        guard !intersection.isNull, intersection.width >= 1, intersection.height >= 1 else {
+            return nil
+        }
+
+        let relX = (intersection.minX - displayRect.minX) / displayRect.width
+        let relYTop = (intersection.minY - displayRect.minY) / displayRect.height
+        let relW = intersection.width / displayRect.width
+        let relH = intersection.height / displayRect.height
+
+        // Core Image uses bottom-left origin; flip Y relative to videoExtent.
+        let ciX = videoExtent.minX + relX * videoExtent.width
+        let ciW = max(1, relW * videoExtent.width)
+        let ciH = max(1, relH * videoExtent.height)
+        let ciY = videoExtent.minY + (1.0 - relYTop - relH) * videoExtent.height
+        let ciCrop = CGRect(x: ciX, y: ciY, width: ciW, height: ciH).intersection(videoExtent)
+        guard !ciCrop.isNull, ciCrop.width >= 1, ciCrop.height >= 1 else {
+            return nil
+        }
+
+        // Desktop uses ps = 8 + (intensity/100) * 28 in CSS px (~30.4px at 80% on ~1000px stage,
+        // ~12pt on mobile). Scale by source pixels per display point so block size is visually consistent.
+        let clampedIntensity = min(100.0, max(10.0, intensity))
+        let progress = clampedIntensity / 100.0
+        let targetDisplayBlockPt = CGFloat(6.0 + progress * 9.0) // ~13.2pt at 80%
+        let videoPixelsPerPoint = videoExtent.width / max(1, displayRect.width)
+        let pixelScale = max(4.0, targetDisplayBlockPt * videoPixelsPerPoint)
+
+        let normFrame = CGRect(
+            x: (intersection.minX - blockerFrame.minX) / blockerFrame.width,
+            y: (intersection.minY - blockerFrame.minY) / blockerFrame.height,
+            width: intersection.width / blockerFrame.width,
+            height: intersection.height / blockerFrame.height
+        )
+
+        return VideoMosaicCropMapping(
+            ciCropRect: ciCrop,
+            pixelScale: pixelScale,
+            normalizedOverlayFrame: normFrame
+        )
+    }
+}
