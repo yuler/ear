@@ -472,6 +472,7 @@ private struct SubtitleBlockerOverlay: View {
                         .gesture(dragGesture(handle: .resizeBottom, container: geo.size))
                 }
                 .opacity(chromeVisible ? 1.0 : 0.0)
+                .allowsHitTesting(chromeVisible)
             }
             .frame(width: max(36, w), height: max(22, h))
             .position(x: cx, y: cy)
