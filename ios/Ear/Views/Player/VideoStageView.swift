@@ -33,11 +33,15 @@ struct VideoStageView: View {
     let onCommitBlockerRect: (SubtitleBlockerRect) -> Void
     let onOpenRawSubtitles: () -> Void
     let onOpenVideoInfo: () -> Void
+    let pullDown: PlayerPullDownState
 
     @State private var controlsVisible = true
     @State private var hideTask: Task<Void, Never>?
     @State private var blockerFocused = false
     @State private var blockerIntensity = SubtitleBlockerIntensity.load()
+    @State private var pullDownActive = false
+    @State private var pullDownRejected = false
+    @State private var seekBarFrame: CGRect = .zero
 
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var showOverlay: Bool { !blockerFocused && (!isPlaying || controlsVisible) }
@@ -130,6 +134,10 @@ struct VideoStageView: View {
         .frame(width: width, height: height)
         .clipped()
         .background(Color.black.ignoresSafeArea(edges: .top))
+        .gesture(
+            pullDownDismissGesture,
+            including: blockerFocused ? .subviews : .all
+        )
         .animation(.easeOut(duration: 0.2), value: showOverlay)
         .onChange(of: isPlaying) { _, playing in
             if playing {
@@ -199,8 +207,11 @@ struct VideoStageView: View {
                 Image(systemName: "chevron.left")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(.black.opacity(0.45), in: Circle())
+                    .frame(width: 36, height: 36)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 0.75))
+                    .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+                    .environment(\.colorScheme, .dark)
             }
             .accessibilityLabel(copy.back)
 
@@ -211,59 +222,7 @@ struct VideoStageView: View {
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            if showLayoutToggle {
-                Button {
-                    onToggleLayout()
-                    bumpAutoHide()
-                } label: {
-                    Image(systemName: layoutMode == .side ? "rectangle.split.1x2" : "rectangle.split.2x1")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .background(.black.opacity(0.45), in: Circle())
-                }
-                .accessibilityLabel(layoutMode == .side ? copy.switchToStackedLayout : copy.switchToSideLayout)
-            }
-
-            Menu {
-                Picker(copy.sentenceLength, selection: Binding(
-                    get: { sentenceLength },
-                    set: { onChangeSentenceLength($0) }
-                )) {
-                    ForEach(SentenceLengthMode.allCases) { mode in
-                        Text(copy.sentenceLengthName(mode)).tag(mode)
-                    }
-                }
-
-                if !isAudioOnly {
-                    Toggle(copy.subtitleBlocker, isOn: Binding(
-                        get: { blockerEnabled },
-                        set: { enabled in
-                            onToggleBlocker(enabled)
-                            blockerFocused = enabled
-                            if enabled {
-                                hideTask?.cancel()
-                            }
-                        }
-                    ))
-                }
-
-                Divider()
-
-                Button(action: onOpenRawSubtitles) {
-                    Label(copy.rawSubtitles, systemImage: "captions.bubble")
-                }
-
-                Button(action: onOpenVideoInfo) {
-                    Label(copy.videoInfo, systemImage: "info.circle")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(.black.opacity(0.45), in: Circle())
-            }
+            trailingNavControls
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
@@ -275,6 +234,80 @@ struct VideoStageView: View {
                 endPoint: .bottom
             )
             .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private var trailingNavControls: some View {
+        if showLayoutToggle {
+            HStack(spacing: 2) {
+                Button {
+                    onToggleLayout()
+                    bumpAutoHide()
+                } label: {
+                    Image(systemName: layoutMode == .side ? "rectangle.split.1x2" : "rectangle.split.2x1")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Circle())
+                }
+                .accessibilityLabel(layoutMode == .side ? copy.switchToStackedLayout : copy.switchToSideLayout)
+
+                Rectangle()
+                    .fill(.white.opacity(0.2))
+                    .frame(width: 0.5, height: 16)
+
+                moreOptionsMenu(size: 32, chrome: false)
+            }
+            .padding(.horizontal, 4)
+            .frame(height: 36)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.75))
+            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+            .environment(\.colorScheme, .dark)
+        } else {
+            moreOptionsMenu(size: 36, chrome: true)
+        }
+    }
+
+    private func moreOptionsMenu(size: CGFloat, chrome: Bool) -> some View {
+        Menu {
+            Picker(copy.sentenceLength, selection: Binding(
+                get: { sentenceLength },
+                set: { onChangeSentenceLength($0) }
+            )) {
+                ForEach(SentenceLengthMode.allCases) { mode in
+                    Text(copy.sentenceLengthName(mode)).tag(mode)
+                }
+            }
+
+            Divider()
+
+            Button(action: onOpenRawSubtitles) {
+                Label(copy.rawSubtitles, systemImage: "captions.bubble")
+            }
+
+            Button(action: onOpenVideoInfo) {
+                Label(copy.videoInfo, systemImage: "info.circle")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background {
+                    if chrome {
+                        Circle().fill(.ultraThinMaterial)
+                    }
+                }
+                .overlay {
+                    if chrome {
+                        Circle().stroke(.white.opacity(0.18), lineWidth: 0.75)
+                    }
+                }
+                .shadow(color: chrome ? .black.opacity(0.28) : .clear, radius: chrome ? 6 : 0, y: chrome ? 2 : 0)
+                .contentShape(Circle())
+                .environment(\.colorScheme, .dark)
         }
     }
 
@@ -290,6 +323,17 @@ struct VideoStageView: View {
                     bumpAutoHide()
                 }
             )
+            .background {
+                GeometryReader { geo in
+                    let frame = geo.frame(in: .global)
+                    Color.clear
+                        .onAppear { seekBarFrame = frame }
+                        .onChange(of: frame) { _, newFrame in
+                            seekBarFrame = newFrame
+                        }
+                        .onDisappear { seekBarFrame = .zero }
+                }
+            }
 
             HStack(spacing: 10) {
                 HStack(spacing: 4) {
@@ -304,6 +348,28 @@ struct VideoStageView: View {
                 .monospacedDigit()
 
                 Spacer(minLength: 0)
+
+                if !isAudioOnly {
+                    Button {
+                        if blockerEnabled {
+                            blockerFocused = false
+                            onToggleBlocker(false)
+                            bumpAutoHide()
+                        } else {
+                            onToggleBlocker(true)
+                            blockerFocused = true
+                            hideTask?.cancel()
+                        }
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    } label: {
+                        Image(systemName: blockerEnabled ? "rectangle.bottomhalf.inset.filled" : "rectangle.dashed")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(blockerEnabled ? theme.brand : .white.opacity(0.9))
+                            .frame(width: 28, height: 28)
+                            .background(.white.opacity(blockerEnabled ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    .accessibilityLabel(copy.subtitleBlocker)
+                }
 
                 Button {
                     onToggleMute()
@@ -364,6 +430,37 @@ struct VideoStageView: View {
         }
         .frame(height: 3)
         .allowsHitTesting(false)
+    }
+
+    private var pullDownDismissGesture: some Gesture {
+        DragGesture(minimumDistance: 14, coordinateSpace: .global)
+            .onChanged { value in
+                if !pullDownActive && !pullDownRejected {
+                    guard PlayerPullDownDismissMath.shouldAcceptStart(
+                            location: value.startLocation,
+                            excluding: [seekBarFrame]
+                          ),
+                          PlayerPullDownDismissMath.isVerticalPullDown(translation: value.translation) else {
+                        pullDownRejected = true
+                        return
+                    }
+                    pullDownActive = true
+                }
+                guard pullDownActive else { return }
+                pullDown.handleChanged(value.translation.height)
+            }
+            .onEnded { value in
+                defer {
+                    pullDownActive = false
+                    pullDownRejected = false
+                }
+                guard pullDownActive else { return }
+                pullDown.handleEnded(
+                    translationY: value.translation.height,
+                    predictedY: value.predictedEndTranslation.height,
+                    onDismiss: onBack
+                )
+            }
     }
 
     private func handleStageTap() {
@@ -443,7 +540,7 @@ private struct VideoSeekBar: View {
             }
             .frame(height: 18)
             .contentShape(Rectangle())
-            .gesture(
+            .highPriorityGesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         isDragging = true
