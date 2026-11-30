@@ -70,7 +70,9 @@ struct VideoStageView: View {
 
             if !isAudioOnly && blockerEnabled {
                 SubtitleBlockerOverlay(
+                    player: player,
                     rect: $blockerRect,
+                    showChrome: showOverlay,
                     onCommit: onCommitBlockerRect
                 )
             }
@@ -431,10 +433,16 @@ private struct VideoSeekBar: View {
 }
 
 private struct SubtitleBlockerOverlay: View {
+    let player: AVPlayer
     @Binding var rect: SubtitleBlockerRect
+    let showChrome: Bool
     let onCommit: (SubtitleBlockerRect) -> Void
 
     @State private var dragStart: SubtitleBlockerRect?
+
+    private var chromeVisible: Bool {
+        showChrome || dragStart != nil
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -444,37 +452,17 @@ private struct SubtitleBlockerOverlay: View {
             let cy = geo.size.height * CGFloat((rect.y + rect.height / 2.0) / 100.0)
 
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.black.opacity(0.55))
-                    )
-                    .overlay(
-                        Canvas { ctx, size in
-                            let step: CGFloat = 10
-                            var path = Path()
-                            var x: CGFloat = step
-                            while x < size.width {
-                                path.move(to: CGPoint(x: x, y: 0))
-                                path.addLine(to: CGPoint(x: x, y: size.height))
-                                x += step
-                            }
-                            var y: CGFloat = step
-                            while y < size.height {
-                                path.move(to: CGPoint(x: 0, y: y))
-                                path.addLine(to: CGPoint(x: size.width, y: y))
-                                y += step
-                            }
-                            ctx.stroke(path, with: .color(.white.opacity(0.08)), lineWidth: 0.5)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(.white.opacity(0.24), lineWidth: 1)
-                    )
-                    .gesture(dragGesture(handle: .move, container: geo.size))
+                VideoMosaicSurfaceView(
+                    player: player,
+                    blockerRect: rect,
+                    containerSize: geo.size
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(.white.opacity(chromeVisible ? 0.28 : 0.0), lineWidth: 1)
+                )
+                .gesture(dragGesture(handle: .move, container: geo.size))
 
                 VStack {
                     resizeHandle
@@ -483,9 +471,11 @@ private struct SubtitleBlockerOverlay: View {
                     resizeHandle
                         .gesture(dragGesture(handle: .resizeBottom, container: geo.size))
                 }
+                .opacity(chromeVisible ? 1.0 : 0.0)
             }
             .frame(width: max(36, w), height: max(22, h))
             .position(x: cx, y: cy)
+            .animation(.easeOut(duration: 0.2), value: chromeVisible)
         }
     }
 

@@ -131,4 +131,104 @@ final class SubtitleStudioHelpersTests: XCTestCase {
         XCTAssertEqual(bottomMax.y, 70, accuracy: 0.01)
         XCTAssertEqual(bottomMax.height, 30, accuracy: 0.01)
     }
+
+    func testWordFlowLayoutFillsProposedWidthAndDoesNotWrapSingleRowOnSubpixelDrift() {
+        let sizes = [
+            CGSize(width: 24.333, height: 28),
+            CGSize(width: 68.667, height: 28),
+            CGSize(width: 36.333, height: 28),
+            CGSize(width: 72.333, height: 28),
+        ]
+        let proposedWidth: CGFloat = 340
+
+        let arranged = WordFlowLayoutMath.arrange(
+            sizes: sizes,
+            maxWidth: proposedWidth,
+            horizontalSpacing: 4,
+            verticalSpacing: 6,
+            fillProposedWidth: true
+        )
+
+        XCTAssertEqual(arranged.size.width, proposedWidth, accuracy: 0.01)
+        XCTAssertEqual(arranged.size.height, 28, accuracy: 0.01)
+        XCTAssertEqual(arranged.frames.count, 4)
+        for frame in arranged.frames {
+            XCTAssertEqual(frame.minY, 0, accuracy: 0.01)
+        }
+
+        // Re-running with slightly shrunk bounds (0.33pt subpixel rounding) still keeps 1 row.
+        let tightSum = sizes.reduce(0) { $0 + $1.width } + 4 * 3
+        let tightArranged = WordFlowLayoutMath.arrange(
+            sizes: sizes,
+            maxWidth: tightSum - 0.33,
+            horizontalSpacing: 4,
+            verticalSpacing: 6,
+            fillProposedWidth: true
+        )
+        XCTAssertEqual(tightArranged.size.height, 28, accuracy: 0.01)
+        XCTAssertEqual(tightArranged.frames.last?.minY ?? -1, 0, accuracy: 0.01)
+    }
+
+    func testWordFlowLayoutWrapsWhenExceedingWidthAndAllocatesFullHeight() {
+        let sizes = [
+            CGSize(width: 120, height: 28),
+            CGSize(width: 120, height: 28),
+            CGSize(width: 120, height: 28),
+        ]
+        let arranged = WordFlowLayoutMath.arrange(
+            sizes: sizes,
+            maxWidth: 260,
+            horizontalSpacing: 4,
+            verticalSpacing: 6,
+            fillProposedWidth: true
+        )
+
+        XCTAssertEqual(arranged.size.width, 260, accuracy: 0.01)
+        XCTAssertEqual(arranged.size.height, 28 + 6 + 28, accuracy: 0.01)
+        XCTAssertEqual(arranged.frames[0].origin, CGPoint(x: 0, y: 0))
+        XCTAssertEqual(arranged.frames[1].origin, CGPoint(x: 124, y: 0))
+        XCTAssertEqual(arranged.frames[2].origin, CGPoint(x: 0, y: 34))
+    }
+
+    func testVideoMosaicCropMappingMapsAspectFitAndFlipsYForCoreImage() {
+        // 16:9 video (1920x1080) inside 400x225 stage (exact 16:9 fit)
+        let blocker = SubtitleBlockerRect(x: 10, y: 80, width: 80, height: 10)
+        let mapping = VideoMosaicMath.cropMapping(
+            blockerRect: blocker,
+            containerSize: CGSize(width: 400, height: 225),
+            videoExtent: CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        )
+
+        XCTAssertNotNil(mapping)
+        guard let mapping else { return }
+        XCTAssertEqual(mapping.ciCropRect.minX, 192, accuracy: 0.5)
+        XCTAssertEqual(mapping.ciCropRect.width, 1536, accuracy: 0.5)
+        // Top 80%..90% in UIKit -> bottom 10%..20% in Core Image (y = 108, h = 108)
+        XCTAssertEqual(mapping.ciCropRect.minY, 108, accuracy: 0.5)
+        XCTAssertEqual(mapping.ciCropRect.height, 108, accuracy: 0.5)
+        XCTAssertEqual(mapping.normalizedOverlayFrame, CGRect(x: 0, y: 0, width: 1, height: 1))
+        XCTAssertGreaterThan(mapping.pixelScale, 20)
+    }
+
+    func testVideoMosaicCropMappingHandlesLetterboxBars() {
+        // 16:9 video (1600x900) inside 400x400 square stage -> displayRect is (0, 87.5, 400, 225)
+        let fit = VideoMosaicMath.aspectFitRect(
+            videoSize: CGSize(width: 1600, height: 900),
+            in: CGSize(width: 400, height: 400)
+        )
+        XCTAssertEqual(fit.minX, 0, accuracy: 0.01)
+        XCTAssertEqual(fit.minY, 87.5, accuracy: 0.01)
+        XCTAssertEqual(fit.width, 400, accuracy: 0.01)
+        XCTAssertEqual(fit.height, 225, accuracy: 0.01)
+
+        // Blocker placed entirely inside top black bar (y: 0..10% = 0..40pt) returns nil
+        let topBarBlocker = SubtitleBlockerRect(x: 10, y: 0, width: 80, height: 10)
+        XCTAssertNil(
+            VideoMosaicMath.cropMapping(
+                blockerRect: topBarBlocker,
+                containerSize: CGSize(width: 400, height: 400),
+                videoExtent: CGRect(x: 0, y: 0, width: 1600, height: 900)
+            )
+        )
+    }
 }
