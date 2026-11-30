@@ -72,6 +72,7 @@ struct VideoStageView: View {
 
             if !isAudioOnly && blockerEnabled {
                 SubtitleBlockerOverlay(
+                    player: player,
                     committedRect: blockerRect,
                     isFocused: $blockerFocused,
                     intensity: $blockerIntensity,

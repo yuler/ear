@@ -1,8 +1,10 @@
 // Attached tab toolbar and intensity slider: ios/Ear/Views/Player/SubtitleBlockerToolbar.swift
+import AVFoundation
 import SwiftUI
 import UIKit
 
 struct SubtitleBlockerOverlay: View {
+    let player: AVPlayer
     let committedRect: SubtitleBlockerRect
     @Binding var isFocused: Bool
     @Binding var intensity: Double
@@ -24,6 +26,7 @@ struct SubtitleBlockerOverlay: View {
     private static let centerHintMinHeight: CGFloat = 40
 
     init(
+        player: AVPlayer,
         committedRect: SubtitleBlockerRect,
         isFocused: Binding<Bool>,
         intensity: Binding<Double>,
@@ -34,6 +37,7 @@ struct SubtitleBlockerOverlay: View {
         onReset: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
+        self.player = player
         self.committedRect = committedRect
         self._isFocused = isFocused
         self._intensity = intensity
@@ -119,6 +123,7 @@ struct SubtitleBlockerOverlay: View {
                         toolbarFlushRight: toolbarFlushRight,
                         stageSize: geo.size
                     )
+                    .allowsHitTesting(isFocused)
 
                     SubtitleBlockerToolbar(
                         intensity: $intensity,
@@ -163,16 +168,15 @@ struct SubtitleBlockerOverlay: View {
         stageSize: CGSize
     ) -> some View {
         let shape = blockerShape(isNearTop: isNearTop, toolbarFlushRight: toolbarFlushRight)
-        let materialAlpha = SubtitleBlockerIntensity.materialOpacity(for: intensity)
-        let tintAlpha = SubtitleBlockerIntensity.tintOpacity(for: intensity)
 
         ZStack {
-            shape
-                .fill(.ultraThinMaterial)
-                .opacity(materialAlpha)
-
-            shape
-                .fill(Color.black.opacity(tintAlpha))
+            VideoMosaicSurfaceView(
+                player: player,
+                blockerRect: draftRect,
+                containerSize: stageSize,
+                intensity: intensity
+            )
+            .clipShape(shape)
 
             if isFocused {
                 shape

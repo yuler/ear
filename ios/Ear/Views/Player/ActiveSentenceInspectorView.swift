@@ -434,43 +434,43 @@ struct WordFlowLayout: Layout {
     var horizontalSpacing: CGFloat = 4
     var verticalSpacing: CGFloat = 6
 
+    private func measuredSizes(subviews: Subviews, maxWidth: CGFloat) -> [CGSize] {
+        subviews.map { view in
+            let ideal = view.sizeThatFits(.unspecified)
+            if maxWidth.isFinite && ideal.width > maxWidth {
+                return view.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+            }
+            return ideal
+        }
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var maxRowWidth: CGFloat = 0
-
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > 0 && x + size.width > maxWidth {
-                maxRowWidth = max(maxRowWidth, x - horizontalSpacing)
-                x = 0
-                y += rowHeight + verticalSpacing
-                rowHeight = 0
-            }
-            x += size.width + horizontalSpacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        maxRowWidth = max(maxRowWidth, max(0, x - horizontalSpacing))
-        return CGSize(width: min(maxWidth, maxRowWidth), height: y + rowHeight)
+        let sizes = measuredSizes(subviews: subviews, maxWidth: maxWidth)
+        return WordFlowLayoutMath.arrange(
+            sizes: sizes,
+            maxWidth: maxWidth,
+            horizontalSpacing: horizontalSpacing,
+            verticalSpacing: verticalSpacing,
+            fillProposedWidth: proposal.width != nil
+        ).size
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        var y = bounds.minY
-        var rowHeight: CGFloat = 0
-
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > bounds.minX && x + size.width > bounds.maxX {
-                x = bounds.minX
-                y += rowHeight + verticalSpacing
-                rowHeight = 0
-            }
-            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + horizontalSpacing
-            rowHeight = max(rowHeight, size.height)
+        let maxWidth = bounds.width > 0 ? bounds.width : (proposal.width ?? .infinity)
+        let sizes = measuredSizes(subviews: subviews, maxWidth: maxWidth)
+        let arrangement = WordFlowLayoutMath.arrange(
+            sizes: sizes,
+            maxWidth: maxWidth,
+            horizontalSpacing: horizontalSpacing,
+            verticalSpacing: verticalSpacing,
+            fillProposedWidth: true
+        )
+        for (view, frame) in zip(subviews, arrangement.frames) {
+            view.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(frame.size)
+            )
         }
     }
 }
