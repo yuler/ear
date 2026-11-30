@@ -132,6 +132,102 @@ final class SubtitleStudioHelpersTests: XCTestCase {
         XCTAssertEqual(bottomMax.height, 30, accuracy: 0.01)
     }
 
+    func testBlockerDragMathResizeEdgesAndCorners() {
+        let initial = SubtitleBlockerRect(x: 20, y: 40, width: 60, height: 30)
+        let container = CGSize(width: 400, height: 200)
+
+        // Left edge right by 40px (+10%) -> x=30, width=50 (right stays 80)
+        let leftResized = SubtitleBlockerDragMath.updatedRect(
+            from: initial,
+            translation: CGSize(width: 40, height: 0),
+            containerSize: container,
+            handle: .resizeLeft
+        )
+        XCTAssertEqual(leftResized.x, 30, accuracy: 0.01)
+        XCTAssertEqual(leftResized.width, 50, accuracy: 0.01)
+        XCTAssertEqual(leftResized.y, 40, accuracy: 0.01)
+
+        // Right edge right by 40px (+10%) -> width=70
+        let rightResized = SubtitleBlockerDragMath.updatedRect(
+            from: initial,
+            translation: CGSize(width: 40, height: 0),
+            containerSize: container,
+            handle: .resizeRight
+        )
+        XCTAssertEqual(rightResized.x, 20, accuracy: 0.01)
+        XCTAssertEqual(rightResized.width, 70, accuracy: 0.01)
+
+        // Top-left corner: dx=-40px (-10%), dy=-20px (-10%) -> x=10, y=30, w=70, h=40
+        let topLeft = SubtitleBlockerDragMath.updatedRect(
+            from: initial,
+            translation: CGSize(width: -40, height: -20),
+            containerSize: container,
+            handle: .resizeTopLeft
+        )
+        XCTAssertEqual(topLeft.x, 10, accuracy: 0.01)
+        XCTAssertEqual(topLeft.y, 30, accuracy: 0.01)
+        XCTAssertEqual(topLeft.width, 70, accuracy: 0.01)
+        XCTAssertEqual(topLeft.height, 40, accuracy: 0.01)
+
+        // Bottom-right corner clamped to stage bounds (100x100)
+        let bottomRight = SubtitleBlockerDragMath.updatedRect(
+            from: initial,
+            translation: CGSize(width: 500, height: 500),
+            containerSize: container,
+            handle: .resizeBottomRight
+        )
+        XCTAssertEqual(bottomRight.x, 20, accuracy: 0.01)
+        XCTAssertEqual(bottomRight.y, 40, accuracy: 0.01)
+        XCTAssertEqual(bottomRight.width, 80, accuracy: 0.01)
+        XCTAssertEqual(bottomRight.height, 60, accuracy: 0.01)
+
+        // Top-right corner shrinks width & height to minimums cleanly
+        let topRightMin = SubtitleBlockerDragMath.updatedRect(
+            from: initial,
+            translation: CGSize(width: -500, height: 500),
+            containerSize: container,
+            handle: .resizeTopRight,
+            minWidth: 8,
+            minHeight: 6
+        )
+        XCTAssertEqual(topRightMin.x, 20, accuracy: 0.01)
+        XCTAssertEqual(topRightMin.width, 8, accuracy: 0.01)
+        XCTAssertEqual(topRightMin.y, 64, accuracy: 0.01)
+        XCTAssertEqual(topRightMin.height, 6, accuracy: 0.01)
+
+        // Bottom-left corner clamps left to 0 and height to bottom edge
+        let bottomLeft = SubtitleBlockerDragMath.updatedRect(
+            from: initial,
+            translation: CGSize(width: -500, height: 500),
+            containerSize: container,
+            handle: .resizeBottomLeft
+        )
+        XCTAssertEqual(bottomLeft.x, 0, accuracy: 0.01)
+        XCTAssertEqual(bottomLeft.width, 80, accuracy: 0.01)
+        XCTAssertEqual(bottomLeft.y, 40, accuracy: 0.01)
+        XCTAssertEqual(bottomLeft.height, 60, accuracy: 0.01)
+    }
+
+    func testBlockerIntensityClampPersistenceAndOpacities() {
+        XCTAssertEqual(SubtitleBlockerIntensity.clamp(Double.nan), 80)
+        XCTAssertEqual(SubtitleBlockerIntensity.clamp(0), 10)
+        XCTAssertEqual(SubtitleBlockerIntensity.clamp(150), 100)
+        XCTAssertEqual(SubtitleBlockerIntensity.clamp(64.6), 65)
+
+        let suiteName = "SubtitleBlockerIntensityTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertEqual(SubtitleBlockerIntensity.load(from: defaults), 80)
+        XCTAssertEqual(SubtitleBlockerIntensity.save(45, to: defaults), 45)
+        XCTAssertEqual(SubtitleBlockerIntensity.load(from: defaults), 45)
+
+        XCTAssertEqual(SubtitleBlockerIntensity.materialOpacity(for: 10), 0.45, accuracy: 0.001)
+        XCTAssertEqual(SubtitleBlockerIntensity.materialOpacity(for: 100), 1.0, accuracy: 0.001)
+        XCTAssertEqual(SubtitleBlockerIntensity.tintOpacity(for: 10), 0.28, accuracy: 0.001)
+        XCTAssertEqual(SubtitleBlockerIntensity.tintOpacity(for: 100), 0.82, accuracy: 0.001)
+    }
+
     func testWordFlowLayoutFillsProposedWidthAndDoesNotWrapSingleRowOnSubpixelDrift() {
         let sizes = [
             CGSize(width: 24.333, height: 28),

@@ -15,7 +15,7 @@ struct VideoStageView: View {
     let sentences: [Sentence]
     let sentenceLength: SentenceLengthMode
     let blockerEnabled: Bool
-    @Binding var blockerRect: SubtitleBlockerRect
+    let blockerRect: SubtitleBlockerRect
     let stageSize: CGSize
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
@@ -36,9 +36,11 @@ struct VideoStageView: View {
 
     @State private var controlsVisible = true
     @State private var hideTask: Task<Void, Never>?
+    @State private var blockerFocused = false
+    @State private var blockerIntensity = SubtitleBlockerIntensity.load()
 
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
-    private var showOverlay: Bool { !isPlaying || controlsVisible }
+    private var showOverlay: Bool { !blockerFocused && (!isPlaying || controlsVisible) }
 
     var body: some View {
         let width = max(1, stageSize.width)
@@ -71,10 +73,25 @@ struct VideoStageView: View {
             if !isAudioOnly && blockerEnabled {
                 SubtitleBlockerOverlay(
                     player: player,
-                    rect: $blockerRect,
-                    showChrome: showOverlay,
-                    onCommit: onCommitBlockerRect
+                    committedRect: blockerRect,
+                    isFocused: $blockerFocused,
+                    intensity: $blockerIntensity,
+                    brandColor: theme.brand,
+                    copy: copy,
+                    onCommitRect: onCommitBlockerRect,
+                    onCommitIntensity: { val in
+                        blockerIntensity = SubtitleBlockerIntensity.save(val)
+                    },
+                    onReset: {
+                        blockerIntensity = SubtitleBlockerIntensity.save(SubtitleBlockerIntensity.defaultValue)
+                        onCommitBlockerRect(.defaultRect)
+                    },
+                    onClose: {
+                        blockerFocused = false
+                        onToggleBlocker(false)
+                    }
                 )
+                .zIndex(blockerFocused ? 20 : 0)
             }
 
             if showOverlay && mediaURL != nil {
@@ -120,6 +137,11 @@ struct VideoStageView: View {
             } else {
                 hideTask?.cancel()
                 controlsVisible = true
+            }
+        }
+        .onChange(of: blockerEnabled) { _, enabled in
+            if !enabled {
+                blockerFocused = false
             }
         }
         .onDisappear {
@@ -216,7 +238,13 @@ struct VideoStageView: View {
                 if !isAudioOnly {
                     Toggle(copy.subtitleBlocker, isOn: Binding(
                         get: { blockerEnabled },
-                        set: { onToggleBlocker($0) }
+                        set: { enabled in
+                            onToggleBlocker(enabled)
+                            blockerFocused = enabled
+                            if enabled {
+                                hideTask?.cancel()
+                            }
+                        }
                     ))
                 }
 
@@ -240,13 +268,14 @@ struct VideoStageView: View {
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 16)
-        .background(
+        .background {
             LinearGradient(
                 colors: [.black.opacity(0.72), .black.opacity(0.28), .clear],
                 startPoint: .top,
                 endPoint: .bottom
             )
-        )
+            .allowsHitTesting(false)
+        }
     }
 
     private var bottomControlsBar: some View {
@@ -305,13 +334,14 @@ struct VideoStageView: View {
         .padding(.horizontal, 12)
         .padding(.top, 20)
         .padding(.bottom, 8)
-        .background(
+        .background {
             LinearGradient(
                 colors: [.clear, .black.opacity(0.5), .black.opacity(0.84)],
                 startPoint: .top,
                 endPoint: .bottom
             )
-        )
+            .allowsHitTesting(false)
+        }
     }
 
     private var collapsedProgressHairline: some View {
@@ -429,89 +459,5 @@ private struct VideoSeekBar: View {
             )
         }
         .frame(height: 18)
-    }
-}
-
-private struct SubtitleBlockerOverlay: View {
-    let player: AVPlayer
-    @Binding var rect: SubtitleBlockerRect
-    let showChrome: Bool
-    let onCommit: (SubtitleBlockerRect) -> Void
-
-    @State private var dragStart: SubtitleBlockerRect?
-
-    private var chromeVisible: Bool {
-        showChrome || dragStart != nil
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width * CGFloat(rect.width / 100.0)
-            let h = geo.size.height * CGFloat(rect.height / 100.0)
-            let cx = geo.size.width * CGFloat((rect.x + rect.width / 2.0) / 100.0)
-            let cy = geo.size.height * CGFloat((rect.y + rect.height / 2.0) / 100.0)
-
-            ZStack {
-                VideoMosaicSurfaceView(
-                    player: player,
-                    blockerRect: rect,
-                    containerSize: geo.size
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(.white.opacity(chromeVisible ? 0.28 : 0.0), lineWidth: 1)
-                )
-                .gesture(dragGesture(handle: .move, container: geo.size))
-
-                VStack {
-                    resizeHandle
-                        .gesture(dragGesture(handle: .resizeTop, container: geo.size))
-                    Spacer(minLength: 0)
-                    resizeHandle
-                        .gesture(dragGesture(handle: .resizeBottom, container: geo.size))
-                }
-                .opacity(chromeVisible ? 1.0 : 0.0)
-                .allowsHitTesting(chromeVisible)
-            }
-            .frame(width: max(36, w), height: max(22, h))
-            .position(x: cx, y: cy)
-            .animation(.easeOut(duration: 0.2), value: chromeVisible)
-        }
-    }
-
-    private var resizeHandle: some View {
-        Capsule()
-            .fill(.white.opacity(0.55))
-            .frame(width: 28, height: 3)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-    }
-
-    private func dragGesture(handle: SubtitleBlockerDragMath.Handle, container: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 1)
-            .onChanged { value in
-                let start = dragStart ?? rect
-                if dragStart == nil { dragStart = start }
-                rect = SubtitleBlockerDragMath.updatedRect(
-                    from: start,
-                    translation: value.translation,
-                    containerSize: container,
-                    handle: handle
-                )
-            }
-            .onEnded { value in
-                let start = dragStart ?? rect
-                let finalRect = SubtitleBlockerDragMath.updatedRect(
-                    from: start,
-                    translation: value.translation,
-                    containerSize: container,
-                    handle: handle
-                )
-                rect = finalRect
-                dragStart = nil
-                onCommit(finalRect)
-            }
     }
 }

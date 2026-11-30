@@ -136,11 +136,58 @@ public enum SubtitleStudioHelpers {
     }
 }
 
+public enum SubtitleBlockerIntensity {
+    public static let defaultValue: Double = 80
+    public static let minValue: Double = 10
+    public static let maxValue: Double = 100
+    public static let storageKey = "ear.blockerIntensity"
+
+    public static func clamp(_ value: Double) -> Double {
+        guard value.isFinite else { return defaultValue }
+        return min(maxValue, max(minValue, value.rounded()))
+    }
+
+    public static func load(from defaults: UserDefaults = .standard) -> Double {
+        guard defaults.object(forKey: storageKey) != nil else { return defaultValue }
+        return clamp(defaults.double(forKey: storageKey))
+    }
+
+    @discardableResult
+    public static func save(_ value: Double, to defaults: UserDefaults = .standard) -> Double {
+        let clamped = clamp(value)
+        defaults.set(clamped, forKey: storageKey)
+        return clamped
+    }
+
+    /// Normalized 0...1 progress across the 10%...100% intensity range.
+    public static func normalizedProgress(for intensity: Double) -> Double {
+        (clamp(intensity) - minValue) / (maxValue - minValue)
+    }
+
+    /// Opacity for the native material blur layer (0.45...1.0).
+    public static func materialOpacity(for intensity: Double) -> Double {
+        0.45 + 0.55 * normalizedProgress(for: intensity)
+    }
+
+    /// Opacity for the dark tint layer over the material (0.28...0.82).
+    public static func tintOpacity(for intensity: Double) -> Double {
+        0.28 + 0.54 * normalizedProgress(for: intensity)
+    }
+}
+
 public enum SubtitleBlockerDragMath {
-    public enum Handle: Sendable {
+    public enum Handle: Equatable, Sendable {
         case move
         case resizeTop
         case resizeBottom
+        case resizeLeft
+        case resizeRight
+        case resizeTopLeft
+        case resizeTopRight
+        case resizeBottomLeft
+        case resizeBottomRight
+
+        public var isResize: Bool { self != .move }
     }
 
     public static func updatedRect(
@@ -158,8 +205,7 @@ public enum SubtitleBlockerDragMath {
         let dxPct = Double(translation.width / containerSize.width) * 100.0
         let dyPct = Double(translation.height / containerSize.height) * 100.0
 
-        switch handle {
-        case .move:
+        if handle == .move {
             let newX = min(100.0 - base.width, max(0.0, base.x + dxPct))
             let newY = min(100.0 - base.height, max(0.0, base.y + dyPct))
             return SubtitleBlockerRect(
@@ -168,28 +214,41 @@ public enum SubtitleBlockerDragMath {
                 width: base.width,
                 height: base.height
             ).clamped(minWidth: minWidth, minHeight: minHeight)
-
-        case .resizeTop:
-            let bottom = base.y + base.height
-            let newY = min(bottom - minHeight, max(0.0, base.y + dyPct))
-            let newH = bottom - newY
-            return SubtitleBlockerRect(
-                x: base.x,
-                y: newY,
-                width: base.width,
-                height: newH
-            ).clamped(minWidth: minWidth, minHeight: minHeight)
-
-        case .resizeBottom:
-            let maxH = 100.0 - base.y
-            let newH = min(maxH, max(minHeight, base.height + dyPct))
-            return SubtitleBlockerRect(
-                x: base.x,
-                y: base.y,
-                width: base.width,
-                height: newH
-            ).clamped(minWidth: minWidth, minHeight: minHeight)
         }
+
+        var nx = base.x
+        var ny = base.y
+        var nw = base.width
+        var nh = base.height
+
+        switch handle {
+        case .resizeLeft, .resizeTopLeft, .resizeBottomLeft:
+            let right = base.x + base.width
+            nx = min(right - minWidth, max(0.0, base.x + dxPct))
+            nw = right - nx
+        case .resizeRight, .resizeTopRight, .resizeBottomRight:
+            nw = min(100.0 - base.x, max(minWidth, base.width + dxPct))
+        case .move, .resizeTop, .resizeBottom:
+            break
+        }
+
+        switch handle {
+        case .resizeTop, .resizeTopLeft, .resizeTopRight:
+            let bottom = base.y + base.height
+            ny = min(bottom - minHeight, max(0.0, base.y + dyPct))
+            nh = bottom - ny
+        case .resizeBottom, .resizeBottomLeft, .resizeBottomRight:
+            nh = min(100.0 - base.y, max(minHeight, base.height + dyPct))
+        case .move, .resizeLeft, .resizeRight:
+            break
+        }
+
+        return SubtitleBlockerRect(
+            x: nx,
+            y: ny,
+            width: nw,
+            height: nh
+        ).clamped(minWidth: minWidth, minHeight: minHeight)
     }
 }
 

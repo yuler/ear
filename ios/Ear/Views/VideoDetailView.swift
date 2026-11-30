@@ -95,7 +95,7 @@ struct VideoDetailView: View {
                         sentences: sentences,
                         sentenceLength: studyState.sentenceLength,
                         blockerEnabled: studyState.blockerEnabled,
-                        blockerRect: $studyState.blockerRect,
+                        blockerRect: studyState.blockerRect,
                         stageSize: CGSize(width: layout.videoWidth, height: layout.videoHeight),
                         showLayoutToggle: layout.isDualStudio,
                         layoutMode: layout.mode,

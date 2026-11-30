@@ -132,6 +132,10 @@ public struct AppCopy: Sendable {
     public var blindMask: String { zh ? "盲听遮罩" : "Blind Mask" }
     public var sentencePause: String { zh ? "单句暂停" : "Sentence Pause" }
     public var subtitleBlocker: String { zh ? "遮挡硬字幕" : "Subtitle Blocker" }
+    public var maskLabel: String { zh ? "遮罩" : "Mask" }
+    public var holdToDrag: String { zh ? "按住拖动" : "Hold to drag" }
+    public var resetBlocker: String { zh ? "重置遮挡" : "Reset blocker" }
+    public var closeBlocker: String { zh ? "关闭遮挡" : "Close blocker" }
     public var sentenceLength: String { zh ? "分句长度" : "Sentence Length" }
     public func sentenceLengthName(_ m: SentenceLengthMode) -> String {
         switch m {
