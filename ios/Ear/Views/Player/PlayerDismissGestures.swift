@@ -13,6 +13,10 @@ public enum PlayerPullDownDismissMath {
         locationX >= edgeExclusionWidth
     }
 
+    public static func shouldAcceptStart(location: CGPoint, excluding excludedFrames: [CGRect] = []) -> Bool {
+        shouldAcceptStart(locationX: location.x) && !excludedFrames.contains { $0.contains(location) }
+    }
+
     public static func isVerticalPullDown(translation: CGSize) -> Bool {
         translation.height > 0 && translation.height >= abs(translation.width) * verticalDominanceRatio
     }
@@ -110,8 +114,8 @@ struct InteractivePopGestureEnabler: UIViewControllerRepresentable {
             }
         }
 
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
             restoreIfNeeded()
         }
 

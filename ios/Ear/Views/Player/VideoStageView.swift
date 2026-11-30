@@ -41,6 +41,7 @@ struct VideoStageView: View {
     @State private var blockerIntensity = SubtitleBlockerIntensity.load()
     @State private var pullDownActive = false
     @State private var pullDownRejected = false
+    @State private var seekBarFrame: CGRect = .zero
 
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var showOverlay: Bool { !blockerFocused && (!isPlaying || controlsVisible) }
@@ -322,6 +323,17 @@ struct VideoStageView: View {
                     bumpAutoHide()
                 }
             )
+            .background {
+                GeometryReader { geo in
+                    let frame = geo.frame(in: .global)
+                    Color.clear
+                        .onAppear { seekBarFrame = frame }
+                        .onChange(of: frame) { _, newFrame in
+                            seekBarFrame = newFrame
+                        }
+                        .onDisappear { seekBarFrame = .zero }
+                }
+            }
 
             HStack(spacing: 10) {
                 HStack(spacing: 4) {
@@ -424,7 +436,10 @@ struct VideoStageView: View {
         DragGesture(minimumDistance: 14, coordinateSpace: .global)
             .onChanged { value in
                 if !pullDownActive && !pullDownRejected {
-                    guard PlayerPullDownDismissMath.shouldAcceptStart(locationX: value.startLocation.x),
+                    guard PlayerPullDownDismissMath.shouldAcceptStart(
+                            location: value.startLocation,
+                            excluding: [seekBarFrame]
+                          ),
                           PlayerPullDownDismissMath.isVerticalPullDown(translation: value.translation) else {
                         pullDownRejected = true
                         return
@@ -525,7 +540,7 @@ private struct VideoSeekBar: View {
             }
             .frame(height: 18)
             .contentShape(Rectangle())
-            .gesture(
+            .highPriorityGesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         isDragging = true

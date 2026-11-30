@@ -9,6 +9,28 @@ final class PlayerPullDownDismissMathTests: XCTestCase {
         XCTAssertTrue(PlayerPullDownDismissMath.shouldAcceptStart(locationX: 120))
     }
 
+    func testSeekBarFrameIsExcludedFromPullDownStart() {
+        let seekBar = CGRect(x: 16, y: 700, width: 360, height: 18)
+        XCTAssertFalse(
+            PlayerPullDownDismissMath.shouldAcceptStart(
+                location: CGPoint(x: 120, y: 708),
+                excluding: [seekBar]
+            )
+        )
+        XCTAssertTrue(
+            PlayerPullDownDismissMath.shouldAcceptStart(
+                location: CGPoint(x: 120, y: 640),
+                excluding: [seekBar]
+            )
+        )
+        XCTAssertFalse(
+            PlayerPullDownDismissMath.shouldAcceptStart(
+                location: CGPoint(x: 10, y: 640),
+                excluding: [seekBar]
+            )
+        )
+    }
+
     func testVerticalDominanceRejectsUpwardAndHorizontalDrags() {
         XCTAssertFalse(PlayerPullDownDismissMath.isVerticalPullDown(translation: CGSize(width: 0, height: -20)))
         XCTAssertFalse(PlayerPullDownDismissMath.isVerticalPullDown(translation: CGSize(width: 0, height: 0)))
