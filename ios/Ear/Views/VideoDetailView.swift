@@ -47,6 +47,7 @@ struct VideoDetailView: View {
     @State private var infoPresented = false
     @State private var rawSubsPresented = false
     @State private var noteSheetSentence: Sentence?
+    @State private var pullDown = PlayerPullDownState()
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: colorScheme, appAccent: engine.settings.accent) }
@@ -117,7 +118,8 @@ struct VideoDetailView: View {
                             persistStudyState()
                         },
                         onOpenRawSubtitles: { rawSubsPresented = true },
-                        onOpenVideoInfo: { infoPresented = true }
+                        onOpenVideoInfo: { infoPresented = true },
+                        pullDown: pullDown
                     )
 
                     VideoDetailStudioPane(
@@ -185,6 +187,7 @@ struct VideoDetailView: View {
             )
         }
         .background(theme.well)
+        .modifier(PlayerDismissModifier(pullDown: pullDown))
         .background {
             if !shortcutsDisabled {
                 PlayerKeyboardShortcutTriggers(
