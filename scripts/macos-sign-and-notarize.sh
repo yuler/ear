@@ -2,6 +2,7 @@
 # Sign an Ear.app with Developer ID, notarize the release zip, staple the ticket, and rewrite the zip.
 # Requires APPLE_DEVELOPER_ID_P12_BASE64, APPLE_DEVELOPER_ID_P12_PASSWORD,
 # APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_API_KEY_BASE64.
+# Optional: MACOS_DEVELOPER_ID_G2_CA_BASE64 (Apple Developer ID G2 intermediate CA, DER base64).
 set -euo pipefail
 
 APP=${1:?usage: macos-sign-and-notarize.sh <Ear.app> <zip>}
@@ -56,28 +57,17 @@ cleanup() {
   if [ -f "$KEYCHAIN_PATH" ] || [ -n "${KEYCHAIN_CREATED:-}" ]; then
     security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
   fi
-  rm -f "$P12" "$API_KEY"
+  rm -f "$P12" "$API_KEY" "$CA_CER"
   if [ "$REMOVE_WORK" = true ]; then
     rm -rf "$WORK"
   fi
 }
 trap cleanup EXIT
 
-printf '%s' "$APPLE_DEVELOPER_ID_P12_BASE64" | openssl base64 -d -A -out "$P12"
+printf '%s' "$APPLE_DEVELOPER_ID_P12_BASE64" | tr -d '\r\n' | openssl base64 -d -A -out "$P12"
 chmod 600 "$P12"
-printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | openssl base64 -d -A -out "$API_KEY"
+printf '%s' "$APP_STORE_CONNECT_API_KEY_BASE64" | tr -d '\r\n' | openssl base64 -d -A -out "$API_KEY"
 chmod 600 "$API_KEY"
-
-# Developer ID Certification Authority (G2), intermediate for Developer ID Application certs.
-EXPECTED_CA_SHA256="f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a"
-curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
-  -o "$CA_CER" \
-  https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
-ACTUAL_CA_SHA256=$(openssl dgst -sha256 "$CA_CER" | awk '{print $NF}')
-if [ "$ACTUAL_CA_SHA256" != "$EXPECTED_CA_SHA256" ]; then
-  echo "::error::DeveloperIDG2CA.cer SHA-256 mismatch: expected ${EXPECTED_CA_SHA256}, got ${ACTUAL_CA_SHA256}" >&2
-  exit 1
-fi
 
 PREV_DEFAULT=$(security default-keychain | tr -d '"')
 PREV_DEFAULT=${PREV_DEFAULT#"${PREV_DEFAULT%%[![:space:]]*}"}
@@ -93,7 +83,10 @@ security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 KEYCHAIN_CREATED=true
 security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
 security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-security import "$CA_CER" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign -T /usr/bin/security
+if [ -n "${MACOS_DEVELOPER_ID_G2_CA_BASE64:-}" ]; then
+  printf '%s' "$MACOS_DEVELOPER_ID_G2_CA_BASE64" | tr -d '\r\n' | openssl base64 -d -A -out "$CA_CER"
+  security import "$CA_CER" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign -T /usr/bin/security
+fi
 security import "$P12" -k "$KEYCHAIN_PATH" -P "$APPLE_DEVELOPER_ID_P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 if [ "${#EXISTING_KEYCHAINS[@]}" -gt 0 ]; then
