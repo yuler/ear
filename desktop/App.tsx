@@ -25,7 +25,9 @@ import { mediaRoot, openDirectory } from "./library/paths";
 import { backfillVideoDimensions, needsDimensionProbe } from "./library/probe";
 import { queryDiskSpace, type DiskSpaceInfo } from "./library/storage";
 import type { LibraryEntry } from "./library/types";
+import { noteDownloadError, recheckFfmpeg } from "./ffmpeg/notice";
 import { DevRibbon } from "./ui/DevRibbon";
+import { FfmpegBanner } from "./ui/FfmpegNotice";
 import { initSettings, settings } from "./ui/settings";
 import { SettingsModal } from "./ui/SettingsModal";
 import { shellT } from "./ui/shellI18n";
@@ -45,9 +47,11 @@ import {
   loadDiscover,
 } from "./views/discover/source";
 import type { DiscoverItem } from "./views/discover/types";
+import { startMirrorServer } from "./mirror/service";
 import { LibraryView } from "./views/LibraryView";
 import { VideoDetailView } from "./views/VideoDetailView";
 import type { ViewTransitionRect } from "./views/viewTransition";
+import { isNativeHost } from "./youtube/host";
 import { extractVideoId } from "./youtube/parse";
 
 function App() {
@@ -109,10 +113,18 @@ function App() {
     }
   };
 
+  let beforeCommitMerge:
+    | ((videoId: string, thumbnailUrl: string) => Promise<void>)
+    | null = null;
   const preview = createPreviewController(url);
   const downloads = createDownloadController({
     savedEntries,
-    onError: (message) => showToast(message || shellT().downloadFailed, "error"),
+    onError: (message) => {
+      noteDownloadError(message);
+      showToast(message || shellT().downloadFailed, "error");
+    },
+    onBeforeCommitMerge: (videoId, thumbnailUrl) =>
+      beforeCommitMerge?.(videoId, thumbnailUrl),
   });
 
   const isLink = () => isLinkText(url());
@@ -138,10 +150,12 @@ function App() {
 
   setupWindowChrome();
   void checkUpdateInBackground();
+  if (isNativeHost()) void recheckFfmpeg();
   void loadDiscover();
 
   void initSettings().then((s) => {
     if (s.clipboardAuto) void preview.checkClipboard();
+    if (s.mirrorEnabled) startMirrorServer();
   });
   void listEntriesSafe().then((entries) => {
     savedEntries.set(entries);
@@ -388,6 +402,8 @@ function App() {
         onDismissPreview={preview.dismiss}
       />
 
+      <FfmpegBanner />
+
       <If when={activePage() === "library"}>
         <LibraryView
           disabled={isBackgroundDisabled}
@@ -412,6 +428,9 @@ function App() {
           onPauseDownload={downloads.pause}
           onResumeDownload={(vid) => void downloads.resume(vid)}
           onCancelDownload={(vid) => void downloads.cancel(vid)}
+          registerBeforeMerge={(fn) => {
+            beforeCommitMerge = fn;
+          }}
         />
       </If>
 

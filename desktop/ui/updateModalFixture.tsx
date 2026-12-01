@@ -1,11 +1,14 @@
 import { keymap, mount, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import {
+  globalUpdateApplying,
   globalUpdateAvailable,
   globalUpdateError,
   globalUpdateModalOpen,
   globalUpdateResult,
   globalUpdateStatus,
+  recordUpdateTransfer,
+  resetUpdateTransfer,
 } from "../updater";
 import { ShortcutsModal } from "./ShortcutsModal";
 import { UpdateModal } from "./UpdateModal";
@@ -40,6 +43,11 @@ export function UpdateModalFixture() {
         "🐛 [release] Fix macOS bundle CLI overwrite and version injection (#20)",
         "✨ [shortcuts] Universal keyboard navigation and cheat sheet modal (#19)",
       ],
+      packageUpdate: {
+        version: "0.0.25",
+        build: 42,
+        size: Math.round(12.4 * 1024 * 1024),
+      },
     });
     globalUpdateAvailable.set(true);
     globalUpdateStatus.set("available");
@@ -47,10 +55,25 @@ export function UpdateModalFixture() {
     globalUpdateModalOpen.set(true);
   };
 
+  const simulateDownload = () => {
+    const total = Math.round(48 * 1024 * 1024);
+    globalUpdateApplying.set(true);
+    globalUpdateStatus.set("downloading");
+    resetUpdateTransfer();
+    recordUpdateTransfer({ received: 0, total }, 0);
+    recordUpdateTransfer(
+      { received: Math.round(12.4 * 1024 * 1024), total },
+      1000,
+    );
+  };
+
   return (
     <View class="relative h-full w-full p-4">
       <Button onPress={triggerUpdate}>
         <Text>Trigger Update</Text>
+      </Button>
+      <Button onPress={simulateDownload}>
+        <Text>Simulate Download</Text>
       </Button>
       <Button onPress={toggleShortcutsModal}>
         <Text>Open Shortcuts</Text>

@@ -6,11 +6,18 @@ import {
   globalUpdateError,
   globalUpdateModalOpen,
   globalUpdateProgress,
+  globalUpdateReceived,
   globalUpdateResult,
+  globalUpdateSpeedBps,
   globalUpdateStatus,
+  globalUpdateTotal,
   runGlobalApplyUpdate,
   type UpdateCheckResult,
 } from "../updater";
+import {
+  formatUpdateTransferLine,
+  formatUpdateVersionLine,
+} from "../updaterTransfer";
 import { Icon } from "./Icon";
 
 function resolveChangelogLines(res: UpdateCheckResult): string[] {
@@ -59,6 +66,19 @@ function UpdateModalDialog(props: { result: () => UpdateCheckResult }) {
   );
 
   const lines = () => resolveChangelogLines(props.result());
+  const downloadCaption = () => {
+    if (globalUpdateStatus() === "restarting") return "准备重启以应用更新...";
+    if (globalUpdateReceived() <= 0 && !globalUpdateTotal()) {
+      return "正在下载更新包...";
+    }
+    return (
+      formatUpdateTransferLine(
+        globalUpdateReceived(),
+        globalUpdateTotal(),
+        globalUpdateSpeedBps(),
+      ) || "正在下载更新包..."
+    );
+  };
   const actionLabel = () => {
     if (globalUpdateStatus() === "restarting") return "重启中...";
     if (globalUpdateApplying()) {
@@ -102,7 +122,11 @@ function UpdateModalDialog(props: { result: () => UpdateCheckResult }) {
                 </View>
               </View>
               <Text class="text-xs text-muted-foreground">
-                当前版本 v{props.result().currentVersion} → v{props.result().latestVersion}
+                {formatUpdateVersionLine(
+                  props.result().currentVersion,
+                  props.result().latestVersion,
+                  props.result().packageUpdate?.size,
+                )}
               </Text>
             </View>
           </View>
@@ -149,9 +173,7 @@ function UpdateModalDialog(props: { result: () => UpdateCheckResult }) {
               <View class="flex-col gap-1.5 pt-1">
                 <View class="flex-row items-center justify-between">
                   <Text class="text-xs text-muted-foreground">
-                    {globalUpdateStatus() === "restarting"
-                      ? "准备重启以应用更新..."
-                      : "正在下载更新包..."}
+                    {downloadCaption()}
                   </Text>
                   <Text class="font-mono text-xs font-semibold text-primary tabular-nums">
                     {Math.round(globalUpdateProgress() * 100)}%

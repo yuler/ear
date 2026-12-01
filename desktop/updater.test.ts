@@ -7,11 +7,17 @@ import {
   globalUpdateAvailable,
   globalUpdateError,
   globalUpdateModalOpen,
+  globalUpdateProgress,
+  globalUpdateReceived,
   globalUpdateResult,
+  globalUpdateSpeedBps,
   globalUpdateStatus,
+  globalUpdateTotal,
   isRunnerCompatible,
   openExternalUrl,
   parseSemVer,
+  recordUpdateTransfer,
+  resetUpdateTransfer,
   resolvePlatformKey,
   runGlobalUpdateCheck,
   type AppUpdate,
@@ -166,6 +172,28 @@ test("checkForUpdates falls back to full app update when no package is found", a
   expect(res.latestVersion).toBe("1.0.0");
   expect(res.downloadUrl).toBe("https://example.com/Ear-1.0.0.tar.gz");
   expect(res.appUpdate).toEqual(mockApp);
+});
+
+test("recordUpdateTransfer keeps bytes and waits a second before reporting speed", () => {
+  resetUpdateTransfer();
+  const total = 48 * 1024 * 1024;
+  recordUpdateTransfer({ received: 0, total }, 0);
+  expect(globalUpdateReceived()).toBe(0);
+  expect(globalUpdateTotal()).toBe(total);
+  expect(globalUpdateSpeedBps()).toBe(0);
+  expect(globalUpdateProgress()).toBe(0);
+
+  recordUpdateTransfer({ received: Math.round(3.2 * 1024 * 1024), total }, 1000);
+  const ratio = globalUpdateProgress();
+  expect(ratio).toBeGreaterThan(3.1 / 48);
+  expect(ratio).toBeLessThan(3.3 / 48);
+  expect(globalUpdateSpeedBps()).toBeGreaterThan(3 * 1024 * 1024);
+
+  resetUpdateTransfer();
+  expect(globalUpdateReceived()).toBe(0);
+  expect(globalUpdateTotal()).toBe(null);
+  expect(globalUpdateSpeedBps()).toBe(0);
+  expect(globalUpdateProgress()).toBe(0);
 });
 
 test("applyUpdate triggers downloadPackage and restartToPackage for incremental updates", async () => {
