@@ -1,10 +1,12 @@
 import Foundation
 
-/// Resolves String Catalog (`Localizable.xcstrings`) entries using the in-app
-/// language override from Settings, not only the system locale.
+/// Resolves `Localizable` strings using the in-app language override from Settings.
+/// Looks up `*.lproj/Localizable.strings` (not system locale alone), so Settings → Language
+/// switches copy immediately even when the OS language differs.
 public enum LanguageManager {
     public static func string(_ key: String, language: AppLanguage) -> String {
-        localizationBundle(for: language).localizedString(forKey: key, value: nil, table: nil)
+        localizationBundle(for: language)
+            .localizedString(forKey: key, value: key, table: "Localizable")
     }
 
     public static func format(_ key: String, language: AppLanguage, _ arguments: CVarArg...) -> String {
@@ -16,7 +18,7 @@ public enum LanguageManager {
     /// `Bundle.main`, so an in-app override is ignored on an English simulator.
     /// Look up the compiled language `.lproj` instead.
     private static func localizationBundle(for language: AppLanguage) -> Bundle {
-        let name = language.localizationResource
+        let name = language.localizationCode
         let lprojURL = Bundle.main.bundleURL.appendingPathComponent("\(name).lproj", isDirectory: true)
         if FileManager.default.fileExists(atPath: lprojURL.path),
            let bundle = Bundle(url: lprojURL) {
@@ -31,18 +33,15 @@ public enum LanguageManager {
 }
 
 extension AppLanguage {
-    public var locale: Locale {
-        switch self {
-        case .zh: Locale(identifier: "zh-Hans")
-        case .en: Locale(identifier: "en")
-        }
-    }
-
-    fileprivate var localizationResource: String {
+    public var localizationCode: String {
         switch self {
         case .zh: "zh-Hans"
         case .en: "en"
         }
+    }
+
+    public var locale: Locale {
+        Locale(identifier: localizationCode)
     }
 
     public var displayName: String {
