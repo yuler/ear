@@ -282,7 +282,7 @@ struct SettingsSheetView: View {
             .shadow(color: active ? .black.opacity(0.08) : .clear, radius: 2, y: 1)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(value == .zh ? "中文" : "English")
+        .accessibilityLabel(value.displayName)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
