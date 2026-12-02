@@ -1,11 +1,14 @@
 <!doctype html>
 <!--
-  PROTOTYPE (throwaway). Ear iOS v2 redesign: home variants A/B/C + settings.
+  PROTOTYPE (throwaway). Ear iOS v2 redesign: home + settings.
   Files:
     base.css      tokens (desktop/theme.json, brand blue #2f7cf6), gallery, phone frame, iOS list primitives
-    screens.css   home variants, empty state, settings, Files app mock
+    home.css      home: hero, 正在同步 block, 媒体库 grid/list, empty states
+    settings.css  settings sheet, Files app mock
     data.js       mock library + formatters
-    home.js       home renderers (A refined list, B poster grid, C continue learning, empty)
+    sync.js       正在同步 rows (grayscale → color reveal, as desktop/ui/ActiveDownloadRow.tsx) + mock ticker
+    home.js       home: continue-learning hero, sync block, 媒体库 with grid/list toggle
+    empty.js      empty states: unpaired, paired with no videos
     settings.js   settings sheet: appearance/language menus, storage actions, clear-all alert, Files app
 -->
 <html lang="zh-CN" data-theme="light">
@@ -14,13 +17,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Ear iOS v2 · 原型</title>
   <link rel="stylesheet" href="./base.css" />
-  <link rel="stylesheet" href="./screens.css" />
+  <link rel="stylesheet" href="./home.css" />
+  <link rel="stylesheet" href="./settings.css" />
 </head>
 <body>
   <header class="gal-bar">
     <h1>Ear iOS v2 原型</h1>
     <nav>
-      <a href="#home">首页 A/B/C</a>
+      <a href="#home">首页</a>
+      <a href="#empty">空状态</a>
       <a href="#settings">设置</a>
     </nav>
     <div class="gal-seg" id="themeSeg">
@@ -32,16 +37,23 @@
 
   <section class="gal-section" id="home">
     <h2>首页</h2>
-    <p>三个方向用同一份数据：8 个视频，其中 1 个同步中、1 个排队、1 个电脑离线、1 个仅在电脑上。右上角固定两个按钮：扫码配对和设置。点设置按钮会跳到下方的设置原型。</p>
+    <p>以 B 的网格为基础，从上到下是：「继续学习」大卡片（来自 C）、「正在同步」区块、「媒体库」。正在同步的视频不进媒体库，单独放在上面，和桌面端的「正在下载」一样：缩略图底下是黑白的，彩色部分随进度从左往右铺开，分界处有一条白色光线。同步完成后，视频带着蓝色描边落进媒体库，封面由黑白变回彩色。媒体库标题右侧可以切换网格和列表。</p>
     <div class="gal-row">
-      <div class="gal-item"><div class="phone" data-home="A"></div>
-        <div class="gal-cap"><b>A · 精修列表</b>：保留现在的分组列表结构，缩略图放大到 112×63，状态改成彩色标签。同步横幅缩成一行文字。「仅在电脑上」单独一组放在最底下。</div></div>
-      <div class="gal-item"><div class="phone" data-home="B"></div>
-        <div class="gal-cap"><b>B · 海报网格</b>：两列 16:9 大封面，同步进度用圆环叠在封面上。顶部用筛选标签按状态过滤，标题旁边的胶囊显示整体同步进度。</div></div>
-      <div class="gal-item"><div class="phone" data-home="C"></div>
-        <div class="gal-cap"><b>C · 继续学习</b>：顶部大卡片显示上次学到第几句，点蓝色按钮直接续播。下面按「已就绪 / 同步中 / 电脑离线 / 仅在电脑上」分组，用紧凑行展示。</div></div>
-      <div class="gal-item"><div class="phone" data-home="empty"></div>
-        <div class="gal-cap"><b>通用 · 未配对空状态</b>：三个方案共用。主按钮是扫码配对，次要入口是手动输入配对码。</div></div>
+      <div class="gal-item"><div class="phone" data-home="grid" data-live></div>
+        <div class="gal-cap"><b>网格（实时演示）</b>：同步进度在跑，3 倍速。两个视频依次同步完成后会落进媒体库。点右侧的网格/列表按钮可以切换视图。刷新页面可以重放。</div></div>
+      <div class="gal-item"><div class="phone" data-home="list"></div>
+        <div class="gal-cap"><b>列表</b>：同一个媒体库切到列表视图。缩略图 112×63，标签显示学习进度：新 / 学到 N% / 已学完 / 电脑离线。真机上会记住用户选的视图。</div></div>
+    </div>
+  </section>
+
+  <section class="gal-section" id="empty">
+    <h2>空状态</h2>
+    <p>一个视频都没有的时候分两种情况：还没配对电脑，以及已经配对但 Mac 上还没有视频。</p>
+    <div class="gal-row">
+      <div class="gal-item"><div class="phone" data-empty="unpaired"></div>
+        <div class="gal-cap"><b>未配对</b>：上面是 Mac → iPhone 的连线动画，下面用三步说明配对流程。主按钮是扫码配对，手动输入配对码作为备选。这时右上角只剩设置按钮。</div></div>
+      <div class="gal-item"><div class="phone" data-empty="noVideos"></div>
+        <div class="gal-cap"><b>已配对、没有视频</b>：顶部显示连接状态，媒体库位置放几张虚线占位卡片，告诉用户去 Mac 上粘贴链接下载。</div></div>
     </div>
   </section>
 
@@ -83,12 +95,16 @@
     });
   </script>
   <script src="./data.js"></script>
+  <script src="./sync.js"></script>
   <script src="./home.js"></script>
+  <script src="./empty.js"></script>
   <script src="./settings.js"></script>
   <script>
-    const statusBar = '<div class="status"><span>9:41</span><i>●●● ▮</i></div>';
     document.querySelectorAll("[data-home]").forEach((el) => {
-      el.innerHTML = statusBar + EarHome[el.dataset.home]();
+      EarHome.make(el, { mode: el.dataset.home, live: el.hasAttribute("data-live") });
+    });
+    document.querySelectorAll("[data-empty]").forEach((el) => {
+      el.innerHTML = EarEmpty[el.dataset.empty]();
     });
     document.querySelectorAll("[data-settings]").forEach((el) => {
       const v = el.dataset.settings;

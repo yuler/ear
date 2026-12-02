@@ -1,0 +1,35 @@
+/* PROTOTYPE (throwaway). Settings sheet + Files app mock. Primitives: base.css, home screen: home.css */
+/* ---------- Settings ---------- */
+.chev.ud svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.val.path { font-size: 15px; }
+.cell.disabled { opacity: .35; pointer-events: none; }
+.cell.storage { flex-direction: column; align-items: stretch; gap: 8px; padding: 14px 16px; }
+.st-top { display: flex; font-size: 17px; }
+.st-bar { height: 8px; border-radius: 4px; background: var(--well); overflow: hidden; }
+[data-theme="dark"] .st-bar { background: #2c2c2e; }
+.st-bar span { display: block; height: 100%; background: var(--brand); border-radius: 4px; transition: width .4s; }
+.st-legend { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); }
+.st-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--brand); margin-right: 5px; }
+.cell.mac { gap: 10px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+.dot.on { background: #34c759; }
+.mac-n { display: block; font-size: 16px; font-weight: 500; }
+.mac-d { display: block; font-size: 12px; color: var(--faint); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.plus { width: 30px; text-align: center; font-size: 20px; }
+
+/* ---------- Files app mock ---------- */
+.files { position: absolute; inset: 0; z-index: 68; background: var(--ground); display: flex; flex-direction: column; animation: slide .25s ease-out; }
+@keyframes slide { from { transform: translateX(100%); } }
+.files .inline-nav { grid-template-columns: 1fr 60px 60px; }
+.files-search { margin: 0 16px 16px; padding: 8px 12px; border-radius: 10px; background: var(--well); color: var(--dim); font-size: 16px; }
+[data-theme="dark"] .files-search { background: #1c1c1e; }
+.files-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; padding: 0 16px; }
+.f-item { text-align: center; font-size: 12px; }
+.f-thumb { aspect-ratio: 16 / 10; border-radius: 6px; margin: 10px 4px 6px; }
+.f-folder { color: #4aa3f7; height: 66px; display: grid; place-items: center; }
+.f-folder svg { width: 62px; height: 62px; fill: #6cb6ff; stroke: #4aa3f7; stroke-width: 1; }
+.f-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-meta { color: var(--faint); margin-top: 2px; font-size: 11px; }
+.files-foot { margin-top: auto; padding: 0 0 40px; text-align: center; font-size: 12px; color: var(--faint); }
+/* Static state shots: show the end state, skip entry animations. */
+.frozen .files, .frozen .alert { animation: none; }
