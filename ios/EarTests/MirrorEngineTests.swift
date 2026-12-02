@@ -261,7 +261,8 @@ final class MirrorEngineTests: XCTestCase {
             withIntermediateDirectories: true
         )
         let orphanMediaURL = files.documentsDirectoryURL.appendingPathComponent(orphanMedia)
-        let orphanCapsURL = try XCTUnwrap(await files.publicCaptionsURL(relativePath: orphanCaps))
+        let maybeOrphanCapsURL = await files.publicCaptionsURL(relativePath: orphanCaps)
+        let orphanCapsURL = try XCTUnwrap(maybeOrphanCapsURL)
         try Data("visible-orphan".utf8).write(to: orphanMediaURL)
         try Data("{}".utf8).write(to: orphanCapsURL)
 

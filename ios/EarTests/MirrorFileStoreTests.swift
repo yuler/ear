@@ -225,7 +225,8 @@ final class MirrorFileStoreTests: XCTestCase {
             expectedSha256: nil
         )
         XCTAssertEqual(fileName, "Hello... World [vid_ellipsis].mp4")
-        XCTAssertTrue(await store.isSafeSingleFileName(fileName))
+        let isSafeEllipsisName = await store.isSafeSingleFileName(fileName)
+        XCTAssertTrue(isSafeEllipsisName)
 
         let url = await store.mediaURL(videoId: "vid_ellipsis", fileName: fileName)
         XCTAssertNotNil(url)
@@ -240,20 +241,29 @@ final class MirrorFileStoreTests: XCTestCase {
         let caps = await store.readCaptions(videoId: "vid_ellipsis", fileName: capsPath)
         XCTAssertEqual(caps, Data("{\"cues\":[]}".utf8))
 
-        XCTAssertFalse(await store.isSafeSingleFileName(".."))
-        XCTAssertFalse(await store.isSafeSingleFileName("../secret.mp4"))
-        XCTAssertFalse(await store.isSafeSingleFileName("foo/../secret.mp4"))
-        XCTAssertNil(await store.mediaURL(videoId: "vid_ellipsis", fileName: "../secret.mp4"))
-        XCTAssertNil(await store.readCaptions(videoId: "vid_ellipsis", fileName: "../secret.json"))
-        XCTAssertNil(await store.readCaptions(videoId: "vid_ellipsis", fileName: "subtitles/../../secret.json"))
-        XCTAssertNil(await store.publicCaptionsURL(relativePath: "../secret.json"))
-        XCTAssertNil(await store.publicCaptionsURL(relativePath: "subtitles/../../secret.json"))
+        let isDotDotSafe = await store.isSafeSingleFileName("..")
+        XCTAssertFalse(isDotDotSafe)
+        let isParentFileSafe = await store.isSafeSingleFileName("../secret.mp4")
+        XCTAssertFalse(isParentFileSafe)
+        let isRelativeTraversalSafe = await store.isSafeSingleFileName("foo/../secret.mp4")
+        XCTAssertFalse(isRelativeTraversalSafe)
+        let traversalMediaURL = await store.mediaURL(videoId: "vid_ellipsis", fileName: "../secret.mp4")
+        XCTAssertNil(traversalMediaURL)
+        let traversalCaptions = await store.readCaptions(videoId: "vid_ellipsis", fileName: "../secret.json")
+        XCTAssertNil(traversalCaptions)
+        let nestedTraversalCaptions = await store.readCaptions(videoId: "vid_ellipsis", fileName: "subtitles/../../secret.json")
+        XCTAssertNil(nestedTraversalCaptions)
+        let traversalPublicCaptionsURL = await store.publicCaptionsURL(relativePath: "../secret.json")
+        XCTAssertNil(traversalPublicCaptionsURL)
+        let nestedTraversalPublicCaptionsURL = await store.publicCaptionsURL(relativePath: "subtitles/../../secret.json")
+        XCTAssertNil(nestedTraversalPublicCaptionsURL)
 
         // A file planted outside Documents must stay unreachable via traversal names.
         let outside = store.documentsDirectoryURL.deletingLastPathComponent().appendingPathComponent("secret.mp4")
         try payload.write(to: outside)
         defer { try? FileManager.default.removeItem(at: outside) }
-        XCTAssertNil(await store.mediaURL(videoId: "vid_ellipsis", fileName: "../secret.mp4"))
+        let plantedTraversalMediaURL = await store.mediaURL(videoId: "vid_ellipsis", fileName: "../secret.mp4")
+        XCTAssertNil(plantedTraversalMediaURL)
     }
 
     func testMigrateAdoptsAlreadyMovedPublicFilesAfterCrash() async throws {
@@ -266,7 +276,8 @@ final class MirrorFileStoreTests: XCTestCase {
             withIntermediateDirectories: true
         )
         let publicMediaURL = store.documentsDirectoryURL.appendingPathComponent(publicMediaName)
-        let publicCapsURL = try XCTUnwrap(await store.publicCaptionsURL(relativePath: publicCapsPath))
+        let maybePublicCapsURL = await store.publicCaptionsURL(relativePath: publicCapsPath)
+        let publicCapsURL = try XCTUnwrap(maybePublicCapsURL)
         try Data("already-moved-video".utf8).write(to: publicMediaURL)
         try Data("{\"cues\":[]}".utf8).write(to: publicCapsURL)
 
@@ -291,10 +302,8 @@ final class MirrorFileStoreTests: XCTestCase {
         let migratedURL = await store.mediaURL(videoId: "vid_legacy", fileName: updated.localFileName!)
         XCTAssertNotNil(migratedURL)
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(migratedURL)), Data("already-moved-video".utf8))
-        XCTAssertEqual(
-            await store.readCaptions(videoId: "vid_legacy", fileName: updated.captionsFileName),
-            Data("{\"cues\":[]}".utf8)
-        )
+        let migratedCaptions = await store.readCaptions(videoId: "vid_legacy", fileName: updated.captionsFileName)
+        XCTAssertEqual(migratedCaptions, Data("{\"cues\":[]}".utf8))
 
         let missingIds = await store.reconcileExternalDeletions(localItems: migrated)
         XCTAssertTrue(missingIds.isEmpty)
@@ -312,7 +321,8 @@ final class MirrorFileStoreTests: XCTestCase {
             withIntermediateDirectories: true
         )
         let mediaURL = store.documentsDirectoryURL.appendingPathComponent(mediaName)
-        let capsURL = try XCTUnwrap(await store.publicCaptionsURL(relativePath: capsPath))
+        let maybeCapsURL = await store.publicCaptionsURL(relativePath: capsPath)
+        let capsURL = try XCTUnwrap(maybeCapsURL)
         try Data("orphan-bytes".utf8).write(to: mediaURL)
         try Data("{}".utf8).write(to: capsURL)
         XCTAssertTrue(FileManager.default.fileExists(atPath: mediaURL.path))
