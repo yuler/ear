@@ -36,28 +36,17 @@ struct SettingsSheetView: View {
         NavigationStack {
             Form {
                 Section(copy.generalSection) {
-                    Picker(selection: Binding(
-                        get: { engine.settings.appearance },
-                        set: { engine.updateAppearance($0) }
-                    )) {
-                        ForEach(AppAppearance.allCases) { item in
-                            Text(copy.appearanceName(item)).tag(item)
-                        }
-                    } label: {
+                    HStack(spacing: 12) {
                         settingsLabel(copy.appearanceLabel, icon: "sun.max.fill", color: .indigo)
+                        Spacer(minLength: 8)
+                        appearanceControl
                     }
-                    .pickerStyle(.menu)
 
-                    Picker(selection: Binding(
-                        get: { engine.settings.language },
-                        set: { engine.updateLanguage($0) }
-                    )) {
-                        Text("中文").tag(AppLanguage.zh)
-                        Text("English").tag(AppLanguage.en)
-                    } label: {
+                    HStack(spacing: 12) {
                         settingsLabel(copy.languageLabel, icon: "globe", color: theme.brand)
+                        Spacer(minLength: 8)
+                        languageControl
                     }
-                    .pickerStyle(.menu)
                 }
 
                 Section {
@@ -212,6 +201,89 @@ struct SettingsSheetView: View {
                 await engine.refreshAvailableDeviceBytes()
             }
         }
+    }
+
+    private var appearanceControl: some View {
+        let binding = Binding(
+            get: { engine.settings.appearance },
+            set: { engine.updateAppearance($0) }
+        )
+        return HStack(spacing: 2) {
+            appearanceButton(.system, icon: "circle.lefthalf.filled", binding: binding)
+            appearanceButton(.light, icon: "sun.max", binding: binding)
+            appearanceButton(.dark, icon: "moon.fill", binding: binding)
+        }
+        .padding(2)
+        .background(theme.well, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func appearanceButton(
+        _ value: AppAppearance,
+        icon: String,
+        binding: Binding<AppAppearance>
+    ) -> some View {
+        let active = binding.wrappedValue == value
+        return Button {
+            binding.wrappedValue = value
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(active ? theme.brand : .secondary)
+                .frame(width: 32, height: 28)
+                .background(
+                    active ? (theme.isDark ? Color(white: 0.24) : theme.card) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                )
+                .shadow(color: active ? .black.opacity(0.08) : .clear, radius: 2, y: 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(copy.appearanceName(value))
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private var languageControl: some View {
+        let binding = Binding(
+            get: { engine.settings.language },
+            set: { engine.updateLanguage($0) }
+        )
+        return HStack(spacing: 2) {
+            languageButton(.zh, flag: "🇨🇳", short: "中", binding: binding)
+            languageButton(.en, flag: "🇺🇸", short: "EN", binding: binding)
+        }
+        .padding(2)
+        .background(theme.well, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func languageButton(
+        _ value: AppLanguage,
+        flag: String,
+        short: String,
+        binding: Binding<AppLanguage>
+    ) -> some View {
+        let active = binding.wrappedValue == value
+        return Button {
+            binding.wrappedValue = value
+        } label: {
+            HStack(spacing: 3) {
+                Text(flag)
+                    .font(.system(size: 12))
+                Text(short)
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(active ? theme.brand : .secondary)
+            .frame(minWidth: 44, minHeight: 28)
+            .padding(.horizontal, 6)
+            .background(
+                active ? (theme.isDark ? Color(white: 0.24) : theme.card) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+            .shadow(color: active ? .black.opacity(0.08) : .clear, radius: 2, y: 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(value == .zh ? "中文" : "English")
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func settingsLabel(_ title: String, icon: String, color: Color) -> some View {

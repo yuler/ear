@@ -10,6 +10,7 @@ public struct AppCopy: Sendable {
     private var zh: Bool { language == .zh }
 
     public var appTitle: String { "Ear" }
+    public var recentlyTitle: String { zh ? "最近" : "Recently" }
     public var cancel: String { zh ? "取消" : "Cancel" }
     public var done: String { zh ? "完成" : "Done" }
     public var close: String { zh ? "关闭" : "Close" }
@@ -17,9 +18,23 @@ public struct AppCopy: Sendable {
     public var undo: String { zh ? "撤销" : "Undo" }
     public var retry: String { zh ? "重试" : "Retry" }
     public var openSettings: String { zh ? "去设置开启" : "Open Settings" }
+    public var selectAll: String { zh ? "全选" : "Select All" }
+    public var deselectAll: String { zh ? "取消全选" : "Deselect All" }
 
     // Home & Library
     public var continueLearning: String { zh ? "继续学习" : "Continue Learning" }
+    public var batchSelectLabel: String { zh ? "批量选择" : "Select" }
+    public func selectedCountLabel(_ count: Int) -> String {
+        zh ? "已选 \(count)" : "\(count) Selected"
+    }
+    public var batchDeleteAlertTitle: String { zh ? "删除所选视频？" : "Delete Selected Videos?" }
+    public func batchDeleteAlertMessage(_ count: Int) -> String {
+        zh ? "将从这台 iPhone 删除 \(count) 个视频。学习进度会保留，之后可以重新镜像。"
+           : "This removes \(count) videos from this iPhone. Study progress is kept, and you can mirror again anytime."
+    }
+    public func toastDeletedBatch(_ count: Int) -> String {
+        zh ? "已删除 \(count) 个视频" : "Deleted \(count) videos"
+    }
     public var resumePlayLabel: String { zh ? "继续播放" : "Resume Playback" }
     public func heroSentenceMeta(current: Int, total: Int, remainingMinutes: Int?) -> String {
         if let mins = remainingMinutes {
