@@ -62,7 +62,7 @@ struct LibraryPosterCardView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "headphones")
                                 .font(.caption2.weight(.semibold))
-                            Text("Audio")
+                            Text(copy.audioBadge)
                                 .font(.caption2.weight(.semibold))
                         }
                         .foregroundStyle(.white.opacity(0.95))

@@ -176,7 +176,7 @@ struct ActiveSentenceInspectorView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    Text("\(sentence.wpm) wpm")
+                    Text(copy.wpmLabel(sentence.wpm))
                         .font(.system(size: 12, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -367,7 +367,7 @@ struct ActiveSentenceInspectorView: View {
 
             Spacer(minLength: 4)
 
-            Text("\(sentence.index + 1)/\(totalCount) · \(sentence.wpm) wpm")
+            Text(copy.sentenceIndexWpm(index: sentence.index + 1, total: totalCount, wpm: sentence.wpm))
                 .font(.system(size: 11, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(theme.dim)

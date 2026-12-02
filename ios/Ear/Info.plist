@@ -54,9 +54,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Ear uses the camera to scan the pairing QR code displayed on Ear Desktop.</string>
+	<string>Ear 使用相机扫描桌面端 Ear 显示的配对二维码。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Ear connects to Ear on your Mac or PC over the same Wi-Fi to mirror downloaded videos and captions for offline listening.</string>
+	<string>Ear 通过同一 Wi-Fi 连接电脑上的 Ear，镜像已下载的视频与字幕，供离线精听。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
