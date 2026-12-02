@@ -30,6 +30,7 @@ public protocol MirrorFileStoring: Sendable {
         preserveStudyState: Bool
     ) async
     func migrateLegacyFilesIfNeeded(localItems: [String: LocalItemRecord]) async -> [String: LocalItemRecord]
+    func cleanupOrphanedPublicFiles(forRemovedItems localItems: [String: LocalItemRecord]) async
     func reconcileExternalDeletions(localItems: [String: LocalItemRecord]) async -> Set<String>
     func availableDeviceBytes() async -> Int64?
 }
@@ -161,14 +162,19 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
     }
 
     func isSafeSingleFileName(_ name: String) -> Bool {
-        !name.isEmpty && !name.contains("/") && !name.contains("\\") && !name.contains("..")
+        guard !name.isEmpty, !name.contains("\0") else { return false }
+        if name.contains("/") || name.contains("\\") { return false }
+        // Reject `.` / `..` path components only. Titles like "Hello... World" are safe.
+        if name == "." || name == ".." { return false }
+        return true
     }
 
     func publicCaptionsURL(relativePath: String) -> URL? {
         guard !relativePath.isEmpty,
               !relativePath.hasPrefix("/"),
+              !relativePath.hasPrefix("\\"),
               !relativePath.contains("\\"),
-              !relativePath.contains("..") else { return nil }
+              !relativePath.contains("\0") else { return nil }
         if relativePath.hasPrefix("subtitles/") {
             let leaf = String(relativePath.dropFirst("subtitles/".count))
             guard isSafeSingleFileName(leaf) else { return nil }

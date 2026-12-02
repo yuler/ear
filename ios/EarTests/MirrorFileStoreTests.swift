@@ -212,4 +212,123 @@ final class MirrorFileStoreTests: XCTestCase {
         XCTAssertEqual(decoded.backgroundSync, false)
         XCTAssertEqual(decoded.libraryViewMode, .grid)
     }
+
+    func testEllipsisTitleRemainsReachableAndTraversalNamesAreRejected() async throws {
+        let store = DiskMirrorFileStore(rootURL: tempRoot)
+        let payload = Data("ellipsis-video".utf8)
+        _ = try await store.appendMediaChunk(videoId: "vid_ellipsis", ext: "mp4", data: payload, expectedOffset: 0)
+
+        let fileName = try await store.finalizeMedia(
+            videoId: "vid_ellipsis",
+            title: "Hello... World",
+            ext: "mp4",
+            expectedSha256: nil
+        )
+        XCTAssertEqual(fileName, "Hello... World [vid_ellipsis].mp4")
+        XCTAssertTrue(await store.isSafeSingleFileName(fileName))
+
+        let url = await store.mediaURL(videoId: "vid_ellipsis", fileName: fileName)
+        XCTAssertNotNil(url)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(url)), payload)
+
+        let capsPath = try await store.writeCaptions(
+            videoId: "vid_ellipsis",
+            title: "Hello... World",
+            data: Data("{\"cues\":[]}".utf8)
+        )
+        XCTAssertEqual(capsPath, "subtitles/Hello... World [vid_ellipsis].json")
+        let caps = await store.readCaptions(videoId: "vid_ellipsis", fileName: capsPath)
+        XCTAssertEqual(caps, Data("{\"cues\":[]}".utf8))
+
+        XCTAssertFalse(await store.isSafeSingleFileName(".."))
+        XCTAssertFalse(await store.isSafeSingleFileName("../secret.mp4"))
+        XCTAssertFalse(await store.isSafeSingleFileName("foo/../secret.mp4"))
+        XCTAssertNil(await store.mediaURL(videoId: "vid_ellipsis", fileName: "../secret.mp4"))
+        XCTAssertNil(await store.readCaptions(videoId: "vid_ellipsis", fileName: "../secret.json"))
+        XCTAssertNil(await store.readCaptions(videoId: "vid_ellipsis", fileName: "subtitles/../../secret.json"))
+        XCTAssertNil(await store.publicCaptionsURL(relativePath: "../secret.json"))
+        XCTAssertNil(await store.publicCaptionsURL(relativePath: "subtitles/../../secret.json"))
+
+        // A file planted outside Documents must stay unreachable via traversal names.
+        let outside = store.documentsDirectoryURL.deletingLastPathComponent().appendingPathComponent("secret.mp4")
+        try payload.write(to: outside)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        XCTAssertNil(await store.mediaURL(videoId: "vid_ellipsis", fileName: "../secret.mp4"))
+    }
+
+    func testMigrateAdoptsAlreadyMovedPublicFilesAfterCrash() async throws {
+        let store = DiskMirrorFileStore(rootURL: tempRoot)
+        let publicMediaName = DiskMirrorFileStore.publicMediaFileName(title: "Legacy Video", videoId: "vid_legacy", ext: "mp4")
+        let publicCapsPath = DiskMirrorFileStore.publicCaptionsRelativePath(title: "Legacy Video", videoId: "vid_legacy")
+        try FileManager.default.createDirectory(at: store.documentsDirectoryURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: store.documentsDirectoryURL.appendingPathComponent("subtitles", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let publicMediaURL = store.documentsDirectoryURL.appendingPathComponent(publicMediaName)
+        let publicCapsURL = try XCTUnwrap(await store.publicCaptionsURL(relativePath: publicCapsPath))
+        try Data("already-moved-video".utf8).write(to: publicMediaURL)
+        try Data("{\"cues\":[]}".utf8).write(to: publicCapsURL)
+
+        let rec = LocalItemRecord(
+            videoId: "vid_legacy",
+            state: .ready,
+            title: "Legacy Video",
+            sizeBytes: 19,
+            downloadedBytes: 19,
+            mediaExt: "mp4",
+            hasCaptions: true,
+            localFileName: "media.mp4",
+            captionsFileName: "captions.json",
+            updatedAt: 100
+        )
+
+        let migrated = await store.migrateLegacyFilesIfNeeded(localItems: ["vid_legacy": rec])
+        let updated = try XCTUnwrap(migrated["vid_legacy"])
+        XCTAssertEqual(updated.localFileName, publicMediaName)
+        XCTAssertEqual(updated.captionsFileName, publicCapsPath)
+
+        let migratedURL = await store.mediaURL(videoId: "vid_legacy", fileName: updated.localFileName!)
+        XCTAssertNotNil(migratedURL)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(migratedURL)), Data("already-moved-video".utf8))
+        XCTAssertEqual(
+            await store.readCaptions(videoId: "vid_legacy", fileName: updated.captionsFileName),
+            Data("{\"cues\":[]}".utf8)
+        )
+
+        let missingIds = await store.reconcileExternalDeletions(localItems: migrated)
+        XCTAssertTrue(missingIds.isEmpty)
+    }
+
+    func testCleanupRemovesPublicFilesForRemovedRecordsByTitleAndId() async throws {
+        let store = DiskMirrorFileStore(rootURL: tempRoot)
+        let title = "Orphan Video"
+        let videoId = "vid_orphan"
+        let mediaName = DiskMirrorFileStore.publicMediaFileName(title: title, videoId: videoId, ext: "mp4")
+        let capsPath = DiskMirrorFileStore.publicCaptionsRelativePath(title: title, videoId: videoId)
+        try FileManager.default.createDirectory(at: store.documentsDirectoryURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: store.documentsDirectoryURL.appendingPathComponent("subtitles", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let mediaURL = store.documentsDirectoryURL.appendingPathComponent(mediaName)
+        let capsURL = try XCTUnwrap(await store.publicCaptionsURL(relativePath: capsPath))
+        try Data("orphan-bytes".utf8).write(to: mediaURL)
+        try Data("{}".utf8).write(to: capsURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mediaURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: capsURL.path))
+
+        let removed = LocalItemRecord(
+            videoId: videoId,
+            state: .removed,
+            title: title,
+            sizeBytes: 12,
+            mediaExt: "mp4",
+            hasCaptions: true,
+            updatedAt: 50
+        )
+        await store.cleanupOrphanedPublicFiles(forRemovedItems: [videoId: removed])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: mediaURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: capsURL.path))
+    }
 }

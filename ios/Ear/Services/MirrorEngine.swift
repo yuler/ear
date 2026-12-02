@@ -108,10 +108,32 @@ public final class MirrorEngine {
 
         let migrated = await files.migrateLegacyFilesIfNeeded(localItems: data.localItems)
         localItems = migrated
+        await backfillStudyProgressIfNeeded()
+        await files.cleanupOrphanedPublicFiles(forRemovedItems: localItems)
         await reconcileExternalDeletions()
         await refreshAvailableDeviceBytes()
         isHydrated = true
         persist()
+    }
+
+    func backfillStudyProgressIfNeeded() async {
+        for (videoId, rec) in localItems where rec.state == .ready && studyProgress[videoId] == nil {
+            let state = await files.loadStudyState(videoId: videoId)
+            let durationSec: Double? = {
+                if let ms = rec.durationMs, ms > 0 { return Double(ms) / 1000.0 }
+                return nil
+            }()
+            let summary = StudyProgressSummary(
+                lastOpenedAt: state.lastOpenedAt,
+                lastPositionSec: state.lastPositionSec,
+                durationSec: durationSec,
+                lastSentenceIndex: state.lastSentenceIndex,
+                totalSentences: state.totalSentences
+            )
+            if summary.hasStarted {
+                studyProgress[videoId] = summary
+            }
+        }
     }
 
     public func persist() {

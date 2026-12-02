@@ -10,31 +10,53 @@ extension DiskMirrorFileStore {
             var rec = record
             var changed = false
 
-            if let oldMediaName = rec.localFileName, isSafeSingleFileName(oldMediaName) {
-                let legacyMediaURL = dir.appendingPathComponent(oldMediaName)
-                let publicExistingURL = documentsDirectoryURL.appendingPathComponent(oldMediaName)
-                if fm.fileExists(atPath: legacyMediaURL.path) && !fm.fileExists(atPath: publicExistingURL.path) {
-                    let ext = (try? sanitizeExt(rec.mediaExt)) ?? legacyMediaURL.pathExtension
-                    let newName = Self.publicMediaFileName(title: rec.title, videoId: videoId, ext: ext.isEmpty ? "mp4" : ext)
-                    let targetURL = documentsDirectoryURL.appendingPathComponent(newName)
-                    if fm.fileExists(atPath: targetURL.path) {
-                        try? fm.removeItem(at: targetURL)
-                    }
-                    if (try? fm.moveItem(at: legacyMediaURL, to: targetURL)) != nil {
-                        rec.localFileName = newName
-                        changed = true
-                    }
+            let ext: String = {
+                if let clean = try? sanitizeExt(rec.mediaExt) { return clean }
+                if let old = rec.localFileName {
+                    let fromName = URL(fileURLWithPath: old).pathExtension
+                    if let clean = try? sanitizeExt(fromName) { return clean }
+                }
+                return "mp4"
+            }()
+            let newName = Self.publicMediaFileName(title: rec.title, videoId: videoId, ext: ext)
+            let targetURL = documentsDirectoryURL.appendingPathComponent(newName)
+            let legacyMediaURL: URL? = {
+                guard let old = rec.localFileName, isSafeSingleFileName(old) else { return nil }
+                return dir.appendingPathComponent(old)
+            }()
+
+            if fm.fileExists(atPath: targetURL.path) {
+                // Already moved (including a crash after move and before saveLocalItem). Claim it.
+                if rec.localFileName != newName {
+                    rec.localFileName = newName
+                    changed = true
+                }
+                if let legacyMediaURL,
+                   fm.fileExists(atPath: legacyMediaURL.path),
+                   legacyMediaURL.standardizedFileURL != targetURL.standardizedFileURL {
+                    try? fm.removeItem(at: legacyMediaURL)
+                }
+            } else if let legacyMediaURL, fm.fileExists(atPath: legacyMediaURL.path) {
+                if (try? fm.moveItem(at: legacyMediaURL, to: targetURL)) != nil {
+                    rec.localFileName = newName
+                    changed = true
                 }
             }
 
             let legacyCapsURL = dir.appendingPathComponent("captions.json")
-            if fm.fileExists(atPath: legacyCapsURL.path) {
-                try? fm.createDirectory(at: subtitlesRootURL, withIntermediateDirectories: true)
-                let relPath = Self.publicCaptionsRelativePath(title: rec.title, videoId: videoId)
-                if let targetCapsURL = publicCaptionsURL(relativePath: relPath) {
-                    if fm.fileExists(atPath: targetCapsURL.path) {
-                        try? fm.removeItem(at: targetCapsURL)
+            let relPath = Self.publicCaptionsRelativePath(title: rec.title, videoId: videoId)
+            if let targetCapsURL = publicCaptionsURL(relativePath: relPath) {
+                if fm.fileExists(atPath: targetCapsURL.path) {
+                    if rec.captionsFileName != relPath {
+                        rec.captionsFileName = relPath
+                        changed = true
                     }
+                    if fm.fileExists(atPath: legacyCapsURL.path),
+                       legacyCapsURL.standardizedFileURL != targetCapsURL.standardizedFileURL {
+                        try? fm.removeItem(at: legacyCapsURL)
+                    }
+                } else if fm.fileExists(atPath: legacyCapsURL.path) {
+                    try? fm.createDirectory(at: subtitlesRootURL, withIntermediateDirectories: true)
                     if (try? fm.moveItem(at: legacyCapsURL, to: targetCapsURL)) != nil {
                         rec.captionsFileName = relPath
                         changed = true
@@ -48,6 +70,20 @@ extension DiskMirrorFileStore {
             }
         }
         return updated
+    }
+
+    public func cleanupOrphanedPublicFiles(forRemovedItems localItems: [String: LocalItemRecord]) async {
+        for (videoId, rec) in localItems where rec.state == .removed {
+            let ext = (try? sanitizeExt(rec.mediaExt)) ?? "mp4"
+            let mediaName = rec.localFileName ?? Self.publicMediaFileName(title: rec.title, videoId: videoId, ext: ext)
+            let capsName = rec.captionsFileName ?? Self.publicCaptionsRelativePath(title: rec.title, videoId: videoId)
+            await removeVideoFiles(
+                videoId: videoId,
+                localFileName: mediaName,
+                captionsFileName: capsName,
+                preserveStudyState: true
+            )
+        }
     }
 
     public func reconcileExternalDeletions(localItems: [String: LocalItemRecord]) async -> Set<String> {

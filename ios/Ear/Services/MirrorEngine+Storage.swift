@@ -104,41 +104,19 @@ extension MirrorEngine {
         priorityQueue.removeAll()
         pendingDeleteFileRefs.removeAll()
 
-        let currentItems = library
         var toDelete: [(videoId: String, localFileName: String?, captionsFileName: String?)] = []
 
-        for item in currentItems where item.status != .removed {
-            let existing = localItems[item.videoId]
-            toDelete.append((item.videoId, existing?.localFileName, existing?.captionsFileName))
+        // Only clear ready/partial downloads. Queued/away catalog items stay eligible for auto-sync.
+        for (videoId, existing) in localItems where existing.state == .ready || existing.state == .partial {
+            toDelete.append((videoId, existing.localFileName, existing.captionsFileName))
 
-            let removed = LocalItemRecord(
-                videoId: item.videoId,
-                state: .removed,
-                title: existing?.title ?? item.title,
-                thumbnailUrl: existing?.thumbnailUrl ?? item.thumbnailUrl,
-                url: existing?.url ?? item.url,
-                site: existing?.site ?? item.site,
-                durationMs: existing?.durationMs ?? item.durationMs,
-                videoWidth: existing?.videoWidth ?? item.videoWidth,
-                videoHeight: existing?.videoHeight ?? item.videoHeight,
-                quality: existing?.quality ?? item.quality,
-                subtitleLabel: existing?.subtitleLabel ?? item.subtitleLabel,
-                subtitleIsAuto: existing?.subtitleIsAuto ?? item.subtitleIsAuto,
-                sizeBytes: existing?.sizeBytes ?? item.sizeBytes,
-                contentSha256: existing?.contentSha256 ?? item.contentSha256,
-                downloadedBytes: 0,
-                mediaExt: existing?.mediaExt ?? item.mediaExt,
-                mimeType: existing?.mimeType ?? item.mimeType,
-                hasCaptions: existing?.hasCaptions ?? item.hasCaptions,
-                localFileName: nil,
-                captionsFileName: nil,
-                thumbnailFileName: nil,
-                sourceMacId: existing?.sourceMacId,
-                sourceShortName: existing?.sourceShortName,
-                createdAt: existing?.createdAt ?? item.createdAt,
-                updatedAt: existing?.updatedAt ?? item.updatedAt
-            )
-            localItems[item.videoId] = removed
+            var removed = existing
+            removed.state = .removed
+            removed.downloadedBytes = 0
+            removed.localFileName = nil
+            removed.captionsFileName = nil
+            removed.thumbnailFileName = nil
+            localItems[videoId] = removed
         }
 
         for entry in toDelete {
