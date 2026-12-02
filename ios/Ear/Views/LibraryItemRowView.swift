@@ -1,30 +1,79 @@
 import SwiftUI
 import UIKit
 
+struct LibraryProgressPill: View {
+    let status: MirrorItemStatus
+    let progress: StudyProgressSummary?
+    let theme: EarTheme
+    let copy: AppCopy
+
+    var body: some View {
+        let style = resolvedStyle
+        Text(style.text)
+            .font(.system(size: 11, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(style.foreground)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(style.background, in: Capsule())
+    }
+
+    private var resolvedStyle: (text: String, foreground: Color, background: Color) {
+        if status == .away {
+            return (copy.pillOffline, theme.amber, theme.amberSoft)
+        }
+        if let progress, progress.isCompleted {
+            return (copy.pillCompleted, .secondary, theme.well)
+        }
+        if let progress, progress.watchedFraction > 0 {
+            let pct = max(1, Int((progress.watchedFraction * 100).rounded()))
+            return (copy.pillWatched(pct), theme.brand, theme.brandSoft)
+        }
+        return (copy.pillNew, theme.ready, theme.readySoft)
+    }
+}
+
 struct LibraryItemRow: View {
     let item: MirrorItemView
+    let progress: StudyProgressSummary?
     let engine: MirrorEngine
+    let theme: EarTheme
     let copy: AppCopy
 
     @State private var localThumbnail: UIImage?
 
+    private var watched: Double {
+        progress?.watchedFraction ?? 0
+    }
+
+    private var showProgressBar: Bool {
+        item.status == .ready && watched > 0 && !(progress?.isCompleted ?? false)
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             thumbnail
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(item.title)
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
 
                 HStack(spacing: 6) {
-                    statusPill
-                    if let sourceLabel {
-                        Text(sourceLabel)
+                    LibraryProgressPill(
+                        status: item.status,
+                        progress: progress,
+                        theme: theme,
+                        copy: copy
+                    )
+                    if let durationMs = item.durationMs, durationMs > 0 {
+                        Text(CaptionSegmentation.formatTime(durationMs))
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .monospacedDigit()
                     }
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 4)
                     Text(formatBytes(item.sizeBytes))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -32,7 +81,8 @@ struct LibraryItemRow: View {
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .contentShape(Rectangle())
     }
 
@@ -56,8 +106,10 @@ struct LibraryItemRow: View {
                     placeholderArt
                 }
             }
-            .frame(width: 96, height: 54)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .frame(width: 112, height: 63)
+            .saturation(item.status == .away ? 0 : 1)
+            .brightness(item.status == .away ? -0.1 : 0)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .task(id: "\(item.videoId)-\(item.thumbnailFileName ?? "")") {
                 guard item.thumbnailFileName != nil,
                       let url = await engine.thumbnailURL(for: item),
@@ -71,71 +123,56 @@ struct LibraryItemRow: View {
 
             if let durationMs = item.durationMs, durationMs > 0 {
                 Text(CaptionSegmentation.formatTime(durationMs))
-                    .font(.caption2.weight(.semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 4))
+                    .padding(.vertical, 1.5)
+                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                     .padding(4)
             }
 
-            if item.status == .syncing {
+            if showProgressBar {
                 GeometryReader { geo in
                     VStack {
                         Spacer()
-                        Rectangle()
-                            .fill(Color.accentColor)
-                            .frame(width: geo.size.width * max(0.05, item.progress), height: 3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        ZStack(alignment: .leading) {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.3))
+                            Rectangle()
+                                .fill(theme.brand)
+                                .frame(width: geo.size.width * min(1, max(0.02, watched)))
+                        }
+                        .frame(height: 3)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
-        .frame(width: 96, height: 54)
+        .frame(width: 112, height: 63)
     }
 
     private var placeholderArt: some View {
         ZStack {
-            Color(.secondarySystemFill)
-            Image(systemName: item.isAudioOnly ? "music.note" : "play.rectangle.fill")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var sourceLabel: String? {
-        let names = item.sources.map(\.shortName)
-        if !names.isEmpty { return names.joined(separator: " · ") }
-        return item.fallbackSourceShortName
-    }
-
-    @ViewBuilder
-    private var statusPill: some View {
-        switch item.status {
-        case .ready:
-            Label(copy.statusOfflineReady, systemImage: "checkmark.circle.fill")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.green)
-        case .syncing:
-            Text(copy.statusSyncing(Int((item.progress * 100).rounded())))
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
-                .monospacedDigit()
-        case .queued:
-            Text(item.priority ? copy.statusPriority : copy.statusQueued)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(item.priority ? Color.accentColor : .secondary)
-        case .away:
-            Text(copy.statusAway(item.sources.first?.shortName ?? ""))
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.orange)
-        case .removed:
-            EmptyView()
+            LinearGradient(
+                colors: [theme.brand.opacity(0.65), theme.brand.opacity(0.28)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            Image(systemName: item.isAudioOnly ? "headphones" : "play.rectangle.fill")
+                .foregroundStyle(.white.opacity(0.75))
         }
     }
 }
 
 func formatBytes(_ bytes: Int64) -> String {
-    ByteCountFormatter.string(fromByteCount: max(0, bytes), countStyle: .file)
+    guard bytes > 0 else { return "0 MB" }
+    let mb = Double(bytes) / (1024 * 1024)
+    if mb >= 1024 {
+        return String(format: "%.1f GB", mb / 1024)
+    }
+    if mb >= 1 {
+        return String(format: "%.0f MB", mb)
+    }
+    return String(format: "%.0f KB", max(1, Double(bytes) / 1024))
 }

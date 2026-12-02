@@ -9,20 +9,30 @@ public enum MirrorFileStoreError: Error, Equatable, Sendable {
 }
 
 public protocol MirrorFileStoring: Sendable {
+    var documentsDirectoryURL: URL { get }
     func loadState() async -> PersistedMobileData
     func saveState(_ data: PersistedMobileData) async
     func saveLocalItem(_ record: LocalItemRecord) async
     func partialByteCount(videoId: String, ext: String) async -> Int64
     func appendMediaChunk(videoId: String, ext: String, data: Data, expectedOffset: Int64) async throws -> Int64
-    func finalizeMedia(videoId: String, ext: String, expectedSha256: String?) async throws -> String
-    func writeCaptions(videoId: String, data: Data) async throws -> String
-    func readCaptions(videoId: String) async -> Data?
+    func finalizeMedia(videoId: String, title: String, ext: String, expectedSha256: String?) async throws -> String
+    func writeCaptions(videoId: String, title: String, data: Data) async throws -> String
+    func readCaptions(videoId: String, fileName: String?) async -> Data?
     func mediaURL(videoId: String, fileName: String) async -> URL?
     func writeThumbnail(videoId: String, data: Data) async throws -> String
     func thumbnailURL(videoId: String, fileName: String) async -> URL?
     func loadStudyState(videoId: String) async -> VideoStudyState
     func saveStudyState(videoId: String, state: VideoStudyState) async
-    func removeVideoFiles(videoId: String) async
+    func removeVideoFiles(
+        videoId: String,
+        localFileName: String?,
+        captionsFileName: String?,
+        preserveStudyState: Bool
+    ) async
+    func migrateLegacyFilesIfNeeded(localItems: [String: LocalItemRecord]) async -> [String: LocalItemRecord]
+    func cleanupOrphanedPublicFiles(forRemovedItems localItems: [String: LocalItemRecord]) async
+    func reconcileExternalDeletions(localItems: [String: LocalItemRecord]) async -> Set<String>
+    func availableDeviceBytes() async -> Int64?
 }
 
 private struct PersistedAppState: Codable {
@@ -30,17 +40,20 @@ private struct PersistedAppState: Codable {
     var macs: [PairedMac] = []
     var catalogs: [String: [RemoteCatalogItem]] = [:]
     var removedItems: [String: LocalItemRecord] = [:]
+    var studyProgress: [String: StudyProgressSummary] = [:]
 
     init(
         settings: MirrorSettings = MirrorSettings(),
         macs: [PairedMac] = [],
         catalogs: [String: [RemoteCatalogItem]] = [:],
-        removedItems: [String: LocalItemRecord] = [:]
+        removedItems: [String: LocalItemRecord] = [:],
+        studyProgress: [String: StudyProgressSummary] = [:]
     ) {
         self.settings = settings
         self.macs = macs
         self.catalogs = catalogs
         self.removedItems = removedItems
+        self.studyProgress = studyProgress
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -48,6 +61,7 @@ private struct PersistedAppState: Codable {
         case macs
         case catalogs
         case removedItems
+        case studyProgress
     }
 
     init(from decoder: Decoder) throws {
@@ -56,25 +70,42 @@ private struct PersistedAppState: Codable {
         self.macs = try c.decodeIfPresent([PairedMac].self, forKey: .macs) ?? []
         self.catalogs = try c.decodeIfPresent([String: [RemoteCatalogItem]].self, forKey: .catalogs) ?? [:]
         self.removedItems = try c.decodeIfPresent([String: LocalItemRecord].self, forKey: .removedItems) ?? [:]
+        self.studyProgress = try c.decodeIfPresent([String: StudyProgressSummary].self, forKey: .studyProgress) ?? [:]
     }
 }
 
+// Documents migration, reconciliation, and disk stats live in MirrorFileStore+Documents.swift.
+
 public actor DiskMirrorFileStore: MirrorFileStoring {
     public let rootURL: URL
-    private let fm = FileManager.default
+    public nonisolated let documentsDirectoryURL: URL
+    let fm = FileManager.default
 
-    public init(rootURL: URL? = nil) {
+    public init(rootURL: URL? = nil, documentsURL: URL? = nil) {
+        let resolvedRoot: URL
         if let rootURL {
-            self.rootURL = rootURL
+            resolvedRoot = rootURL
         } else {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? FileManager.default.temporaryDirectory
-            self.rootURL = appSupport.appendingPathComponent("EarMirror", isDirectory: true)
+            resolvedRoot = appSupport.appendingPathComponent("EarMirror", isDirectory: true)
         }
-        Self.ensureRootDirectory(self.rootURL)
+        self.rootURL = resolvedRoot
+
+        if let documentsURL {
+            self.documentsDirectoryURL = documentsURL
+        } else if rootURL != nil {
+            self.documentsDirectoryURL = resolvedRoot.appendingPathComponent("Documents", isDirectory: true)
+        } else {
+            self.documentsDirectoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+                ?? resolvedRoot.appendingPathComponent("Documents", isDirectory: true)
+        }
+
+        Self.ensureInternalDirectory(self.rootURL)
+        try? FileManager.default.createDirectory(at: self.documentsDirectoryURL, withIntermediateDirectories: true)
     }
 
-    private static func ensureRootDirectory(_ url: URL) {
+    private static func ensureInternalDirectory(_ url: URL) {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         var mutableURL = url
         var values = URLResourceValues()
@@ -84,8 +115,37 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
 
     private var stateURL: URL { rootURL.appendingPathComponent("state.json") }
     private var libraryRootURL: URL { rootURL.appendingPathComponent("library", isDirectory: true) }
+    var subtitlesRootURL: URL { documentsDirectoryURL.appendingPathComponent("subtitles", isDirectory: true) }
 
-    private func videoDir(videoId: String) throws -> URL {
+    public static func sanitizedPublicStem(title: String, videoId: String) -> String {
+        let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|\r\n\t")
+        let cleanedScalars = title.unicodeScalars.map { scalar -> Character in
+            if forbidden.contains(scalar) || CharacterSet.controlCharacters.contains(scalar) {
+                return " "
+            }
+            return Character(scalar)
+        }
+        let collapsed = String(cleanedScalars)
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        let truncated = String(collapsed.prefix(60)).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        if truncated.isEmpty {
+            return videoId
+        }
+        return "\(truncated) [\(videoId)]"
+    }
+
+    public static func publicMediaFileName(title: String, videoId: String, ext: String) -> String {
+        let cleanExt = ext.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return "\(sanitizedPublicStem(title: title, videoId: videoId)).\(cleanExt)"
+    }
+
+    public static func publicCaptionsRelativePath(title: String, videoId: String) -> String {
+        "subtitles/\(sanitizedPublicStem(title: title, videoId: videoId)).json"
+    }
+
+    func videoDir(videoId: String) throws -> URL {
         guard MirrorValidation.isSafeVideoId(videoId) else { throw MirrorFileStoreError.unsafeIdentifier }
         return libraryRootURL.appendingPathComponent(videoId, isDirectory: true)
     }
@@ -95,10 +155,33 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         return libraryRootURL.appendingPathComponent("\(videoId).json")
     }
 
-    private func sanitizeExt(_ ext: String) throws -> String {
+    func sanitizeExt(_ ext: String) throws -> String {
         let clean = ext.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard MirrorValidation.isSafeMediaExt(clean) else { throw MirrorFileStoreError.unsafeIdentifier }
         return clean
+    }
+
+    func isSafeSingleFileName(_ name: String) -> Bool {
+        guard !name.isEmpty, !name.contains("\0") else { return false }
+        if name.contains("/") || name.contains("\\") { return false }
+        // Reject `.` / `..` path components only. Titles like "Hello... World" are safe.
+        if name == "." || name == ".." { return false }
+        return true
+    }
+
+    func publicCaptionsURL(relativePath: String) -> URL? {
+        guard !relativePath.isEmpty,
+              !relativePath.hasPrefix("/"),
+              !relativePath.hasPrefix("\\"),
+              !relativePath.contains("\\"),
+              !relativePath.contains("\0") else { return nil }
+        if relativePath.hasPrefix("subtitles/") {
+            let leaf = String(relativePath.dropFirst("subtitles/".count))
+            guard isSafeSingleFileName(leaf) else { return nil }
+            return subtitlesRootURL.appendingPathComponent(leaf)
+        }
+        guard isSafeSingleFileName(relativePath) else { return nil }
+        return documentsDirectoryURL.appendingPathComponent(relativePath)
     }
 
     public func loadState() async -> PersistedMobileData {
@@ -129,12 +212,13 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
             settings: appState.settings,
             macs: appState.macs,
             localItems: localItems,
-            catalogs: appState.catalogs
+            catalogs: appState.catalogs,
+            studyProgress: appState.studyProgress
         )
     }
 
     public func saveState(_ data: PersistedMobileData) async {
-        Self.ensureRootDirectory(rootURL)
+        Self.ensureInternalDirectory(rootURL)
         try? fm.createDirectory(at: libraryRootURL, withIntermediateDirectories: true)
 
         var removedItems: [String: LocalItemRecord] = [:]
@@ -155,14 +239,15 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
             settings: data.settings,
             macs: data.macs,
             catalogs: data.catalogs,
-            removedItems: removedItems
+            removedItems: removedItems,
+            studyProgress: data.studyProgress
         )
         guard let encoded = try? encoder.encode(appState) else { return }
         try? encoded.write(to: stateURL, options: .atomic)
     }
 
     public func saveLocalItem(_ record: LocalItemRecord) async {
-        Self.ensureRootDirectory(rootURL)
+        Self.ensureInternalDirectory(rootURL)
         guard let metaURL = try? videoMetadataURL(videoId: record.videoId) else { return }
         if record.state == .removed {
             try? fm.removeItem(at: metaURL)
@@ -205,12 +290,13 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         return currentSize + Int64(data.count)
     }
 
-    public func finalizeMedia(videoId: String, ext: String, expectedSha256: String?) async throws -> String {
+    public func finalizeMedia(videoId: String, title: String, ext: String, expectedSha256: String?) async throws -> String {
         let dir = try videoDir(videoId: videoId)
         let safeExt = try sanitizeExt(ext)
         let partURL = dir.appendingPathComponent("media.\(safeExt).part")
-        let finalFileName = "media.\(safeExt)"
-        let finalURL = dir.appendingPathComponent(finalFileName)
+        let finalFileName = Self.publicMediaFileName(title: title, videoId: videoId, ext: safeExt)
+        try fm.createDirectory(at: documentsDirectoryURL, withIntermediateDirectories: true)
+        let finalURL = documentsDirectoryURL.appendingPathComponent(finalFileName)
 
         guard fm.fileExists(atPath: partURL.path) else {
             throw MirrorFileStoreError.missingPartialFile
@@ -231,25 +317,44 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         return finalFileName
     }
 
-    public func writeCaptions(videoId: String, data: Data) async throws -> String {
-        let dir = try videoDir(videoId: videoId)
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let fileName = "captions.json"
-        let fileURL = dir.appendingPathComponent(fileName)
+    public func writeCaptions(videoId: String, title: String, data: Data) async throws -> String {
+        guard MirrorValidation.isSafeVideoId(videoId) else { throw MirrorFileStoreError.unsafeIdentifier }
+        try fm.createDirectory(at: subtitlesRootURL, withIntermediateDirectories: true)
+        let relativePath = Self.publicCaptionsRelativePath(title: title, videoId: videoId)
+        guard let fileURL = publicCaptionsURL(relativePath: relativePath) else {
+            throw MirrorFileStoreError.unsafeIdentifier
+        }
         try data.write(to: fileURL, options: .atomic)
-        return fileName
+        return relativePath
     }
 
-    public func readCaptions(videoId: String) async -> Data? {
-        guard let dir = try? videoDir(videoId: videoId) else { return nil }
-        return try? Data(contentsOf: dir.appendingPathComponent("captions.json"))
+    public func readCaptions(videoId: String, fileName: String?) async -> Data? {
+        if let fileName, let url = publicCaptionsURL(relativePath: fileName),
+           let data = try? Data(contentsOf: url) {
+            return data
+        }
+        if let dir = try? videoDir(videoId: videoId) {
+            let legacyURL = dir.appendingPathComponent("captions.json")
+            if let data = try? Data(contentsOf: legacyURL) {
+                return data
+            }
+        }
+        return nil
     }
 
     public func mediaURL(videoId: String, fileName: String) async -> URL? {
-        guard let dir = try? videoDir(videoId: videoId),
-              !fileName.contains("/"), !fileName.contains("..") else { return nil }
-        let url = dir.appendingPathComponent(fileName)
-        return fm.fileExists(atPath: url.path) ? url : nil
+        guard isSafeSingleFileName(fileName) else { return nil }
+        let publicURL = documentsDirectoryURL.appendingPathComponent(fileName)
+        if fm.fileExists(atPath: publicURL.path) {
+            return publicURL
+        }
+        if let dir = try? videoDir(videoId: videoId) {
+            let legacyURL = dir.appendingPathComponent(fileName)
+            if fm.fileExists(atPath: legacyURL.path) {
+                return legacyURL
+            }
+        }
+        return nil
     }
 
     public func writeThumbnail(videoId: String, data: Data) async throws -> String {
@@ -262,8 +367,7 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
     }
 
     public func thumbnailURL(videoId: String, fileName: String) async -> URL? {
-        guard let dir = try? videoDir(videoId: videoId),
-              !fileName.contains("/"), !fileName.contains("..") else { return nil }
+        guard let dir = try? videoDir(videoId: videoId), isSafeSingleFileName(fileName) else { return nil }
         let url = dir.appendingPathComponent(fileName)
         return fm.fileExists(atPath: url.path) ? url : nil
     }
@@ -284,12 +388,35 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         try? encoded.write(to: dir.appendingPathComponent("study.json"), options: .atomic)
     }
 
-    public func removeVideoFiles(videoId: String) async {
+    public func removeVideoFiles(
+        videoId: String,
+        localFileName: String?,
+        captionsFileName: String?,
+        preserveStudyState: Bool
+    ) async {
+        if let localFileName, isSafeSingleFileName(localFileName) {
+            let publicMedia = documentsDirectoryURL.appendingPathComponent(localFileName)
+            try? fm.removeItem(at: publicMedia)
+        }
+        if let captionsFileName, let publicCaps = publicCaptionsURL(relativePath: captionsFileName) {
+            try? fm.removeItem(at: publicCaps)
+        }
         if let metaURL = try? videoMetadataURL(videoId: videoId) {
             try? fm.removeItem(at: metaURL)
         }
-        if let dir = try? videoDir(videoId: videoId) {
+        guard let dir = try? videoDir(videoId: videoId) else { return }
+        if !preserveStudyState {
             try? fm.removeItem(at: dir)
+            return
+        }
+        if let entries = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for entry in entries where entry.lastPathComponent != "study.json" {
+                try? fm.removeItem(at: entry)
+            }
+            let remaining = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            if remaining.isEmpty {
+                try? fm.removeItem(at: dir)
+            }
         }
     }
 

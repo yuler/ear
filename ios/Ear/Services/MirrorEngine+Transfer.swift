@@ -47,7 +47,10 @@ extension MirrorEngine {
             activeTasks.removeValue(forKey: videoId)
             activeTransferMacs.removeValue(forKey: videoId)
             activeVideoIds.remove(videoId)
-            if activeVideoIds.isEmpty { endBackgroundGraceTask() }
+            if activeVideoIds.isEmpty {
+                transferBytesPerSecond = 0
+                endBackgroundGraceTask()
+            }
             scheduleTransfers()
         }
 
@@ -58,7 +61,12 @@ extension MirrorEngine {
                let oldSha = existing.contentSha256,
                let newSha = remote.contentSha256,
                oldSha != newSha {
-                await files.removeVideoFiles(videoId: videoId)
+                await files.removeVideoFiles(
+                    videoId: videoId,
+                    localFileName: existing.localFileName,
+                    captionsFileName: existing.captionsFileName,
+                    preserveStudyState: true
+                )
                 offset = 0
             }
 
@@ -66,6 +74,7 @@ extension MirrorEngine {
 
             while offset < remote.sizeBytes {
                 try Task.checkCancellation()
+                let chunkStart = ContinuousClock.now
                 let end = min(remote.sizeBytes - 1, offset + MirrorConstants.rangeChunkBytes - 1)
                 let chunk = try await api.fetchMediaRange(
                     mac: mac,
@@ -85,16 +94,30 @@ extension MirrorEngine {
                     data: chunk,
                     expectedOffset: offset
                 )
+                let elapsed = chunkStart.duration(to: ContinuousClock.now)
+                let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+                if seconds > 0.001, !chunk.isEmpty {
+                    let instant = Double(chunk.count) / seconds
+                    transferBytesPerSecond = transferBytesPerSecond > 0
+                        ? (transferBytesPerSecond * 0.65 + instant * 0.35)
+                        : instant
+                }
                 upsertPartialRecord(remote: remote, mac: mac, downloadedBytes: offset)
             }
 
             let finalFileName: String
             if remote.sizeBytes == 0 {
                 _ = try await files.appendMediaChunk(videoId: videoId, ext: remote.mediaExt, data: Data(), expectedOffset: 0)
-                finalFileName = try await files.finalizeMedia(videoId: videoId, ext: remote.mediaExt, expectedSha256: nil)
+                finalFileName = try await files.finalizeMedia(
+                    videoId: videoId,
+                    title: remote.title,
+                    ext: remote.mediaExt,
+                    expectedSha256: nil
+                )
             } else {
                 finalFileName = try await files.finalizeMedia(
                     videoId: videoId,
+                    title: remote.title,
                     ext: remote.mediaExt,
                     expectedSha256: remote.contentSha256
                 )
@@ -102,7 +125,7 @@ extension MirrorEngine {
 
             var captionsFileName: String?
             if remote.hasCaptions, let capData = try await api.fetchCaptions(mac: mac, token: token, videoId: videoId) {
-                captionsFileName = try await files.writeCaptions(videoId: videoId, data: capData)
+                captionsFileName = try await files.writeCaptions(videoId: videoId, title: remote.title, data: capData)
             }
 
             var thumbnailFileName: String?
@@ -142,6 +165,7 @@ extension MirrorEngine {
             priorityQueue.removeAll { $0 == videoId }
             await files.saveLocalItem(readyRecord)
             persist()
+            await refreshAvailableDeviceBytes()
 
             let counts = macSyncCounts(for: mac.id)
             await api.reportStatus(
@@ -156,7 +180,13 @@ extension MirrorEngine {
         } catch MirrorAPIError.unpaired {
             removeMacLocally(id: mac.id, notifyRemovedByPC: true)
         } catch MirrorAPIError.representationChanged, MirrorFileStoreError.checksumMismatch {
-            await files.removeVideoFiles(videoId: videoId)
+            let existing = localItems[videoId]
+            await files.removeVideoFiles(
+                videoId: videoId,
+                localFileName: existing?.localFileName,
+                captionsFileName: existing?.captionsFileName,
+                preserveStudyState: true
+            )
             localItems.removeValue(forKey: videoId)
             persist()
         } catch {

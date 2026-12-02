@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import UIKit
 
-// Transfer scheduling and execution live in MirrorEngine+Transfer.swift.
+// Transfer scheduling lives in MirrorEngine+Transfer.swift; local storage mutations live in MirrorEngine+Storage.swift.
 
 public enum MirrorNotice: Equatable, Sendable {
     case removedByPC(macName: String)
@@ -16,17 +16,21 @@ public final class MirrorEngine {
     public internal(set) var onlineMacIds: Set<String> = []
     public private(set) var catalogs: [String: [RemoteCatalogItem]] = [:]
     public internal(set) var localItems: [String: LocalItemRecord] = [:]
+    public private(set) var studyProgress: [String: StudyProgressSummary] = [:]
     public internal(set) var activeVideoIds: Set<String> = []
     public internal(set) var priorityQueue: [String] = []
     public private(set) var pausedInBackground: Bool = false
     public private(set) var lastNotice: MirrorNotice?
     public private(set) var isHydrated: Bool = false
+    public internal(set) var availableDeviceBytes: Int64?
+    public internal(set) var transferBytesPerSecond: Double = 0
 
     let api: MirrorAPIClientProtocol
     let files: MirrorFileStoring
     let tokens: TokenStoring
     var activeTasks: [String: Task<Void, Never>] = [:]
     var activeTransferMacs: [String: String] = [:]
+    var pendingDeleteFileRefs: [String: (localFileName: String?, captionsFileName: String?)] = [:]
     private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
     private var isPolling = false
 
@@ -38,6 +42,18 @@ public final class MirrorEngine {
         self.api = api
         self.files = files
         self.tokens = tokens
+    }
+
+    public var documentsDirectoryURL: URL {
+        files.documentsDirectoryURL
+    }
+
+    public var filesAppURL: URL? {
+        let path = files.documentsDirectoryURL.path
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.insert(charactersIn: "/")
+        let encoded = path.addingPercentEncoding(withAllowedCharacters: allowed) ?? path
+        return URL(string: "shareddocuments://\(encoded)")
     }
 
     public var library: [MirrorItemView] {
@@ -60,14 +76,64 @@ public final class MirrorEngine {
         MirrorSelectors.computeOfflineStorageSummary(localItems)
     }
 
+    public var continueLearningCandidate: (item: MirrorItemView, progress: StudyProgressSummary)? {
+        let readyItems = library.filter { $0.status == .ready }
+        var best: (item: MirrorItemView, progress: StudyProgressSummary)?
+        for item in readyItems {
+            guard let summary = studyProgress[item.videoId],
+                  summary.hasStarted,
+                  !summary.isCompleted else { continue }
+            if let currentBest = best {
+                if (summary.lastOpenedAt ?? 0) > (currentBest.progress.lastOpenedAt ?? 0) {
+                    best = (item, summary)
+                }
+            } else {
+                best = (item, summary)
+            }
+        }
+        return best
+    }
+
+    public func progress(for videoId: String) -> StudyProgressSummary? {
+        studyProgress[videoId]
+    }
+
     public func hydrate() async {
         guard !isHydrated else { return }
         let data = await files.loadState()
         settings = data.settings
         macs = data.macs
-        localItems = data.localItems
         catalogs = data.catalogs
+        studyProgress = data.studyProgress
+
+        let migrated = await files.migrateLegacyFilesIfNeeded(localItems: data.localItems)
+        localItems = migrated
+        await backfillStudyProgressIfNeeded()
+        await files.cleanupOrphanedPublicFiles(forRemovedItems: localItems)
+        await reconcileExternalDeletions()
+        await refreshAvailableDeviceBytes()
         isHydrated = true
+        persist()
+    }
+
+    func backfillStudyProgressIfNeeded() async {
+        for (videoId, rec) in localItems where rec.state == .ready && studyProgress[videoId] == nil {
+            let state = await files.loadStudyState(videoId: videoId)
+            let durationSec: Double? = {
+                if let ms = rec.durationMs, ms > 0 { return Double(ms) / 1000.0 }
+                return nil
+            }()
+            let summary = StudyProgressSummary(
+                lastOpenedAt: state.lastOpenedAt,
+                lastPositionSec: state.lastPositionSec,
+                durationSec: durationSec,
+                lastSentenceIndex: state.lastSentenceIndex,
+                totalSentences: state.totalSentences
+            )
+            if summary.hasStarted {
+                studyProgress[videoId] = summary
+            }
+        }
     }
 
     public func persist() {
@@ -75,7 +141,8 @@ public final class MirrorEngine {
             settings: settings,
             macs: macs,
             localItems: localItems,
-            catalogs: catalogs
+            catalogs: catalogs,
+            studyProgress: studyProgress
         )
         Task { await files.saveState(snapshot) }
     }
@@ -89,11 +156,6 @@ public final class MirrorEngine {
         persist()
     }
 
-    public func updateAccent(_ accent: AppAccent) {
-        settings.accent = accent
-        persist()
-    }
-
     public func updateLanguage(_ language: AppLanguage) {
         settings.language = language
         persist()
@@ -101,6 +163,12 @@ public final class MirrorEngine {
 
     public func updateBackgroundSync(_ enabled: Bool) {
         settings.backgroundSync = enabled
+        persist()
+    }
+
+    public func updateLibraryViewMode(_ mode: LibraryViewMode) {
+        guard settings.libraryViewMode != mode else { return }
+        settings.libraryViewMode = mode
         persist()
     }
 
@@ -119,7 +187,8 @@ public final class MirrorEngine {
     }
 
     public func loadCaptions(for videoId: String, mode: SentenceLengthMode) async -> LoadedLocalCaptions {
-        guard let data = await files.readCaptions(videoId: videoId) else {
+        let fileName = localItems[videoId]?.captionsFileName
+        guard let data = await files.readCaptions(videoId: videoId, fileName: fileName) else {
             return LoadedLocalCaptions()
         }
         return CaptionSegmentation.parseCaptionsPayload(data, mode: mode)
@@ -129,7 +198,21 @@ public final class MirrorEngine {
         await files.loadStudyState(videoId: videoId)
     }
 
-    public func saveStudyState(_ state: VideoStudyState, for videoId: String) {
+    public func saveStudyState(_ state: VideoStudyState, for videoId: String, durationSec: Double? = nil) {
+        let effectiveDuration: Double? = {
+            if let durationSec, durationSec > 0 { return durationSec }
+            if let ms = localItems[videoId]?.durationMs, ms > 0 { return Double(ms) / 1000.0 }
+            return studyProgress[videoId]?.durationSec
+        }()
+        let summary = StudyProgressSummary(
+            lastOpenedAt: state.lastOpenedAt ?? studyProgress[videoId]?.lastOpenedAt,
+            lastPositionSec: state.lastPositionSec,
+            durationSec: effectiveDuration,
+            lastSentenceIndex: state.lastSentenceIndex,
+            totalSentences: state.totalSentences
+        )
+        studyProgress[videoId] = summary
+        persist()
         Task { await files.saveStudyState(videoId: videoId, state: state) }
     }
 
@@ -193,12 +276,20 @@ public final class MirrorEngine {
             activeTransferMacs.removeValue(forKey: videoId)
             activeVideoIds.remove(videoId)
         }
+        if activeVideoIds.isEmpty { transferBytesPerSecond = 0 }
 
         // Discard partial files that no remaining paired Mac provides.
         let remainingIds = Set(catalogs.values.flatMap { $0.map(\.videoId) })
         for (vid, rec) in localItems where rec.state == .partial && !remainingIds.contains(vid) {
             localItems.removeValue(forKey: vid)
-            Task { await files.removeVideoFiles(videoId: vid) }
+            Task {
+                await files.removeVideoFiles(
+                    videoId: vid,
+                    localFileName: rec.localFileName,
+                    captionsFileName: rec.captionsFileName,
+                    preserveStudyState: true
+                )
+            }
         }
 
         if notifyRemovedByPC, let name = removedName {
@@ -266,73 +357,6 @@ public final class MirrorEngine {
         scheduleTransfers()
     }
 
-    public func deleteLocal(videoId: String) -> LocalItemRecord? {
-        activeTasks[videoId]?.cancel()
-        activeTasks.removeValue(forKey: videoId)
-        activeTransferMacs.removeValue(forKey: videoId)
-        activeVideoIds.remove(videoId)
-        priorityQueue.removeAll { $0 == videoId }
-
-        let before = localItems[videoId]
-        let existing = before ?? library.first(where: { $0.videoId == videoId }).map { item in
-            LocalItemRecord(
-                videoId: item.videoId,
-                state: .removed,
-                title: item.title,
-                thumbnailUrl: item.thumbnailUrl,
-                url: item.url,
-                site: item.site,
-                durationMs: item.durationMs,
-                videoWidth: item.videoWidth,
-                videoHeight: item.videoHeight,
-                quality: item.quality,
-                subtitleLabel: item.subtitleLabel,
-                subtitleIsAuto: item.subtitleIsAuto,
-                sizeBytes: item.sizeBytes,
-                contentSha256: item.contentSha256,
-                downloadedBytes: 0,
-                mediaExt: item.mediaExt,
-                mimeType: item.mimeType,
-                hasCaptions: item.hasCaptions,
-                createdAt: item.createdAt,
-                updatedAt: item.updatedAt
-            )
-        }
-        if var updated = existing {
-            updated.state = .removed
-            updated.downloadedBytes = 0
-            updated.localFileName = nil
-            updated.captionsFileName = nil
-            updated.thumbnailFileName = nil
-            localItems[videoId] = updated
-        }
-        persist()
-        return before
-    }
-
-    public func restoreLocal(videoId: String, previous: LocalItemRecord?) {
-        if let previous {
-            localItems[videoId] = previous
-        } else {
-            localItems.removeValue(forKey: videoId)
-        }
-        persist()
-        scheduleTransfers()
-    }
-
-    public func commitDeleteFiles(videoId: String) async {
-        guard localItems[videoId]?.state == .removed else { return }
-        await files.removeVideoFiles(videoId: videoId)
-    }
-
-    public func remirror(videoId: String) {
-        if localItems[videoId]?.state == .removed {
-            localItems.removeValue(forKey: videoId)
-            persist()
-        }
-        prioritize(videoId: videoId)
-    }
-
     public func setAppLifecycle(isBackground: Bool) {
         if isBackground {
             if !settings.backgroundSync {
@@ -344,7 +368,11 @@ public final class MirrorEngine {
         } else {
             pausedInBackground = false
             endBackgroundGraceTask()
-            Task { await pollAllMacs() }
+            Task {
+                await reconcileExternalDeletions()
+                await refreshAvailableDeviceBytes()
+                await pollAllMacs()
+            }
         }
     }
 
@@ -365,10 +393,11 @@ public final class MirrorEngine {
         backgroundTaskId = .invalid
     }
 
-    private func cancelAllTransfers() {
+    func cancelAllTransfers() {
         for task in activeTasks.values { task.cancel() }
         activeTasks.removeAll()
         activeTransferMacs.removeAll()
         activeVideoIds.removeAll()
+        transferBytesPerSecond = 0
     }
 }

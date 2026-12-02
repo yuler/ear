@@ -167,4 +167,191 @@ final class MirrorEngineTests: XCTestCase {
         XCTAssertEqual(engine.lastNotice, .removedByPC(macName: "Home"))
         XCTAssertEqual(engine.localItems["v1"]?.state, .ready)
     }
+
+    func testContinueLearningCandidateAndClearAllPreservesProgressAndPairing() async throws {
+        let api = MockMirrorAPI()
+        let payload1 = Data("video-one-bytes".utf8)
+        let payload2 = Data("video-two-bytes".utf8)
+        let sha1 = SHA256.hash(data: payload1).map { String(format: "%02x", $0) }.joined()
+        let sha2 = SHA256.hash(data: payload2).map { String(format: "%02x", $0) }.joined()
+
+        await api.setCatalog([
+            RemoteCatalogItem(videoId: "v1", title: "Lesson One", durationMs: 100_000, sizeBytes: Int64(payload1.count), contentSha256: sha1, updatedAt: 100),
+            RemoteCatalogItem(videoId: "v2", title: "Lesson Two", durationMs: 100_000, sizeBytes: Int64(payload2.count), contentSha256: sha2, updatedAt: 200),
+        ])
+        await api.setMedia(payload1, for: "v1")
+        await api.setMedia(payload2, for: "v2")
+
+        let files = DiskMirrorFileStore(rootURL: tempRoot)
+        let engine = MirrorEngine(api: api, files: files, tokens: InMemoryTokenStore())
+        await engine.hydrate()
+        _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
+
+        engine.scheduleTransfers()
+        for _ in 0..<40 {
+            if engine.localItems["v1"]?.state == .ready && engine.localItems["v2"]?.state == .ready { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        // No opened video yet -> Hero hidden.
+        XCTAssertNil(engine.continueLearningCandidate)
+
+        // Open v1 (42% watched) and v2 (98% completed, opened later).
+        engine.saveStudyState(
+            VideoStudyState(lastPositionSec: 42, lastOpenedAt: 1000, lastSentenceIndex: 10, totalSentences: 30),
+            for: "v1",
+            durationSec: 100
+        )
+        engine.saveStudyState(
+            VideoStudyState(lastPositionSec: 98, lastOpenedAt: 2000, lastSentenceIndex: 29, totalSentences: 30),
+            for: "v2",
+            durationSec: 100
+        )
+
+        // Completed v2 should not be picked; unfinished v1 should be the hero candidate.
+        XCTAssertEqual(engine.continueLearningCandidate?.item.videoId, "v1")
+        XCTAssertTrue(engine.progress(for: "v2")?.isCompleted == true)
+
+        // Clear all downloads -> removes files, marks .removed, keeps study progress and paired Mac.
+        let cleared = await engine.clearAllDownloads()
+        XCTAssertEqual(cleared.count, 2)
+        XCTAssertEqual(cleared.freedBytes, Int64(payload1.count + payload2.count))
+        XCTAssertEqual(engine.localItems["v1"]?.state, .removed)
+        XCTAssertEqual(engine.localItems["v2"]?.state, .removed)
+        XCTAssertEqual(engine.macs.count, 1)
+        XCTAssertEqual(engine.progress(for: "v1")?.lastSentenceIndex, 10)
+
+        let preservedStudy = await engine.loadStudyState(for: "v1")
+        XCTAssertEqual(preservedStudy.lastPositionSec, 42)
+    }
+
+    func testHydrateBackfillsStudyProgressAndCleansRemovedOrphans() async throws {
+        let files = DiskMirrorFileStore(rootURL: tempRoot)
+        let mediaBytes = Data("ready-video".utf8)
+        _ = try await files.appendMediaChunk(videoId: "v1", ext: "mp4", data: mediaBytes, expectedOffset: 0)
+        let mediaName = try await files.finalizeMedia(videoId: "v1", title: "Lesson One", ext: "mp4", expectedSha256: nil)
+
+        let ready = LocalItemRecord(
+            videoId: "v1",
+            state: .ready,
+            title: "Lesson One",
+            durationMs: 100_000,
+            sizeBytes: Int64(mediaBytes.count),
+            downloadedBytes: Int64(mediaBytes.count),
+            mediaExt: "mp4",
+            localFileName: mediaName,
+            updatedAt: 100
+        )
+        await files.saveStudyState(
+            videoId: "v1",
+            state: VideoStudyState(
+                lastPositionSec: 42,
+                lastOpenedAt: 1_700_000_010_000,
+                lastSentenceIndex: 10,
+                totalSentences: 30
+            )
+        )
+
+        let orphanTitle = "Orphan Video"
+        let orphanId = "v_orphan"
+        let orphanMedia = DiskMirrorFileStore.publicMediaFileName(title: orphanTitle, videoId: orphanId, ext: "mp4")
+        let orphanCaps = DiskMirrorFileStore.publicCaptionsRelativePath(title: orphanTitle, videoId: orphanId)
+        try FileManager.default.createDirectory(
+            at: files.documentsDirectoryURL.appendingPathComponent("subtitles", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let orphanMediaURL = files.documentsDirectoryURL.appendingPathComponent(orphanMedia)
+        let maybeOrphanCapsURL = await files.publicCaptionsURL(relativePath: orphanCaps)
+        let orphanCapsURL = try XCTUnwrap(maybeOrphanCapsURL)
+        try Data("visible-orphan".utf8).write(to: orphanMediaURL)
+        try Data("{}".utf8).write(to: orphanCapsURL)
+
+        let removed = LocalItemRecord(
+            videoId: orphanId,
+            state: .removed,
+            title: orphanTitle,
+            sizeBytes: 14,
+            mediaExt: "mp4",
+            hasCaptions: true,
+            updatedAt: 50
+        )
+
+        await files.saveState(PersistedMobileData(
+            localItems: ["v1": ready, orphanId: removed],
+            studyProgress: [:]
+        ))
+
+        let engine = MirrorEngine(api: MockMirrorAPI(), files: files, tokens: InMemoryTokenStore())
+        await engine.hydrate()
+
+        XCTAssertEqual(engine.progress(for: "v1")?.lastSentenceIndex, 10)
+        XCTAssertEqual(engine.progress(for: "v1")?.lastPositionSec, 42)
+        XCTAssertEqual(engine.progress(for: "v1")?.durationSec, 100)
+        XCTAssertEqual(engine.continueLearningCandidate?.item.videoId, "v1")
+        XCTAssertEqual(engine.localItems["v1"]?.state, .ready)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanMediaURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanCapsURL.path))
+    }
+
+    func testClearAllDownloadsLeavesQueuedAndAwayItemsEligible() async throws {
+        let files = DiskMirrorFileStore(rootURL: tempRoot)
+        let payload = Data("ready-only".utf8)
+        _ = try await files.appendMediaChunk(videoId: "v1", ext: "mp4", data: payload, expectedOffset: 0)
+        let mediaName = try await files.finalizeMedia(videoId: "v1", title: "Ready One", ext: "mp4", expectedSha256: nil)
+
+        let ready = LocalItemRecord(
+            videoId: "v1",
+            state: .ready,
+            title: "Ready One",
+            sizeBytes: Int64(payload.count),
+            downloadedBytes: Int64(payload.count),
+            mediaExt: "mp4",
+            localFileName: mediaName,
+            updatedAt: 100
+        )
+        let partial = LocalItemRecord(
+            videoId: "v3",
+            state: .partial,
+            title: "Partial Three",
+            sizeBytes: 80,
+            downloadedBytes: 10,
+            mediaExt: "mp4",
+            updatedAt: 150
+        )
+        let mac = PairedMac(
+            id: "mac-1",
+            name: "Yule's MacBook",
+            shortName: "Home",
+            host: "192.168.1.50",
+            port: 32783,
+            deviceId: "ios-dev-1",
+            pairedAt: 1
+        )
+        let catalog = [
+            RemoteCatalogItem(videoId: "v1", title: "Ready One", sizeBytes: Int64(payload.count), updatedAt: 100),
+            RemoteCatalogItem(videoId: "v2", title: "Away Two", sizeBytes: 40, updatedAt: 200),
+            RemoteCatalogItem(videoId: "v3", title: "Partial Three", sizeBytes: 80, updatedAt: 150),
+        ]
+        await files.saveState(PersistedMobileData(
+            macs: [mac],
+            localItems: ["v1": ready, "v3": partial],
+            catalogs: ["mac-1": catalog]
+        ))
+
+        let engine = MirrorEngine(api: MockMirrorAPI(), files: files, tokens: InMemoryTokenStore())
+        await engine.hydrate()
+        XCTAssertEqual(engine.library.first(where: { $0.videoId == "v2" })?.status, .away)
+
+        engine.onlineMacIds.insert("mac-1")
+        XCTAssertEqual(engine.library.first(where: { $0.videoId == "v2" })?.status, .queued)
+
+        let cleared = await engine.clearAllDownloads()
+        XCTAssertEqual(cleared.count, 1)
+        XCTAssertEqual(cleared.freedBytes, Int64(payload.count))
+        XCTAssertEqual(engine.localItems["v1"]?.state, .removed)
+        XCTAssertEqual(engine.localItems["v3"]?.state, .removed)
+        XCTAssertNil(engine.localItems["v2"])
+        XCTAssertEqual(engine.library.first(where: { $0.videoId == "v2" })?.status, .queued)
+        XCTAssertEqual(engine.macs.count, 1)
+    }
 }
