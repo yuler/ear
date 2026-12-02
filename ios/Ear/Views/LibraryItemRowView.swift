@@ -98,12 +98,34 @@ struct LibraryItemRow: View {
                         switch phase {
                         case .success(let image):
                             image.resizable().scaledToFill()
+                        case .empty:
+                            LibraryThumbnailPlaceholder(
+                                theme: theme,
+                                isAudioOnly: item.isAudioOnly,
+                                isLoading: true,
+                                iconSize: .body
+                            )
                         default:
-                            placeholderArt
+                            LibraryThumbnailPlaceholder(
+                                theme: theme,
+                                isAudioOnly: item.isAudioOnly,
+                                iconSize: .body
+                            )
                         }
                     }
+                } else if item.thumbnailFileName != nil, localThumbnail == nil {
+                    LibraryThumbnailPlaceholder(
+                        theme: theme,
+                        isAudioOnly: item.isAudioOnly,
+                        isLoading: true,
+                        iconSize: .body
+                    )
                 } else {
-                    placeholderArt
+                    LibraryThumbnailPlaceholder(
+                        theme: theme,
+                        isAudioOnly: item.isAudioOnly,
+                        iconSize: .body
+                    )
                 }
             }
             .frame(width: 112, height: 63)
@@ -150,18 +172,6 @@ struct LibraryItemRow: View {
             }
         }
         .frame(width: 112, height: 63)
-    }
-
-    private var placeholderArt: some View {
-        ZStack {
-            LinearGradient(
-                colors: [theme.brand.opacity(0.65), theme.brand.opacity(0.28)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            Image(systemName: item.isAudioOnly ? "headphones" : "play.rectangle.fill")
-                .foregroundStyle(.white.opacity(0.75))
-        }
     }
 }
 

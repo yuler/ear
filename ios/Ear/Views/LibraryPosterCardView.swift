@@ -62,7 +62,7 @@ struct LibraryPosterCardView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "headphones")
                                 .font(.caption2.weight(.semibold))
-                            Text("Audio")
+                            Text(copy.audioBadge)
                                 .font(.caption2.weight(.semibold))
                         }
                         .foregroundStyle(.white.opacity(0.95))
@@ -125,25 +125,30 @@ struct LibraryPosterCardView: View {
                 switch phase {
                 case .success(let image):
                     image.resizable().scaledToFill()
+                case .empty:
+                    LibraryThumbnailPlaceholder(
+                        theme: theme,
+                        isAudioOnly: item.isAudioOnly,
+                        isLoading: true
+                    )
                 default:
-                    placeholderArt
+                    LibraryThumbnailPlaceholder(
+                        theme: theme,
+                        isAudioOnly: item.isAudioOnly
+                    )
                 }
             }
-        } else {
-            placeholderArt
-        }
-    }
-
-    private var placeholderArt: some View {
-        ZStack {
-            LinearGradient(
-                colors: [theme.brand.opacity(0.65), theme.brand.opacity(0.28)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+        } else if item.thumbnailFileName != nil, localThumbnail == nil {
+            LibraryThumbnailPlaceholder(
+                theme: theme,
+                isAudioOnly: item.isAudioOnly,
+                isLoading: true
             )
-            Image(systemName: item.isAudioOnly ? "headphones" : "play.rectangle.fill")
-                .font(.title2)
-                .foregroundStyle(.white.opacity(0.75))
+        } else {
+            LibraryThumbnailPlaceholder(
+                theme: theme,
+                isAudioOnly: item.isAudioOnly
+            )
         }
     }
 }

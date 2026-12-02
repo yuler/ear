@@ -229,21 +229,35 @@ private struct ActiveSyncRowView: View {
                 switch phase {
                 case .success(let image):
                     image.resizable().scaledToFill()
+                case .empty:
+                    LibraryThumbnailPlaceholder(
+                        theme: theme,
+                        isAudioOnly: item.isAudioOnly,
+                        isLoading: true,
+                        iconSize: .body
+                    )
                 default:
-                    fallbackArt
+                    LibraryThumbnailPlaceholder(
+                        theme: theme,
+                        isAudioOnly: item.isAudioOnly,
+                        iconSize: .body
+                    )
                 }
             }
+        } else if item.thumbnailFileName != nil, localThumbnail == nil {
+            LibraryThumbnailPlaceholder(
+                theme: theme,
+                isAudioOnly: item.isAudioOnly,
+                isLoading: true,
+                iconSize: .body
+            )
         } else {
-            fallbackArt
+            LibraryThumbnailPlaceholder(
+                theme: theme,
+                isAudioOnly: item.isAudioOnly,
+                iconSize: .body
+            )
         }
-    }
-
-    private var fallbackArt: some View {
-        LinearGradient(
-            colors: [theme.brand.opacity(0.75), theme.brand.opacity(0.35)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
     }
 }
 

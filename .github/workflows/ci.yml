@@ -104,7 +104,7 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.ios == 'true'
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -183,9 +183,11 @@ jobs:
           echo "iOS result: $IOS_RES"
           echo "Web result: $WEB_RES"
 
+          # success / skipped are OK. failure, cancelled, and abandoned
+          # (queued job never got a runner) must fail the gate.
           for res in "$CLI_RES" "$DESKTOP_RES" "$IOS_RES" "$WEB_RES"; do
-            if [ "$res" = "failure" ] || [ "$res" = "cancelled" ]; then
-              echo "Error: One or more parallel CI jobs failed." >&2
+            if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+              echo "Error: One or more parallel CI jobs did not succeed (result=$res)." >&2
               exit 1
             fi
           done

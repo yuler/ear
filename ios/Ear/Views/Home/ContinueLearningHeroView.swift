@@ -34,9 +34,13 @@ struct ContinueLearningHeroView: View {
         Button(action: onResume) {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomTrailing) {
-                    heroArtwork
-                        .frame(maxWidth: .infinity)
-                        .aspectRatio(16.0 / 7.0, contentMode: .fill)
+                    Color.clear
+                        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                        .overlay {
+                            heroArtwork
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .clipped()
+                        }
                         .clipped()
 
                     Circle()
@@ -112,35 +116,35 @@ struct ContinueLearningHeroView: View {
 
     @ViewBuilder
     private var heroArtwork: some View {
-        if let localThumbnail {
-            Image(uiImage: localThumbnail)
-                .resizable()
-                .scaledToFill()
-        } else if let url = URL(string: item.thumbnailUrl), !item.thumbnailUrl.isEmpty {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFill()
-                default:
-                    fallbackGradient
+        ZStack(alignment: .topLeading) {
+            if let localThumbnail {
+                Image(uiImage: localThumbnail)
+                    .resizable()
+                    .scaledToFill()
+            } else if let url = URL(string: item.thumbnailUrl), !item.thumbnailUrl.isEmpty {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFill()
+                    case .empty:
+                        LibraryThumbnailPlaceholder(theme: theme, isLoading: true, iconSize: .largeTitle)
+                    default:
+                        LibraryThumbnailPlaceholder(theme: theme, iconSize: .largeTitle)
+                    }
                 }
+            } else if item.thumbnailFileName != nil, localThumbnail == nil {
+                LibraryThumbnailPlaceholder(theme: theme, isLoading: true, iconSize: .largeTitle)
+            } else {
+                LibraryThumbnailPlaceholder(theme: theme, iconSize: .largeTitle)
             }
-        } else {
-            fallbackGradient
-        }
-    }
 
-    private var fallbackGradient: some View {
-        LinearGradient(
-            colors: [theme.brand.opacity(0.85), theme.brand.opacity(0.45)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay(alignment: .topLeading) {
             if let site = item.site, !site.isEmpty {
                 Text(site)
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.black.opacity(0.45), in: Capsule())
                     .padding(.horizontal, 14)
                     .padding(.top, 12)
             }

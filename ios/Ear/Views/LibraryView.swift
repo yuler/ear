@@ -1,4 +1,4 @@
-// Home sections: ios/Ear/Views/Home/ContinueLearningHeroView.swift, SyncingSectionView.swift, LibraryEmptyViews.swift, RemovedVideosSheetView.swift
+// Section grid/list: LibrarySectionView.swift. Toast/selection chrome: LibraryToastBanner.swift
 import SwiftUI
 
 struct LibraryView: View {
@@ -12,9 +12,12 @@ struct LibraryView: View {
     @State private var pairSheetMode: PairSheetMode?
     @State private var selectedVideoId: String?
     @State private var removedSheetPresented = false
-    @State private var toast: ToastMessage?
+    @State private var toast: LibraryToastMessage?
     @State private var toastTask: Task<Void, Never>?
     @State private var pendingDeleteTasks: [String: Task<Void, Never>] = [:]
+    @State private var selectionMode = false
+    @State private var selectedIds: Set<String> = []
+    @State private var batchDeleteConfirmPresented = false
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: colorScheme) }
@@ -43,6 +46,10 @@ struct LibraryView: View {
             && activeItems.contains(where: { $0.status == .away })
     }
 
+    private var allLibrarySelected: Bool {
+        !libraryItems.isEmpty && libraryItems.allSatisfy { selectedIds.contains($0.videoId) }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -67,26 +74,8 @@ struct LibraryView: View {
                     homeScrollView
                 }
             }
-            .navigationTitle(copy.appTitle)
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if !isUnpairedEmpty {
-                        Button {
-                            pairSheetMode = .scanner
-                        } label: {
-                            Image(systemName: "qrcode.viewfinder")
-                        }
-                        .accessibilityLabel(copy.scanToPair)
-                    }
-
-                    Button {
-                        settingsPresented = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel(copy.settingsTitle)
-                }
-            }
+            .navigationTitle(copy.recentlyTitle)
+            .toolbar { libraryToolbar }
             .navigationDestination(item: $selectedVideoId) { videoId in
                 VideoDetailView(
                     videoId: videoId,
@@ -127,13 +116,28 @@ struct LibraryView: View {
                     }
                 )
             }
+            .alert(copy.batchDeleteAlertTitle, isPresented: $batchDeleteConfirmPresented) {
+                Button(copy.cancel, role: .cancel) {}
+                Button(copy.delete, role: .destructive) {
+                    commitBatchDelete()
+                }
+            } message: {
+                Text(copy.batchDeleteAlertMessage(selectedIds.count))
+            }
             .overlay(alignment: .bottom) {
                 if let toast {
-                    toastBanner(toast)
-                        .frame(maxWidth: isRegularWidth ? 440 : .infinity)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    LibraryToastBanner(
+                        message: toast,
+                        undoLabel: copy.undo,
+                        onUndo: {
+                            self.toast = nil
+                            toast.undo?()
+                        }
+                    )
+                    .frame(maxWidth: isRegularWidth ? 440 : .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .animation(.snappy, value: toast)
@@ -141,6 +145,7 @@ struct LibraryView: View {
                 guard let payload else { return }
                 incomingPairPayload = nil
                 settingsPresented = false
+                exitSelectionMode()
                 pairSheetMode = .deepLink(payload)
             }
             .onChange(of: engine.lastNotice) { _, notice in
@@ -148,13 +153,77 @@ struct LibraryView: View {
                 showToast(copy.toastRemovedByPC(macName))
                 engine.clearNotice()
             }
+            .onChange(of: libraryItems.map(\.videoId)) { _, ids in
+                selectedIds = selectedIds.intersection(Set(ids))
+                if selectionMode && libraryItems.isEmpty {
+                    exitSelectionMode()
+                }
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var libraryToolbar: some ToolbarContent {
+        if selectionMode {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(allLibrarySelected ? copy.deselectAll : copy.selectAll) {
+                    if allLibrarySelected {
+                        selectedIds.removeAll()
+                    } else {
+                        selectedIds = Set(libraryItems.map(\.videoId))
+                    }
+                }
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if !selectedIds.isEmpty {
+                    Button(role: .destructive) {
+                        batchDeleteConfirmPresented = true
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .accessibilityLabel(copy.delete)
+                }
+                Button(copy.done) {
+                    exitSelectionMode()
+                }
+            }
+        } else {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if !isUnpairedEmpty {
+                    Button {
+                        pairSheetMode = .scanner
+                    } label: {
+                        Image(systemName: "qrcode.viewfinder")
+                    }
+                    .accessibilityLabel(copy.scanToPair)
+
+                    if !libraryItems.isEmpty {
+                        Button {
+                            withAnimation(.snappy) {
+                                selectionMode = true
+                                selectedIds = []
+                            }
+                        } label: {
+                            Image(systemName: "checklist")
+                        }
+                        .accessibilityLabel(copy.batchSelectLabel)
+                    }
+                }
+
+                Button {
+                    settingsPresented = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel(copy.settingsTitle)
+            }
         }
     }
 
     private var homeScrollView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if let candidate = engine.continueLearningCandidate {
+                if !selectionMode, let candidate = engine.continueLearningCandidate {
                     ContinueLearningHeroView(
                         item: candidate.item,
                         progress: candidate.progress,
@@ -165,21 +234,35 @@ struct LibraryView: View {
                     )
                 }
 
-                if !syncingItems.isEmpty {
-                    SyncingSectionView(
-                        items: syncingItems,
-                        engine: engine,
-                        theme: theme,
-                        copy: copy,
-                        onTapItem: handleTap
-                    )
-                } else if engine.pausedInBackground {
-                    noticeChip(icon: "pause.circle.fill", color: theme.amber, text: copy.bannerPausedBg)
-                } else if hasOfflinePending {
-                    noticeChip(icon: "wifi.exclamationmark", color: theme.amber, text: copy.bannerOfflinePending)
+                if !selectionMode {
+                    if !syncingItems.isEmpty {
+                        SyncingSectionView(
+                            items: syncingItems,
+                            engine: engine,
+                            theme: theme,
+                            copy: copy,
+                            onTapItem: handleTap
+                        )
+                    } else if engine.pausedInBackground {
+                        noticeChip(icon: "pause.circle.fill", color: theme.amber, text: copy.bannerPausedBg)
+                    } else if hasOfflinePending {
+                        noticeChip(icon: "wifi.exclamationmark", color: theme.amber, text: copy.bannerOfflinePending)
+                    }
                 }
 
-                librarySection
+                LibrarySectionView(
+                    engine: engine,
+                    items: libraryItems,
+                    removedCount: removedItems.count,
+                    selectionMode: selectionMode,
+                    selectedIds: selectedIds,
+                    isRegularWidth: isRegularWidth,
+                    theme: theme,
+                    copy: copy,
+                    onTapItem: handleLibraryItemTap,
+                    onDeleteItem: handleDelete,
+                    onOpenRemoved: { removedSheetPresented = true }
+                )
             }
             .frame(maxWidth: isRegularWidth ? 1200 : .infinity, alignment: .leading)
             .padding(.horizontal, isRegularWidth ? 24 : 16)
@@ -190,162 +273,6 @@ struct LibraryView: View {
         .background(theme.groupedGround)
         .refreshable {
             await engine.pollAllMacs()
-        }
-    }
-
-    private var librarySection: some View {
-        let mode = engine.settings.libraryViewMode
-        let downloadedBytes = engine.storageSummary.totalBytes
-        let availableText = engine.availableDeviceBytes.map { formatBytes($0) }
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 8) {
-                Text(copy.librarySectionTitle)
-                    .font(.title2.weight(.bold))
-                Text("\(libraryItems.count)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-
-                Spacer(minLength: 8)
-
-                viewModeToggle(mode: mode)
-            }
-            .padding(.horizontal, 4)
-
-            Text(copy.libraryStorageSubtitle(downloaded: formatBytes(downloadedBytes), available: availableText))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .padding(.horizontal, 4)
-                .padding(.bottom, 2)
-
-            if !libraryItems.isEmpty {
-                Group {
-                    if mode == .grid {
-                        libraryGridBody
-                    } else {
-                        libraryListBody
-                    }
-                }
-                .animation(.easeOut(duration: 0.2), value: mode)
-            }
-
-            if !removedItems.isEmpty {
-                HStack(spacing: 4) {
-                    Text(copy.onComputerOnlyFooter(removedItems.count))
-                        .foregroundStyle(.secondary)
-                    Text("·")
-                        .foregroundStyle(.secondary)
-                    Button(copy.viewAction) {
-                        removedSheetPresented = true
-                    }
-                    .foregroundStyle(theme.brand)
-                }
-                .font(.footnote)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 12)
-            }
-        }
-    }
-
-    private func viewModeToggle(mode: LibraryViewMode) -> some View {
-        HStack(spacing: 2) {
-            viewModeButton(target: .grid, active: mode == .grid, icon: "square.grid.2x2", label: copy.gridViewLabel)
-            viewModeButton(target: .list, active: mode == .list, icon: "list.bullet", label: copy.listViewLabel)
-        }
-        .padding(2)
-        .background(theme.well, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-    }
-
-    private func viewModeButton(target: LibraryViewMode, active: Bool, icon: String, label: String) -> some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.2)) {
-                engine.updateLibraryViewMode(target)
-            }
-        } label: {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(active ? theme.brand : .secondary)
-                .frame(width: 34, height: 28)
-                .background(
-                    active ? (theme.isDark ? Color(white: 0.24) : theme.card) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                )
-                .shadow(color: active ? .black.opacity(0.08) : .clear, radius: 2, y: 1)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-
-    private var libraryGridBody: some View {
-        let columns: [GridItem] = isRegularWidth
-            ? [GridItem(.adaptive(minimum: 210, maximum: 280), spacing: 14)]
-            : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
-        return LazyVGrid(columns: columns, spacing: 18) {
-            ForEach(libraryItems) { item in
-                Button {
-                    handleTap(item)
-                } label: {
-                    LibraryPosterCardView(
-                        item: item,
-                        progress: engine.progress(for: item.videoId),
-                        engine: engine,
-                        theme: theme,
-                        copy: copy
-                    )
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    itemContextMenu(for: item)
-                }
-            }
-        }
-    }
-
-    private var libraryListBody: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(libraryItems.enumerated()), id: \.element.id) { index, item in
-                Button {
-                    handleTap(item)
-                } label: {
-                    LibraryItemRow(
-                        item: item,
-                        progress: engine.progress(for: item.videoId),
-                        engine: engine,
-                        theme: theme,
-                        copy: copy
-                    )
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    itemContextMenu(for: item)
-                }
-
-                if index < libraryItems.count - 1 {
-                    Divider()
-                        .padding(.leading, 136)
-                }
-            }
-        }
-        .background(theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func itemContextMenu(for item: MirrorItemView) -> some View {
-        if item.status != .ready {
-            Button {
-                handleTap(item)
-            } label: {
-                Label(copy.prioritizeSync, systemImage: "arrow.up.circle")
-            }
-        }
-        Button(role: .destructive) {
-            handleDelete(item)
-        } label: {
-            Label(copy.delete, systemImage: "trash")
         }
     }
 
@@ -361,6 +288,23 @@ struct LibraryView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func handleLibraryItemTap(_ item: MirrorItemView) {
+        if selectionMode {
+            if selectedIds.contains(item.videoId) {
+                selectedIds.remove(item.videoId)
+            } else {
+                selectedIds.insert(item.videoId)
+            }
+            return
+        }
+        handleTap(item)
+    }
+
+    private func exitSelectionMode() {
+        selectionMode = false
+        selectedIds = []
     }
 
     private func handleTap(_ item: MirrorItemView) {
@@ -396,46 +340,45 @@ struct LibraryView: View {
         })
     }
 
+    private func commitBatchDelete() {
+        let targets = libraryItems.filter { selectedIds.contains($0.videoId) }
+        guard !targets.isEmpty else { return }
+
+        var previousById: [String: LocalItemRecord?] = [:]
+        for item in targets {
+            pendingDeleteTasks[item.videoId]?.cancel()
+            previousById[item.videoId] = engine.deleteLocal(videoId: item.videoId)
+            let videoId = item.videoId
+            pendingDeleteTasks[videoId] = Task {
+                try? await Task.sleep(for: .seconds(4.2))
+                guard !Task.isCancelled else { return }
+                pendingDeleteTasks.removeValue(forKey: videoId)
+                await engine.commitDeleteFiles(videoId: videoId)
+            }
+        }
+
+        let count = targets.count
+        let ids = targets.map(\.videoId)
+        exitSelectionMode()
+        showToast(copy.toastDeletedBatch(count), undo: {
+            for videoId in ids {
+                pendingDeleteTasks[videoId]?.cancel()
+                pendingDeleteTasks.removeValue(forKey: videoId)
+                if let previous = previousById[videoId] {
+                    engine.restoreLocal(videoId: videoId, previous: previous)
+                }
+            }
+        })
+    }
+
     private func showToast(_ text: String, undo: (() -> Void)? = nil) {
         toastTask?.cancel()
-        let message = ToastMessage(text: text, undo: undo)
+        let message = LibraryToastMessage(text: text, undo: undo)
         toast = message
         toastTask = Task {
             try? await Task.sleep(for: .seconds(undo == nil ? 2.6 : 4.0))
             guard !Task.isCancelled else { return }
             if toast?.id == message.id { toast = nil }
         }
-    }
-
-    private func toastBanner(_ msg: ToastMessage) -> some View {
-        HStack(spacing: 12) {
-            Text(msg.text)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-            Spacer(minLength: 8)
-            if let undo = msg.undo {
-                Button(copy.undo) {
-                    toast = nil
-                    undo()
-                }
-                .font(.footnote.weight(.bold))
-                .buttonStyle(.borderless)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-    }
-}
-
-private struct ToastMessage: Equatable, Identifiable {
-    let id = UUID()
-    let text: String
-    let undo: (() -> Void)?
-
-    static func == (lhs: ToastMessage, rhs: ToastMessage) -> Bool {
-        lhs.id == rhs.id
     }
 }

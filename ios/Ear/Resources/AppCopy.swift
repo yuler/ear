@@ -1,5 +1,7 @@
 import Foundation
 
+/// Typed UI copy facade over `Localizable.xcstrings` via `LanguageManager`.
+/// Views keep calling `AppCopy(language)`; strings live in the String Catalog.
 public struct AppCopy: Sendable {
     public let language: AppLanguage
 
@@ -7,256 +9,230 @@ public struct AppCopy: Sendable {
         self.language = language
     }
 
-    private var zh: Bool { language == .zh }
+    private func t(_ key: String) -> String {
+        LanguageManager.string(key, language: language)
+    }
 
-    public var appTitle: String { "Ear" }
-    public var cancel: String { zh ? "取消" : "Cancel" }
-    public var done: String { zh ? "完成" : "Done" }
-    public var close: String { zh ? "关闭" : "Close" }
-    public var delete: String { zh ? "删除" : "Delete" }
-    public var undo: String { zh ? "撤销" : "Undo" }
-    public var retry: String { zh ? "重试" : "Retry" }
-    public var openSettings: String { zh ? "去设置开启" : "Open Settings" }
+    private func f(_ key: String, _ arguments: CVarArg...) -> String {
+        let template = t(key)
+        return String(format: template, locale: language.locale, arguments: arguments)
+    }
 
-    // Home & Library
-    public var continueLearning: String { zh ? "继续学习" : "Continue Learning" }
-    public var resumePlayLabel: String { zh ? "继续播放" : "Resume Playback" }
+    public var appTitle: String { t("app_title") }
+    public var recentlyTitle: String { t("recently_title") }
+    public var cancel: String { t("cancel") }
+    public var done: String { t("done") }
+    public var close: String { t("close") }
+    public var delete: String { t("delete") }
+    public var undo: String { t("undo") }
+    public var retry: String { t("retry") }
+    public var openSettings: String { t("open_settings") }
+    public var selectAll: String { t("select_all") }
+    public var deselectAll: String { t("deselect_all") }
+
+    public var continueLearning: String { t("continue_learning") }
+    public var batchSelectLabel: String { t("batch_select") }
+    public func selectedCountLabel(_ count: Int) -> String { f("selected_count", count) }
+    public var batchDeleteAlertTitle: String { t("batch_delete_alert_title") }
+    public func batchDeleteAlertMessage(_ count: Int) -> String { f("batch_delete_alert_message", count) }
+    public func toastDeletedBatch(_ count: Int) -> String { f("toast_deleted_batch", count) }
+    public var resumePlayLabel: String { t("resume_play") }
+
     public func heroSentenceMeta(current: Int, total: Int, remainingMinutes: Int?) -> String {
         if let mins = remainingMinutes {
-            return zh ? "第 \(current) / \(total) 句 · 约剩 \(mins) 分钟"
-                      : "Sentence \(current) / \(total) · ~\(mins) min left"
+            return f("hero_sentence_meta_remaining", current, total, mins)
         }
-        return zh ? "第 \(current) / \(total) 句" : "Sentence \(current) / \(total)"
-    }
-    public func heroRemainingOnly(remainingMinutes: Int) -> String {
-        zh ? "约剩 \(remainingMinutes) 分钟" : "~\(remainingMinutes) min left"
+        return f("hero_sentence_meta", current, total)
     }
 
-    public var syncingSectionTitle: String { zh ? "正在同步" : "Syncing" }
-    public var librarySectionTitle: String { zh ? "媒体库" : "Library" }
-    public var gridViewLabel: String { zh ? "网格" : "Grid" }
-    public var listViewLabel: String { zh ? "列表" : "List" }
+    public func heroRemainingOnly(remainingMinutes: Int) -> String {
+        f("hero_remaining_only", remainingMinutes)
+    }
+
+    public var syncingSectionTitle: String { t("syncing_section") }
+    public var librarySectionTitle: String { t("library_section") }
+    public var gridViewLabel: String { t("grid_view") }
+    public var listViewLabel: String { t("list_view") }
+
     public func libraryStorageSubtitle(downloaded: String, available: String?) -> String {
         if let available {
-            return zh ? "已下载 \(downloaded) · iPhone 可用 \(available)"
-                      : "Downloaded \(downloaded) · \(available) free"
+            return f("library_storage_with_available", downloaded, available)
         }
-        return zh ? "已下载 \(downloaded)" : "Downloaded \(downloaded)"
+        return f("library_storage", downloaded)
     }
 
-    public var pillNew: String { zh ? "新" : "New" }
-    public func pillWatched(_ percent: Int) -> String { zh ? "学到 \(percent)%" : "\(percent)%" }
-    public var pillCompleted: String { zh ? "已学完" : "Done" }
-    public var pillOffline: String { zh ? "电脑离线" : "Mac Offline" }
+    public var pillNew: String { t("pill_new") }
+    public func pillWatched(_ percent: Int) -> String { f("pill_watched", percent) }
+    public var pillCompleted: String { t("pill_completed") }
+    public var pillOffline: String { t("pill_offline") }
 
-    public func syncQueuedMeta(_ sizeText: String) -> String {
-        zh ? "排队中 · \(sizeText)" : "Queued · \(sizeText)"
-    }
-    public func syncEtaSeconds(_ seconds: Int) -> String {
-        zh ? "约 \(seconds) 秒" : "~\(seconds)s"
-    }
-    public func syncEtaMinutes(_ minutes: Int) -> String {
-        zh ? "约 \(minutes) 分钟" : "~\(minutes)m"
-    }
+    public func syncQueuedMeta(_ sizeText: String) -> String { f("sync_queued_meta", sizeText) }
+    public func syncEtaSeconds(_ seconds: Int) -> String { f("sync_eta_seconds", seconds) }
+    public func syncEtaMinutes(_ minutes: Int) -> String { f("sync_eta_minutes", minutes) }
 
-    public func onComputerOnlyFooter(_ count: Int) -> String {
-        zh ? "另有 \(count) 个视频仅在电脑上" : "\(count) more on computer only"
-    }
-    public var viewAction: String { zh ? "查看" : "View" }
-    public var onComputerOnlySection: String { zh ? "仅在电脑上" : "On Computer Only" }
-    public var remirror: String { zh ? "重新镜像" : "Mirror Again" }
+    public func onComputerOnlyFooter(_ count: Int) -> String { f("on_computer_only_footer", count) }
+    public var viewAction: String { t("view_action") }
+    public var onComputerOnlySection: String { t("on_computer_only_section") }
+    public var remirror: String { t("remirror") }
 
-    // Empty states
-    public var unpairedTitle: String { zh ? "把 Mac 上的视频带到 iPhone" : "Bring Your Mac Videos to iPhone" }
-    public var unpairedSubtitle: String {
-        zh ? "配对一次，之后在同一个 Wi-Fi 下自动同步。"
-           : "Pair once, then sync automatically whenever you share Wi-Fi."
-    }
+    public var unpairedTitle: String { t("unpaired_title") }
+    public var unpairedSubtitle: String { t("unpaired_subtitle") }
     public var unpairedSteps: [(title: String, detail: String)] {
-        if zh {
-            return [
-                ("在 Mac 上打开 Ear", "菜单栏或设置里点「配对手机」，屏幕上会出现二维码"),
-                ("用这台 iPhone 扫码", "两台设备连同一个 Wi-Fi，不经过任何服务器"),
-                ("视频自动同步", "Mac 上下载好的视频会出现在这里，离线也能学"),
-            ]
-        }
-        return [
-            ("Open Ear on your Mac", "Click Pair Mobile in the menu bar or Settings to show a QR code"),
-            ("Scan with this iPhone", "Both devices share Wi-Fi directly without any server"),
-            ("Videos sync automatically", "Downloads on your Mac appear here for offline study"),
+        [
+            (t("unpaired_step_1_title"), t("unpaired_step_1_detail")),
+            (t("unpaired_step_2_title"), t("unpaired_step_2_detail")),
+            (t("unpaired_step_3_title"), t("unpaired_step_3_detail")),
         ]
     }
-    public var scanToPair: String { zh ? "扫码配对" : "Scan QR to Pair" }
-    public var manualPairBtn: String { zh ? "手动输入配对码" : "Enter Pairing Code" }
-    public var manualPairFallback: String { zh ? "没有相机？手动输入配对码" : "No camera? Enter pairing code" }
 
-    public func connectedChip(_ name: String) -> String {
-        zh ? "已连接 \(name)" : "Connected to \(name)"
-    }
-    public var offlineChip: String {
-        zh ? "已配对电脑当前离线" : "Paired computer is offline"
-    }
-    public var justNow: String { zh ? "刚刚" : "Just now" }
-    public var noVideosYet: String { zh ? "Mac 上还没有视频" : "No videos on your Mac yet" }
-    public var noVideosHint: String {
-        zh ? "在 Mac 的 Ear 里粘贴 YouTube 链接 ⌘V，下载完成后会自动同步到这里。"
-           : "Paste a YouTube link (⌘V) in Ear on your Mac. Finished downloads sync here automatically."
-    }
-    public var pullOrTapRefresh: String { zh ? "下拉或点此刷新" : "Pull or tap to refresh" }
+    public var scanToPair: String { t("scan_to_pair") }
+    public var manualPairBtn: String { t("manual_pair_btn") }
+    public var manualPairFallback: String { t("manual_pair_fallback") }
 
-    // Status notices
-    public var bannerOfflinePending: String {
-        zh ? "有视频等待同步，请确认电脑在线并在同一 Wi-Fi"
-           : "Videos waiting to sync — keep your computer on the same Wi-Fi"
-    }
-    public var bannerPausedBg: String { zh ? "后台同步已暂停" : "Background sync paused" }
+    public func connectedChip(_ name: String) -> String { f("connected_chip", name) }
+    public var offlineChip: String { t("offline_chip") }
+    public var justNow: String { t("just_now") }
+    public var noVideosYet: String { t("no_videos_yet") }
+    public var noVideosHint: String { t("no_videos_hint") }
+    public var pullOrTapRefresh: String { t("pull_or_tap_refresh") }
 
-    // Toasts
-    public func toastPaired(_ name: String) -> String { zh ? "已配对 \(name)" : "Paired with \(name)" }
-    public func toastRemovedByPC(_ name: String) -> String { zh ? "已被 \(name) 移除配对" : "Unpaired by \(name)" }
-    public func toastDeleted(_ title: String) -> String { zh ? "已删除「\(title)」" : "Deleted \"\(title)\"" }
-    public func toastClearedAll(_ freedText: String) -> String { zh ? "已清除，释放 \(freedText)" : "Cleared, freed \(freedText)" }
-    public var toastFilesUnavailable: String { zh ? "无法打开「文件」App" : "Unable to open Files app" }
-    public func toastSyncingTap(_ percent: Int) -> String {
-        zh ? "正在镜像 \(percent)%，完成后即可播放" : "Syncing \(percent)% — playable when finished"
-    }
-    public func toastPrioritized(_ title: String) -> String { zh ? "已优先镜像「\(title)」" : "Prioritized \"\(title)\"" }
-    public func toastAwayTap(_ source: String) -> String {
-        zh ? "在\(source)的电脑上，连上同一 Wi-Fi 后优先镜像"
-           : "On \(source) — will prioritize once connected to its Wi-Fi"
-    }
-    public var toastCopied: String { zh ? "已复制句子" : "Sentence copied" }
+    public var bannerOfflinePending: String { t("banner_offline_pending") }
+    public var bannerPausedBg: String { t("banner_paused_bg") }
 
-    // Pairing
-    public var pairTitle: String { zh ? "配对电脑" : "Pair Computer" }
-    public var scannerTitle: String { zh ? "扫描电脑端二维码" : "Scan Desktop QR Code" }
-    public var scannerHint: String {
-        zh ? "在桌面端 Ear「设置 → 手机镜像」中打开二维码"
-           : "Open Settings -> Mobile Mirror on Ear Desktop"
-    }
-    public var cameraDeniedTitle: String { zh ? "需要相机权限才能扫码" : "Camera Access Required" }
-    public var cameraDeniedBody: String {
-        zh ? "请在系统设置中允许 Ear 使用相机，或直接手动输入电脑 IP 与 4 位配对码。"
-           : "Allow camera access in Settings, or enter your computer address and 4-digit code manually."
-    }
-    public var addressPlaceholder: String { zh ? "电脑地址（例如 192.168.1.42）" : "Computer address (e.g. 192.168.1.42)" }
-    public var codePlaceholder: String { zh ? "4 位配对码" : "4-digit code" }
-    public var pasteLinkPlaceholder: String { zh ? "或粘贴 ear://pair 链接" : "Or paste ear://pair link" }
-    public var connectButton: String { zh ? "连接并配对" : "Connect & Pair" }
-    public var pairingBusy: String { zh ? "正在配对…" : "Pairing..." }
-    public var pairSuccess: String { zh ? "配对成功" : "Paired" }
+    public func toastPaired(_ name: String) -> String { f("toast_paired", name) }
+    public func toastRemovedByPC(_ name: String) -> String { f("toast_removed_by_pc", name) }
+    public func toastDeleted(_ title: String) -> String { f("toast_deleted", title) }
+    public func toastClearedAll(_ freedText: String) -> String { f("toast_cleared_all", freedText) }
+    public var toastFilesUnavailable: String { t("toast_files_unavailable") }
+    public func toastSyncingTap(_ percent: Int) -> String { f("toast_syncing_tap", percent) }
+    public func toastPrioritized(_ title: String) -> String { f("toast_prioritized", title) }
+    public func toastAwayTap(_ source: String) -> String { f("toast_away_tap", source) }
+    public var toastCopied: String { t("toast_copied") }
+
+    public var pairTitle: String { t("pair_title") }
+    public var scannerTitle: String { t("scanner_title") }
+    public var scannerHint: String { t("scanner_hint") }
+    public var cameraDeniedTitle: String { t("camera_denied_title") }
+    public var cameraDeniedBody: String { t("camera_denied_body") }
+    public var addressPlaceholder: String { t("address_placeholder") }
+    public var codePlaceholder: String { t("code_placeholder") }
+    public var pasteLinkPlaceholder: String { t("paste_link_placeholder") }
+    public var connectButton: String { t("connect_button") }
+    public var pairingBusy: String { t("pairing_busy") }
+    public var pairSuccess: String { t("pair_success") }
+
     public func pairError(_ error: MirrorAPIError) -> String {
         switch error {
         case .invalidCode(let left):
-            if let left { return zh ? "配对码不对（剩余 \(left) 次）" : "Invalid code (\(left) tries left)" }
-            return zh ? "配对码不对" : "Invalid pairing code"
-        case .codeExpired: return zh ? "配对码已过期，请在电脑端刷新" : "Pairing code expired"
-        case .pairLocked: return zh ? "尝试次数过多，请稍后再试" : "Pairing temporarily locked"
-        case .timeout: return zh ? "连接超时，请确认手机与电脑在同一 Wi-Fi" : "Timed out — check that both devices share Wi-Fi"
-        case .unreachable: return zh ? "无法连接电脑，请检查局域网权限与地址" : "Cannot reach computer — check Local Network & address"
-        default: return zh ? "配对失败，请重试" : "Pairing failed, please try again"
+            if let left { return f("pair_error_invalid_code_left", left) }
+            return t("pair_error_invalid_code")
+        case .codeExpired: return t("pair_error_code_expired")
+        case .pairLocked: return t("pair_error_pair_locked")
+        case .timeout: return t("pair_error_timeout")
+        case .unreachable: return t("pair_error_unreachable")
+        default: return t("pair_error_generic")
         }
     }
 
-    // Settings
-    public var settingsTitle: String { zh ? "设置" : "Settings" }
-    public var generalSection: String { zh ? "通用" : "General" }
-    public var appearanceLabel: String { zh ? "外观" : "Appearance" }
-    public var languageLabel: String { zh ? "语言" : "Language" }
-    public var syncSection: String { zh ? "同步" : "Sync" }
-    public var backgroundSyncLabel: String { zh ? "后台同步" : "Background Sync" }
-    public var backgroundSyncFooter: String {
-        zh ? "切到后台时继续下载，系统可能会暂停较大的任务。"
-           : "Continue downloading in the background; iOS may pause larger transfers."
-    }
-    public var offlineStorageSection: String { zh ? "离线存储" : "Offline Storage" }
-    public func downloadedVideosCount(_ count: Int) -> String {
-        zh ? "已下载 \(count) 个视频" : "\(count) Videos Downloaded"
-    }
-    public func storageAvailableLabel(_ available: String) -> String {
-        zh ? "iPhone 可用 \(available)" : "\(available) Available"
-    }
-    public var storageLocationLabel: String { zh ? "存放位置" : "Location" }
-    public var storageLocationPath: String { zh ? "我的 iPhone › Ear" : "On My iPhone › Ear" }
-    public var openInFilesLabel: String { zh ? "在「文件」中打开" : "Open in Files" }
-    public var clearAllDownloadsLabel: String { zh ? "清除全部下载" : "Clear All Downloads" }
-    public var offlineStorageFooter: String {
-        zh ? "视频保存在「文件」App 的「我的 iPhone › Ear」里。用数据线连接 Mac 后，也可以在 Finder 侧边栏选中这台 iPhone，在「文件」标签页里找到 Ear。清除后视频会移到「仅在电脑上」，不会自动重新下载。"
-           : "Videos are saved in the Files app under On My iPhone › Ear, and are also accessible via Finder when connected by cable. Cleared videos move to On Computer Only and will not re-download automatically."
-    }
-    public var clearAllAlertTitle: String { zh ? "清除全部下载？" : "Clear All Downloads?" }
+    public var settingsTitle: String { t("settings_title") }
+    public var generalSection: String { t("general_section") }
+    public var appearanceLabel: String { t("appearance_label") }
+    public var languageLabel: String { t("language_label") }
+    public var syncSection: String { t("sync_section") }
+    public var backgroundSyncLabel: String { t("background_sync_label") }
+    public var backgroundSyncFooter: String { t("background_sync_footer") }
+    public var offlineStorageSection: String { t("offline_storage_section") }
+    public func downloadedVideosCount(_ count: Int) -> String { f("downloaded_videos_count", count) }
+    public func storageAvailableLabel(_ available: String) -> String { f("storage_available_label", available) }
+    public var storageLocationLabel: String { t("storage_location_label") }
+    public var storageLocationPath: String { t("storage_location_path") }
+    public var openInFilesLabel: String { t("open_in_files") }
+    public var clearAllDownloadsLabel: String { t("clear_all_downloads") }
+    public var offlineStorageFooter: String { t("offline_storage_footer") }
+    public var clearAllAlertTitle: String { t("clear_all_alert_title") }
     public func clearAllAlertMessage(count: Int, sizeText: String) -> String {
-        zh ? "将从这台 iPhone 删除 \(count) 个视频，释放 \(sizeText)。学习进度和电脑配对会保留，之后可以随时重新镜像。"
-           : "This removes \(count) videos from this iPhone and frees \(sizeText). Study progress and paired computers are kept, and you can mirror again anytime."
+        f("clear_all_alert_message", count, sizeText)
     }
-    public var clearAction: String { zh ? "清除" : "Clear" }
+    public var clearAction: String { t("clear_action") }
 
-    public var pairedMacsSection: String { zh ? "已配对的电脑" : "Paired Computers" }
-    public var pairNewMac: String { zh ? "配对新电脑" : "Pair New Computer" }
-    public var disconnectMac: String { zh ? "断开" : "Disconnect" }
-    public var onlineBadge: String { zh ? "在线" : "Online" }
-    public var offlineBadge: String { zh ? "离线" : "Offline" }
-    public var pairedMacsFooter: String {
-        zh ? "一台 iPhone 可以同时配对多台电脑，视频按电脑分别同步。"
-           : "One iPhone can pair with multiple computers; videos sync per computer."
-    }
+    public var pairedMacsSection: String { t("paired_macs_section") }
+    public var pairNewMac: String { t("pair_new_mac") }
+    public var disconnectMac: String { t("disconnect_mac") }
+    public var onlineBadge: String { t("online_badge") }
+    public var offlineBadge: String { t("offline_badge") }
+    public var pairedMacsFooter: String { t("paired_macs_footer") }
+
     public func appearanceName(_ a: AppAppearance) -> String {
         switch a {
-        case .system: return zh ? "跟随系统" : "System"
-        case .light: return zh ? "浅色" : "Light"
-        case .dark: return zh ? "深色" : "Dark"
+        case .system: return t("appearance_system")
+        case .light: return t("appearance_light")
+        case .dark: return t("appearance_dark")
         }
     }
 
-    // Player
-    public var blindMask: String { zh ? "盲听遮罩" : "Blind Mask" }
-    public var sentencePause: String { zh ? "单句暂停" : "Sentence Pause" }
-    public var subtitleBlocker: String { zh ? "遮挡硬字幕" : "Subtitle Blocker" }
-    public var maskLabel: String { zh ? "遮罩" : "Mask" }
-    public var holdToDrag: String { zh ? "按住拖动" : "Hold to drag" }
-    public var resetBlocker: String { zh ? "重置遮挡" : "Reset blocker" }
-    public var closeBlocker: String { zh ? "关闭遮挡" : "Close blocker" }
-    public var sentenceLength: String { zh ? "分句长度" : "Sentence Length" }
+    public var blindMask: String { t("blind_mask") }
+    public var sentencePause: String { t("sentence_pause") }
+    public var subtitleBlocker: String { t("subtitle_blocker") }
+    public var maskLabel: String { t("mask_label") }
+    public var holdToDrag: String { t("hold_to_drag") }
+    public var resetBlocker: String { t("reset_blocker") }
+    public var closeBlocker: String { t("close_blocker") }
+    public var sentenceLength: String { t("sentence_length") }
     public func sentenceLengthName(_ m: SentenceLengthMode) -> String {
         switch m {
-        case .short: return zh ? "短句" : "Short"
-        case .medium: return zh ? "中句" : "Medium"
-        case .long: return zh ? "长句" : "Long"
+        case .short: return t("sentence_length_short")
+        case .medium: return t("sentence_length_medium")
+        case .long: return t("sentence_length_long")
         }
     }
-    public var rawSubtitles: String { zh ? "原始字幕" : "Raw Subtitles" }
-    public var videoInfo: String { zh ? "视频信息" : "Video Info" }
-    public var noCaptions: String { zh ? "此视频暂无离线字幕" : "No offline captions for this video" }
-    public var tapToReveal: String { zh ? "点击显示字幕" : "Tap to reveal" }
-    public var mediaUnavailable: String { zh ? "无法加载本地媒体文件" : "Local media file is unavailable" }
-    public var fullscreen: String { zh ? "全屏播放" : "Fullscreen" }
-    public var back: String { zh ? "返回" : "Back" }
-    public var play: String { zh ? "播放" : "Play" }
-    public var pause: String { zh ? "暂停" : "Pause" }
-    public var mute: String { zh ? "静音" : "Mute" }
-    public var unmute: String { zh ? "取消静音" : "Unmute" }
-    public var repeatSentence: String { zh ? "复读当前句" : "Repeat Sentence" }
-    public var revealSentence: String { zh ? "显示字幕" : "Reveal Sentence" }
-    public var hideSentence: String { zh ? "隐藏字幕" : "Hide Sentence" }
-    public var copy: String { zh ? "复制" : "Copy" }
-    public var bookmark: String { zh ? "收藏句子" : "Bookmark" }
-    public var unbookmark: String { zh ? "取消收藏" : "Remove Bookmark" }
-    public var selectedWord: String { zh ? "已选单词" : "Selected Word" }
-    public var starWord: String { zh ? "收藏生词" : "Star Word" }
-    public var unstarWord: String { zh ? "取消收藏生词" : "Unstar Word" }
-    public var note: String { zh ? "笔记" : "Note" }
-    public var editNote: String { zh ? "编辑笔记" : "Edit Note" }
-    public var notePlaceholder: String { zh ? "记录这句的生词、连读或理解…" : "Add a note for this sentence..." }
-    public var save: String { zh ? "保存" : "Save" }
-    public var clearNote: String { zh ? "清除笔记" : "Clear Note" }
-    public var collapse: String { zh ? "收起" : "Collapse" }
-    public var expand: String { zh ? "展开" : "Expand" }
-    public var subtitleTrack: String { zh ? "字幕轨道" : "Subtitle Track" }
-    public var autoGenerated: String { zh ? "自动生成" : "Auto" }
-    public var resolution: String { zh ? "分辨率" : "Resolution" }
-    public var quality: String { zh ? "画质" : "Quality" }
-    public var site: String { zh ? "来源" : "Site" }
-    public var switchToSideLayout: String { zh ? "切换为左右分栏" : "Switch to Side-by-Side" }
-    public var switchToStackedLayout: String { zh ? "切换为上下分栏" : "Switch to Stacked" }
-    public var prioritizeSync: String { zh ? "优先镜像" : "Prioritize Sync" }
+
+    public var rawSubtitles: String { t("raw_subtitles") }
+    public var videoInfo: String { t("video_info") }
+    public var noCaptions: String { t("no_captions") }
+    public var tapToReveal: String { t("tap_to_reveal") }
+    public var mediaUnavailable: String { t("media_unavailable") }
+    public var fullscreen: String { t("fullscreen") }
+    public var back: String { t("back") }
+    public var play: String { t("play") }
+    public var pause: String { t("pause") }
+    public var mute: String { t("mute") }
+    public var unmute: String { t("unmute") }
+    public var repeatSentence: String { t("repeat_sentence") }
+    public var revealSentence: String { t("reveal_sentence") }
+    public var hideSentence: String { t("hide_sentence") }
+    public var copy: String { t("copy") }
+    public var bookmark: String { t("bookmark") }
+    public var unbookmark: String { t("unbookmark") }
+    public var selectedWord: String { t("selected_word") }
+    public var starWord: String { t("star_word") }
+    public var unstarWord: String { t("unstar_word") }
+    public var note: String { t("note") }
+    public var editNote: String { t("edit_note") }
+    public var notePlaceholder: String { t("note_placeholder") }
+    public var save: String { t("save") }
+    public var clearNote: String { t("clear_note") }
+    public var collapse: String { t("collapse") }
+    public var expand: String { t("expand") }
+    public var subtitleTrack: String { t("subtitle_track") }
+    public var autoGenerated: String { t("auto_generated") }
+    public var resolution: String { t("resolution") }
+    public var quality: String { t("quality") }
+    public var site: String { t("site") }
+    public var switchToSideLayout: String { t("switch_to_side_layout") }
+    public var switchToStackedLayout: String { t("switch_to_stacked_layout") }
+    public var prioritizeSync: String { t("prioritize_sync") }
+
+    public var audioBadge: String { t("audio_badge") }
+    public var infoTitle: String { t("info_title") }
+    public var infoVideoId: String { t("info_video_id") }
+    public var infoFormat: String { t("info_format") }
+    public var infoSize: String { t("info_size") }
+    public var infoDuration: String { t("info_duration") }
+    public var infoSha256: String { t("info_sha256") }
+    public var infoLocalFile: String { t("info_local_file") }
+
+    public func wpmLabel(_ wpm: Int) -> String { f("wpm_label", wpm) }
+    public func sentenceIndexWpm(index: Int, total: Int, wpm: Int) -> String {
+        f("sentence_index_wpm", index, total, wpm)
+    }
 }

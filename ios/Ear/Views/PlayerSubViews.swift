@@ -147,8 +147,8 @@ struct VideoInfoSheetView: View {
     var body: some View {
         NavigationStack {
             List {
-                LabeledContent("Title", value: item.title)
-                LabeledContent("Video ID", value: item.videoId)
+                LabeledContent(copy.infoTitle, value: item.title)
+                LabeledContent(copy.infoVideoId, value: item.videoId)
                 if let site = item.site, !site.isEmpty {
                     LabeledContent(copy.site, value: site)
                 }
@@ -161,16 +161,16 @@ struct VideoInfoSheetView: View {
                 if let subtitleDisplay {
                     LabeledContent(copy.subtitleTrack, value: subtitleDisplay)
                 }
-                LabeledContent("Format", value: "\(item.mediaExt.uppercased()) · \(item.mimeType)")
-                LabeledContent("Size", value: formatBytes(item.sizeBytes))
+                LabeledContent(copy.infoFormat, value: "\(item.mediaExt.uppercased()) · \(item.mimeType)")
+                LabeledContent(copy.infoSize, value: formatBytes(item.sizeBytes))
                 if let durationMs = item.durationMs {
-                    LabeledContent("Duration", value: CaptionSegmentation.formatTime(durationMs))
+                    LabeledContent(copy.infoDuration, value: CaptionSegmentation.formatTime(durationMs))
                 }
                 if let sha = item.contentSha256 {
-                    LabeledContent("SHA-256", value: String(sha.prefix(16)) + "...")
+                    LabeledContent(copy.infoSha256, value: String(sha.prefix(16)) + "...")
                 }
                 if let mediaURL {
-                    LabeledContent("Local File", value: mediaURL.lastPathComponent)
+                    LabeledContent(copy.infoLocalFile, value: mediaURL.lastPathComponent)
                 }
             }
             .navigationTitle(copy.videoInfo)
