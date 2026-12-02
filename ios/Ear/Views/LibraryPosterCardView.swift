@@ -3,48 +3,47 @@ import UIKit
 
 struct LibraryPosterCardView: View {
     let item: MirrorItemView
+    let progress: StudyProgressSummary?
     let engine: MirrorEngine
     let theme: EarTheme
     let copy: AppCopy
 
     @State private var localThumbnail: UIImage?
 
+    private var watched: Double {
+        progress?.watchedFraction ?? 0
+    }
+
+    private var showProgressBar: Bool {
+        item.status == .ready && watched > 0 && !(progress?.isCompleted ?? false)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 6) {
             posterMedia
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(item.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
+            Text(item.title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
 
-                HStack(spacing: 6) {
-                    statusPill
-                    if let sourceLabel {
-                        Text(sourceLabel)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Text(formatBytes(item.sizeBytes))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
+            HStack(spacing: 6) {
+                LibraryProgressPill(
+                    status: item.status,
+                    progress: progress,
+                    theme: theme,
+                    copy: copy
+                )
+                Spacer(minLength: 4)
+                Text(formatBytes(item.sizeBytes))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
-            .padding(12)
         }
-        .background(theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(theme.line, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .hoverEffect(.highlight)
     }
 
@@ -56,6 +55,8 @@ struct LibraryPosterCardView: View {
                     thumbnailImage
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .clipped()
+                        .saturation(item.status == .away ? 0 : 1)
+                        .brightness(item.status == .away ? -0.1 : 0)
 
                     if item.isAudioOnly {
                         HStack(spacing: 4) {
@@ -69,34 +70,38 @@ struct LibraryPosterCardView: View {
                         .padding(.vertical, 3)
                         .background(.black.opacity(0.65), in: Capsule())
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(8)
+                        .padding(6)
                     }
 
                     if let durationMs = item.durationMs, durationMs > 0 {
                         Text(CaptionSegmentation.formatTime(durationMs))
-                            .font(.caption2.weight(.semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, 5)
                             .padding(.vertical, 2)
-                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            .padding(8)
+                            .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .padding(5)
                     }
 
-                    if item.status == .syncing {
+                    if showProgressBar {
                         GeometryReader { geo in
                             VStack {
                                 Spacer()
-                                Rectangle()
-                                    .fill(theme.brand)
-                                    .frame(width: geo.size.width * max(0.05, item.progress), height: 3.5)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                ZStack(alignment: .leading) {
+                                    Rectangle()
+                                        .fill(Color.white.opacity(0.3))
+                                    Rectangle()
+                                        .fill(theme.brand)
+                                        .frame(width: geo.size.width * min(1, max(0.02, watched)))
+                                }
+                                .frame(height: 3)
                             }
                         }
                     }
                 }
             }
-            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .task(id: "\(item.videoId)-\(item.thumbnailFileName ?? "")") {
                 guard item.thumbnailFileName != nil,
                       let url = await engine.thumbnailURL(for: item),
@@ -131,41 +136,14 @@ struct LibraryPosterCardView: View {
 
     private var placeholderArt: some View {
         ZStack {
-            Color(.secondarySystemFill)
-            Image(systemName: item.isAudioOnly ? "music.note" : "play.rectangle.fill")
+            LinearGradient(
+                colors: [theme.brand.opacity(0.65), theme.brand.opacity(0.28)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            Image(systemName: item.isAudioOnly ? "headphones" : "play.rectangle.fill")
                 .font(.title2)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var sourceLabel: String? {
-        let names = item.sources.map(\.shortName)
-        if !names.isEmpty { return names.joined(separator: " · ") }
-        return item.fallbackSourceShortName
-    }
-
-    @ViewBuilder
-    private var statusPill: some View {
-        switch item.status {
-        case .ready:
-            Label(copy.statusOfflineReady, systemImage: "checkmark.circle.fill")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.green)
-        case .syncing:
-            Text(copy.statusSyncing(Int((item.progress * 100).rounded())))
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(theme.brand)
-                .monospacedDigit()
-        case .queued:
-            Text(item.priority ? copy.statusPriority : copy.statusQueued)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(item.priority ? theme.brand : .secondary)
-        case .away:
-            Text(copy.statusAway(item.sources.first?.shortName ?? ""))
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.orange)
-        case .removed:
-            EmptyView()
+                .foregroundStyle(.white.opacity(0.75))
         }
     }
 }

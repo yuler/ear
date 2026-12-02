@@ -50,7 +50,7 @@ struct VideoDetailView: View {
     @State private var pullDown = PlayerPullDownState()
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
-    private var theme: EarTheme { EarTheme(colorScheme: colorScheme, appAccent: engine.settings.accent) }
+    private var theme: EarTheme { EarTheme(colorScheme: colorScheme) }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
     private var shortcutsDisabled: Bool {
@@ -291,6 +291,10 @@ struct VideoDetailView: View {
         if let savedPos = loadedStudy.lastPositionSec, savedPos > 0, durationSec == 0 || savedPos < max(0, durationSec - 1) {
             seek(to: savedPos)
         }
+        studyState.lastOpenedAt = Int64(Date().timeIntervalSince1970 * 1000)
+        studyState.totalSentences = sentences.isEmpty ? nil : sentences.count
+        studyState.lastSentenceIndex = sentences.isEmpty ? nil : activeIndex
+        persistStudyState()
 
         audioController.onPlay = { if !isPlaying { togglePlay() } }
         audioController.onPause = { if isPlaying { togglePlay() } }
@@ -333,6 +337,12 @@ struct VideoDetailView: View {
             queue: .main
         ) { _ in
             Task { @MainActor in
+                if durationSec > 0 {
+                    currentTimeSec = durationSec
+                }
+                if !sentences.isEmpty {
+                    activeIndex = sentences.count - 1
+                }
                 pausePlayback()
                 clipEndMs = nil
             }
@@ -493,13 +503,19 @@ struct VideoDetailView: View {
     }
 
     private func saveLastPosition() {
-        guard currentTimeSec > 0 else { return }
-        studyState.lastPositionSec = currentTimeSec
+        studyState.lastOpenedAt = Int64(Date().timeIntervalSince1970 * 1000)
+        if currentTimeSec > 0 {
+            studyState.lastPositionSec = currentTimeSec
+        }
+        if !sentences.isEmpty {
+            studyState.lastSentenceIndex = activeIndex
+            studyState.totalSentences = sentences.count
+        }
         persistStudyState()
     }
 
     private func persistStudyState() {
-        engine.saveStudyState(studyState, for: videoId)
+        engine.saveStudyState(studyState, for: videoId, durationSec: durationSec)
     }
 
     private func updateNowPlaying() {

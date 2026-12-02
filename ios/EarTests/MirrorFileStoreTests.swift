@@ -17,7 +17,7 @@ final class MirrorFileStoreTests: XCTestCase {
         super.tearDown()
     }
 
-    func testStreamingAppendAndFinalizeVerifiesSHA256() async throws {
+    func testStreamingAppendAndFinalizeWritesReadableFileInDocumentsAndVerifiesSHA256() async throws {
         let store = DiskMirrorFileStore(rootURL: tempRoot)
         let part1 = Data("hello ".utf8)
         let part2 = Data("native ear!".utf8)
@@ -33,11 +33,17 @@ final class MirrorFileStoreTests: XCTestCase {
         let off2 = try await store.appendMediaChunk(videoId: "vid_ok_1", ext: "mp4", data: part2, expectedOffset: off1)
         XCTAssertEqual(off2, Int64(combined.count))
 
-        let fileName = try await store.finalizeMedia(videoId: "vid_ok_1", ext: "mp4", expectedSha256: digest)
-        XCTAssertEqual(fileName, "media.mp4")
+        let fileName = try await store.finalizeMedia(
+            videoId: "vid_ok_1",
+            title: "How to Speak: TED / Talk?",
+            ext: "mp4",
+            expectedSha256: digest
+        )
+        XCTAssertEqual(fileName, "How to Speak TED Talk [vid_ok_1].mp4")
 
         let url = await store.mediaURL(videoId: "vid_ok_1", fileName: fileName)
         XCTAssertNotNil(url)
+        XCTAssertEqual(url?.deletingLastPathComponent().standardizedFileURL, store.documentsDirectoryURL.standardizedFileURL)
         let diskBytes = try Data(contentsOf: url!)
         XCTAssertEqual(diskBytes, combined)
     }
@@ -48,7 +54,7 @@ final class MirrorFileStoreTests: XCTestCase {
         let wrongSha = String(repeating: "a", count: 64)
 
         do {
-            _ = try await store.finalizeMedia(videoId: "vid_bad", ext: "mp4", expectedSha256: wrongSha)
+            _ = try await store.finalizeMedia(videoId: "vid_bad", title: "Bad", ext: "mp4", expectedSha256: wrongSha)
             XCTFail("Expected checksumMismatch")
         } catch MirrorFileStoreError.checksumMismatch {
             let remaining = await store.partialByteCount(videoId: "vid_bad", ext: "mp4")
@@ -68,41 +74,13 @@ final class MirrorFileStoreTests: XCTestCase {
         }
     }
 
-    func testDesktopAlignedLibraryLayoutAndStudyStateRoundTrip() async throws {
+    func testSplitStoragePreservesStudyStateOnMediaRemoval() async throws {
         let store = DiskMirrorFileStore(rootURL: tempRoot)
-        let record = LocalItemRecord(
-            videoId: "vid_meta_1",
-            state: .ready,
-            title: "Desktop Aligned Video",
-            thumbnailUrl: "https://i.ytimg.com/vi/vid_meta_1/hqdefault.jpg",
-            url: "https://www.youtube.com/watch?v=vid_meta_1",
-            site: "YouTube",
-            durationMs: 95_000,
-            videoWidth: 1920,
-            videoHeight: 1080,
-            quality: "1080p",
-            subtitleLabel: "English · 人工",
-            subtitleIsAuto: false,
-            sizeBytes: 2048,
-            downloadedBytes: 2048,
-            mediaExt: "mp4",
-            mimeType: "video/mp4",
-            hasCaptions: true,
-            localFileName: "media.mp4",
-            captionsFileName: "captions.json",
-            thumbnailFileName: "thumb.jpg",
-            sourceMacId: "mac-1",
-            sourceShortName: "Home",
-            createdAt: 1_700_000_000_000,
-            updatedAt: 1_700_000_005_000
-        )
-        let removedRecord = LocalItemRecord(
-            videoId: "vid_removed",
-            state: .removed,
-            title: "Removed Video",
-            sizeBytes: 512,
-            updatedAt: 1_700_000_001_000
-        )
+        let mediaBytes = Data("video-data".utf8)
+        _ = try await store.appendMediaChunk(videoId: "vid_meta_1", ext: "mp4", data: mediaBytes, expectedOffset: 0)
+        let mediaName = try await store.finalizeMedia(videoId: "vid_meta_1", title: "Desktop Aligned Video", ext: "mp4", expectedSha256: nil)
+        let capsPath = try await store.writeCaptions(videoId: "vid_meta_1", title: "Desktop Aligned Video", data: Data("{}".utf8))
+        XCTAssertEqual(capsPath, "subtitles/Desktop Aligned Video [vid_meta_1].json")
 
         let thumbName = try await store.writeThumbnail(videoId: "vid_meta_1", data: Data([0xFF, 0xD8, 0xFF]))
         XCTAssertEqual(thumbName, "thumb.jpg")
@@ -117,37 +95,121 @@ final class MirrorFileStoreTests: XCTestCase {
             blockerEnabled: true,
             blockerRect: SubtitleBlockerRect(x: -5, y: 80, width: 120, height: 15),
             sentenceLength: .medium,
-            lastPositionSec: 42.5
+            lastPositionSec: 42.5,
+            lastOpenedAt: 1_700_000_010_000,
+            lastSentenceIndex: 12,
+            totalSentences: 40
         )
         await store.saveStudyState(videoId: "vid_meta_1", state: study)
-        let loadedStudy = await store.loadStudyState(videoId: "vid_meta_1")
-        XCTAssertEqual(loadedStudy.bookmarkedIndices, [0, 3])
-        XCTAssertEqual(loadedStudy.starredWords, ["resilient", "cadence"])
-        XCTAssertEqual(loadedStudy.notes[3], "Check pronunciation")
-        XCTAssertTrue(loadedStudy.blockerEnabled)
-        XCTAssertEqual(loadedStudy.blockerRect, SubtitleBlockerRect(x: 0, y: 80, width: 100, height: 15))
-        XCTAssertEqual(loadedStudy.sentenceLength, .medium)
-        XCTAssertEqual(loadedStudy.lastPositionSec, 42.5)
+
+        let record = LocalItemRecord(
+            videoId: "vid_meta_1",
+            state: .ready,
+            title: "Desktop Aligned Video",
+            thumbnailUrl: "https://i.ytimg.com/vi/vid_meta_1/hqdefault.jpg",
+            sizeBytes: Int64(mediaBytes.count),
+            downloadedBytes: Int64(mediaBytes.count),
+            mediaExt: "mp4",
+            mimeType: "video/mp4",
+            hasCaptions: true,
+            localFileName: mediaName,
+            captionsFileName: capsPath,
+            thumbnailFileName: thumbName,
+            updatedAt: 1_700_000_005_000
+        )
+        let removedRecord = LocalItemRecord(
+            videoId: "vid_removed",
+            state: .removed,
+            title: "Removed Video",
+            sizeBytes: 512,
+            updatedAt: 1_700_000_001_000
+        )
 
         await store.saveState(PersistedMobileData(
-            settings: MirrorSettings(appearance: .dark, accent: .green, language: .en, backgroundSync: false),
+            settings: MirrorSettings(appearance: .dark, language: .en, backgroundSync: false, libraryViewMode: .list),
             macs: [],
             localItems: ["vid_meta_1": record, "vid_removed": removedRecord],
-            catalogs: [:]
+            catalogs: [:],
+            studyProgress: [
+                "vid_meta_1": StudyProgressSummary(
+                    lastOpenedAt: 1_700_000_010_000,
+                    lastPositionSec: 42.5,
+                    durationSec: 100,
+                    lastSentenceIndex: 12,
+                    totalSentences: 40
+                )
+            ]
         ))
-
-        let metaFile = tempRoot.appendingPathComponent("library/vid_meta_1.json")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: metaFile.path))
-        let removedMetaFile = tempRoot.appendingPathComponent("library/vid_removed.json")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: removedMetaFile.path))
 
         let reloaded = await store.loadState()
         XCTAssertEqual(reloaded.settings.appearance, .dark)
+        XCTAssertEqual(reloaded.settings.libraryViewMode, .list)
         XCTAssertEqual(reloaded.localItems["vid_meta_1"], record)
         XCTAssertEqual(reloaded.localItems["vid_removed"]?.state, .removed)
+        XCTAssertEqual(reloaded.studyProgress["vid_meta_1"]?.lastSentenceIndex, 12)
 
-        await store.removeVideoFiles(videoId: "vid_meta_1")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: metaFile.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: tempRoot.appendingPathComponent("library/vid_meta_1").path))
+        // Removing video files with preserveStudyState keeps study.json intact.
+        await store.removeVideoFiles(
+            videoId: "vid_meta_1",
+            localFileName: mediaName,
+            captionsFileName: capsPath,
+            preserveStudyState: true
+        )
+        let missingMedia = await store.mediaURL(videoId: "vid_meta_1", fileName: mediaName)
+        XCTAssertNil(missingMedia)
+        let missingCaps = await store.readCaptions(videoId: "vid_meta_1", fileName: capsPath)
+        XCTAssertNil(missingCaps)
+
+        let preservedStudy = await store.loadStudyState(videoId: "vid_meta_1")
+        XCTAssertEqual(preservedStudy.bookmarkedIndices, [0, 3])
+        XCTAssertEqual(preservedStudy.lastSentenceIndex, 12)
+        XCTAssertEqual(preservedStudy.totalSentences, 40)
+    }
+
+    func testLegacyMigrationAndExternalDeletionReconciliation() async throws {
+        let store = DiskMirrorFileStore(rootURL: tempRoot)
+        let legacyDir = tempRoot.appendingPathComponent("library/vid_legacy", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacyDir, withIntermediateDirectories: true)
+        let legacyMedia = legacyDir.appendingPathComponent("media.mp4")
+        let legacyCaps = legacyDir.appendingPathComponent("captions.json")
+        try Data("legacy-video".utf8).write(to: legacyMedia)
+        try Data("{\"cues\":[]}".utf8).write(to: legacyCaps)
+
+        let rec = LocalItemRecord(
+            videoId: "vid_legacy",
+            state: .ready,
+            title: "Legacy Video",
+            sizeBytes: 12,
+            downloadedBytes: 12,
+            mediaExt: "mp4",
+            hasCaptions: true,
+            localFileName: "media.mp4",
+            captionsFileName: "captions.json",
+            updatedAt: 100
+        )
+
+        let migrated = await store.migrateLegacyFilesIfNeeded(localItems: ["vid_legacy": rec])
+        let updated = try XCTUnwrap(migrated["vid_legacy"])
+        XCTAssertEqual(updated.localFileName, "Legacy Video [vid_legacy].mp4")
+        XCTAssertEqual(updated.captionsFileName, "subtitles/Legacy Video [vid_legacy].json")
+        let migratedURL = await store.mediaURL(videoId: "vid_legacy", fileName: updated.localFileName!)
+        XCTAssertNotNil(migratedURL)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyMedia.path))
+
+        // Simulate user deleting the file in iOS Files app.
+        try FileManager.default.removeItem(at: XCTUnwrap(migratedURL))
+        let missingIds = await store.reconcileExternalDeletions(localItems: migrated)
+        XCTAssertEqual(missingIds, ["vid_legacy"])
+    }
+
+    func testLegacyMirrorSettingsWithAccentDecodesCleanly() throws {
+        let legacyJSON = Data("""
+        {"appearance":"dark","accent":"green","language":"en","backgroundSync":false}
+        """.utf8)
+        let decoded = try JSONDecoder().decode(MirrorSettings.self, from: legacyJSON)
+        XCTAssertEqual(decoded.appearance, .dark)
+        XCTAssertEqual(decoded.language, .en)
+        XCTAssertEqual(decoded.backgroundSync, false)
+        XCTAssertEqual(decoded.libraryViewMode, .grid)
     }
 }

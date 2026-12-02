@@ -1,34 +1,35 @@
 import SwiftUI
 
-/// Desktop-matched theme tokens (from `desktop/theme.json`) for light and dark mode.
+/// Desktop-matched theme tokens (from `desktop/theme.json`) with fixed brand blue `#2F7CF6`.
 public struct EarTheme: Sendable {
+    public static let brandBlue = Color(red: 0x2F / 255, green: 0x7C / 255, blue: 0xF6 / 255)
+
     public let colorScheme: ColorScheme
-    public let accent: Color
-    public let isBrandBlue: Bool
 
-    public init(colorScheme: ColorScheme, accent: Color = .accentColor, isBrandBlue: Bool = true) {
+    public init(colorScheme: ColorScheme) {
         self.colorScheme = colorScheme
-        self.accent = accent
-        self.isBrandBlue = isBrandBlue
-    }
-
-    public init(colorScheme: ColorScheme, appAccent: AppAccent) {
-        self.colorScheme = colorScheme
-        self.accent = appAccent.color
-        self.isBrandBlue = (appAccent == .blue)
     }
 
     public var isDark: Bool { colorScheme == .dark }
 
-    public var brand: Color { accent }
+    public var brand: Color { Self.brandBlue }
 
     public var brandSoft: Color {
-        if isBrandBlue {
-            return isDark
-                ? Color(red: 0x13 / 255, green: 0x22 / 255, blue: 0x3A / 255)
-                : Color(red: 0xE8 / 255, green: 0xF0 / 255, blue: 0xFE / 255)
-        }
-        return accent.opacity(isDark ? 0.22 : 0.12)
+        isDark
+            ? Color(red: 0x13 / 255, green: 0x22 / 255, blue: 0x3A / 255)
+            : Color(red: 0xE8 / 255, green: 0xF0 / 255, blue: 0xFE / 255)
+    }
+
+    public var ready: Color {
+        isDark
+            ? Color(red: 0x86 / 255, green: 0xB8 / 255, blue: 0x96 / 255)
+            : Color(red: 0x3F / 255, green: 0x7A / 255, blue: 0x52 / 255)
+    }
+
+    public var readySoft: Color {
+        isDark
+            ? Color(red: 0x14 / 255, green: 0x20 / 255, blue: 0x1A / 255)
+            : Color(red: 0xED / 255, green: 0xF3 / 255, blue: 0xEE / 255)
     }
 
     public var amber: Color {
@@ -43,16 +44,34 @@ public struct EarTheme: Sendable {
             : Color(red: 0xF8 / 255, green: 0xF0 / 255, blue: 0xE2 / 255)
     }
 
+    public var danger: Color {
+        isDark
+            ? Color(red: 0xD0 / 255, green: 0x80 / 255, blue: 0x6F / 255)
+            : Color(red: 0xB4 / 255, green: 0x47 / 255, blue: 0x3A / 255)
+    }
+
+    public var dangerSoft: Color {
+        isDark
+            ? Color(red: 0x24 / 255, green: 0x16 / 255, blue: 0x14 / 255)
+            : Color(red: 0xF6 / 255, green: 0xEC / 255, blue: 0xEA / 255)
+    }
+
+    public var groupedGround: Color {
+        isDark
+            ? Color.black
+            : Color(red: 0xF2 / 255, green: 0xF2 / 255, blue: 0xF7 / 255)
+    }
+
     public var well: Color {
         isDark
-            ? Color(red: 0x11 / 255, green: 0x11 / 255, blue: 0x11 / 255)
+            ? Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255)
             : Color(red: 0xF4 / 255, green: 0xF4 / 255, blue: 0xF5 / 255)
     }
 
     public var card: Color {
         isDark
-            ? Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255)
-            : Color(red: 0xFF / 255, green: 0xFF / 255, blue: 0xFF / 255)
+            ? Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255)
+            : Color.white
     }
 
     public var line: Color {
@@ -70,6 +89,6 @@ public struct EarTheme: Sendable {
     public var ground: Color {
         isDark
             ? Color(red: 0x0A / 255, green: 0x0A / 255, blue: 0x0A / 255)
-            : Color(red: 0xFF / 255, green: 0xFF / 255, blue: 0xFF / 255)
+            : Color.white
     }
 }

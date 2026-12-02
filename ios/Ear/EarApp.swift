@@ -12,7 +12,7 @@ struct EarApp: App {
                 coordinator: sceneCoordinator
             )
             .preferredColorScheme(engine.settings.appearance.colorScheme)
-            .tint(engine.settings.accent.color)
+            .tint(EarTheme.brandBlue)
         }
     }
 }

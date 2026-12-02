@@ -16,24 +16,11 @@ public enum AppAppearance: String, Codable, CaseIterable, Sendable, Identifiable
     }
 }
 
-public enum AppAccent: String, Codable, CaseIterable, Sendable, Identifiable {
-    case blue
-    case green
-    case orange
-    case purple
-    case red
+public enum LibraryViewMode: String, Codable, CaseIterable, Sendable, Identifiable {
+    case grid
+    case list
 
     public var id: String { rawValue }
-
-    public var color: Color {
-        switch self {
-        case .blue: return Color(red: 47 / 255, green: 124 / 255, blue: 246 / 255)
-        case .green: return .green
-        case .orange: return .orange
-        case .purple: return .purple
-        case .red: return .red
-        }
-    }
 }
 
 public enum AppLanguage: String, Codable, CaseIterable, Sendable, Identifiable {
@@ -50,20 +37,85 @@ public enum TransportKind: String, Codable, Sendable {
 
 public struct MirrorSettings: Codable, Equatable, Sendable {
     public var appearance: AppAppearance = .system
-    public var accent: AppAccent = .blue
     public var language: AppLanguage = .zh
     public var backgroundSync: Bool = true
+    public var libraryViewMode: LibraryViewMode = .grid
 
     public init(
         appearance: AppAppearance = .system,
-        accent: AppAccent = .blue,
         language: AppLanguage = .zh,
-        backgroundSync: Bool = true
+        backgroundSync: Bool = true,
+        libraryViewMode: LibraryViewMode = .grid
     ) {
         self.appearance = appearance
-        self.accent = accent
         self.language = language
         self.backgroundSync = backgroundSync
+        self.libraryViewMode = libraryViewMode
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case appearance
+        case language
+        case backgroundSync
+        case libraryViewMode
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.appearance = try c.decodeIfPresent(AppAppearance.self, forKey: .appearance) ?? .system
+        self.language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .zh
+        self.backgroundSync = try c.decodeIfPresent(Bool.self, forKey: .backgroundSync) ?? true
+        self.libraryViewMode = try c.decodeIfPresent(LibraryViewMode.self, forKey: .libraryViewMode) ?? .grid
+    }
+}
+
+public struct StudyProgressSummary: Codable, Equatable, Sendable {
+    public var lastOpenedAt: Int64?
+    public var lastPositionSec: Double?
+    public var durationSec: Double?
+    public var lastSentenceIndex: Int?
+    public var totalSentences: Int?
+
+    public init(
+        lastOpenedAt: Int64? = nil,
+        lastPositionSec: Double? = nil,
+        durationSec: Double? = nil,
+        lastSentenceIndex: Int? = nil,
+        totalSentences: Int? = nil
+    ) {
+        self.lastOpenedAt = lastOpenedAt
+        self.lastPositionSec = lastPositionSec
+        self.durationSec = durationSec
+        self.lastSentenceIndex = lastSentenceIndex
+        self.totalSentences = totalSentences
+    }
+
+    public var watchedFraction: Double {
+        if let duration = durationSec, duration > 0, let pos = lastPositionSec, pos > 0 {
+            return min(1, max(0, pos / duration))
+        }
+        if let total = totalSentences, total > 0, let idx = lastSentenceIndex {
+            return min(1, max(0, Double(idx + 1) / Double(total)))
+        }
+        return 0
+    }
+
+    public var isCompleted: Bool {
+        if watchedFraction >= 0.95 { return true }
+        if let total = totalSentences, total > 0, let idx = lastSentenceIndex, idx >= total - 1 {
+            return true
+        }
+        return false
+    }
+
+    public var hasStarted: Bool {
+        lastOpenedAt != nil || (lastPositionSec ?? 0) > 0
+    }
+
+    public var remainingSeconds: Double? {
+        guard let duration = durationSec, duration > 0 else { return nil }
+        let pos = max(0, lastPositionSec ?? 0)
+        return max(0, duration - pos)
     }
 }
 
@@ -346,16 +398,19 @@ public struct PersistedMobileData: Codable, Equatable, Sendable {
     public var macs: [PairedMac] = []
     public var localItems: [String: LocalItemRecord] = [:]
     public var catalogs: [String: [RemoteCatalogItem]] = [:]
+    public var studyProgress: [String: StudyProgressSummary] = [:]
 
     public init(
         settings: MirrorSettings = MirrorSettings(),
         macs: [PairedMac] = [],
         localItems: [String: LocalItemRecord] = [:],
-        catalogs: [String: [RemoteCatalogItem]] = [:]
+        catalogs: [String: [RemoteCatalogItem]] = [:],
+        studyProgress: [String: StudyProgressSummary] = [:]
     ) {
         self.settings = settings
         self.macs = macs
         self.localItems = localItems
         self.catalogs = catalogs
+        self.studyProgress = studyProgress
     }
 }

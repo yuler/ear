@@ -32,6 +32,9 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
     public var blockerRect: SubtitleBlockerRect
     public var sentenceLength: SentenceLengthMode
     public var lastPositionSec: Double?
+    public var lastOpenedAt: Int64?
+    public var lastSentenceIndex: Int?
+    public var totalSentences: Int?
 
     public init(
         bookmarkedIndices: Set<Int> = [],
@@ -40,7 +43,10 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
         blockerEnabled: Bool = false,
         blockerRect: SubtitleBlockerRect = .defaultRect,
         sentenceLength: SentenceLengthMode = .short,
-        lastPositionSec: Double? = nil
+        lastPositionSec: Double? = nil,
+        lastOpenedAt: Int64? = nil,
+        lastSentenceIndex: Int? = nil,
+        totalSentences: Int? = nil
     ) {
         self.bookmarkedIndices = bookmarkedIndices
         self.starredWords = starredWords
@@ -49,6 +55,9 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
         self.blockerRect = blockerRect.clamped()
         self.sentenceLength = sentenceLength
         self.lastPositionSec = lastPositionSec
+        self.lastOpenedAt = lastOpenedAt
+        self.lastSentenceIndex = lastSentenceIndex
+        self.totalSentences = totalSentences
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -59,6 +68,9 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
         case blockerRect
         case sentenceLength
         case lastPositionSec
+        case lastOpenedAt
+        case lastSentenceIndex
+        case totalSentences
     }
 
     public init(from decoder: Decoder) throws {
@@ -70,6 +82,9 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
         self.blockerRect = (try c.decodeIfPresent(SubtitleBlockerRect.self, forKey: .blockerRect) ?? .defaultRect).clamped()
         self.sentenceLength = try c.decodeIfPresent(SentenceLengthMode.self, forKey: .sentenceLength) ?? .short
         self.lastPositionSec = try c.decodeIfPresent(Double.self, forKey: .lastPositionSec)
+        self.lastOpenedAt = try c.decodeIfPresent(Int64.self, forKey: .lastOpenedAt)
+        self.lastSentenceIndex = try c.decodeIfPresent(Int.self, forKey: .lastSentenceIndex)
+        self.totalSentences = try c.decodeIfPresent(Int.self, forKey: .totalSentences)
     }
 
     public mutating func toggleBookmark(_ index: Int) {

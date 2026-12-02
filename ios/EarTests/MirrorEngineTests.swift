@@ -167,4 +167,61 @@ final class MirrorEngineTests: XCTestCase {
         XCTAssertEqual(engine.lastNotice, .removedByPC(macName: "Home"))
         XCTAssertEqual(engine.localItems["v1"]?.state, .ready)
     }
+
+    func testContinueLearningCandidateAndClearAllPreservesProgressAndPairing() async throws {
+        let api = MockMirrorAPI()
+        let payload1 = Data("video-one-bytes".utf8)
+        let payload2 = Data("video-two-bytes".utf8)
+        let sha1 = SHA256.hash(data: payload1).map { String(format: "%02x", $0) }.joined()
+        let sha2 = SHA256.hash(data: payload2).map { String(format: "%02x", $0) }.joined()
+
+        await api.setCatalog([
+            RemoteCatalogItem(videoId: "v1", title: "Lesson One", durationMs: 100_000, sizeBytes: Int64(payload1.count), contentSha256: sha1, updatedAt: 100),
+            RemoteCatalogItem(videoId: "v2", title: "Lesson Two", durationMs: 100_000, sizeBytes: Int64(payload2.count), contentSha256: sha2, updatedAt: 200),
+        ])
+        await api.setMedia(payload1, for: "v1")
+        await api.setMedia(payload2, for: "v2")
+
+        let files = DiskMirrorFileStore(rootURL: tempRoot)
+        let engine = MirrorEngine(api: api, files: files, tokens: InMemoryTokenStore())
+        await engine.hydrate()
+        _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
+
+        engine.scheduleTransfers()
+        for _ in 0..<40 {
+            if engine.localItems["v1"]?.state == .ready && engine.localItems["v2"]?.state == .ready { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        // No opened video yet -> Hero hidden.
+        XCTAssertNil(engine.continueLearningCandidate)
+
+        // Open v1 (42% watched) and v2 (98% completed, opened later).
+        engine.saveStudyState(
+            VideoStudyState(lastPositionSec: 42, lastOpenedAt: 1000, lastSentenceIndex: 10, totalSentences: 30),
+            for: "v1",
+            durationSec: 100
+        )
+        engine.saveStudyState(
+            VideoStudyState(lastPositionSec: 98, lastOpenedAt: 2000, lastSentenceIndex: 29, totalSentences: 30),
+            for: "v2",
+            durationSec: 100
+        )
+
+        // Completed v2 should not be picked; unfinished v1 should be the hero candidate.
+        XCTAssertEqual(engine.continueLearningCandidate?.item.videoId, "v1")
+        XCTAssertTrue(engine.progress(for: "v2")?.isCompleted == true)
+
+        // Clear all downloads -> removes files, marks .removed, keeps study progress and paired Mac.
+        let cleared = await engine.clearAllDownloads()
+        XCTAssertEqual(cleared.count, 2)
+        XCTAssertEqual(cleared.freedBytes, Int64(payload1.count + payload2.count))
+        XCTAssertEqual(engine.localItems["v1"]?.state, .removed)
+        XCTAssertEqual(engine.localItems["v2"]?.state, .removed)
+        XCTAssertEqual(engine.macs.count, 1)
+        XCTAssertEqual(engine.progress(for: "v1")?.lastSentenceIndex, 10)
+
+        let preservedStudy = await engine.loadStudyState(for: "v1")
+        XCTAssertEqual(preservedStudy.lastPositionSec, 42)
+    }
 }

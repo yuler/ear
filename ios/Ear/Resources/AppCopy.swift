@@ -18,49 +18,105 @@ public struct AppCopy: Sendable {
     public var retry: String { zh ? "重试" : "Retry" }
     public var openSettings: String { zh ? "去设置开启" : "Open Settings" }
 
-    // Library
-    public var connectTitle: String { zh ? "连接电脑" : "Connect Your Computer" }
-    public var connectBody: String {
-        zh ? "把电脑上下载好的视频和字幕镜像到手机，随时离线精听。"
-           : "Mirror downloaded videos and captions from Ear Desktop for offline listening."
+    // Home & Library
+    public var continueLearning: String { zh ? "继续学习" : "Continue Learning" }
+    public var resumePlayLabel: String { zh ? "继续播放" : "Resume Playback" }
+    public func heroSentenceMeta(current: Int, total: Int, remainingMinutes: Int?) -> String {
+        if let mins = remainingMinutes {
+            return zh ? "第 \(current) / \(total) 句 · 约剩 \(mins) 分钟"
+                      : "Sentence \(current) / \(total) · ~\(mins) min left"
+        }
+        return zh ? "第 \(current) / \(total) 句" : "Sentence \(current) / \(total)"
+    }
+    public func heroRemainingOnly(remainingMinutes: Int) -> String {
+        zh ? "约剩 \(remainingMinutes) 分钟" : "~\(remainingMinutes) min left"
+    }
+
+    public var syncingSectionTitle: String { zh ? "正在同步" : "Syncing" }
+    public var librarySectionTitle: String { zh ? "媒体库" : "Library" }
+    public var gridViewLabel: String { zh ? "网格" : "Grid" }
+    public var listViewLabel: String { zh ? "列表" : "List" }
+    public func libraryStorageSubtitle(downloaded: String, available: String?) -> String {
+        if let available {
+            return zh ? "已下载 \(downloaded) · iPhone 可用 \(available)"
+                      : "Downloaded \(downloaded) · \(available) free"
+        }
+        return zh ? "已下载 \(downloaded)" : "Downloaded \(downloaded)"
+    }
+
+    public var pillNew: String { zh ? "新" : "New" }
+    public func pillWatched(_ percent: Int) -> String { zh ? "学到 \(percent)%" : "\(percent)%" }
+    public var pillCompleted: String { zh ? "已学完" : "Done" }
+    public var pillOffline: String { zh ? "电脑离线" : "Mac Offline" }
+
+    public func syncQueuedMeta(_ sizeText: String) -> String {
+        zh ? "排队中 · \(sizeText)" : "Queued · \(sizeText)"
+    }
+    public func syncEtaSeconds(_ seconds: Int) -> String {
+        zh ? "约 \(seconds) 秒" : "~\(seconds)s"
+    }
+    public func syncEtaMinutes(_ minutes: Int) -> String {
+        zh ? "约 \(minutes) 分钟" : "~\(minutes)m"
+    }
+
+    public func onComputerOnlyFooter(_ count: Int) -> String {
+        zh ? "另有 \(count) 个视频仅在电脑上" : "\(count) more on computer only"
+    }
+    public var viewAction: String { zh ? "查看" : "View" }
+    public var onComputerOnlySection: String { zh ? "仅在电脑上" : "On Computer Only" }
+    public var remirror: String { zh ? "重新镜像" : "Mirror Again" }
+
+    // Empty states
+    public var unpairedTitle: String { zh ? "把 Mac 上的视频带到 iPhone" : "Bring Your Mac Videos to iPhone" }
+    public var unpairedSubtitle: String {
+        zh ? "配对一次，之后在同一个 Wi-Fi 下自动同步。"
+           : "Pair once, then sync automatically whenever you share Wi-Fi."
+    }
+    public var unpairedSteps: [(title: String, detail: String)] {
+        if zh {
+            return [
+                ("在 Mac 上打开 Ear", "菜单栏或设置里点「配对手机」，屏幕上会出现二维码"),
+                ("用这台 iPhone 扫码", "两台设备连同一个 Wi-Fi，不经过任何服务器"),
+                ("视频自动同步", "Mac 上下载好的视频会出现在这里，离线也能学"),
+            ]
+        }
+        return [
+            ("Open Ear on your Mac", "Click Pair Mobile in the menu bar or Settings to show a QR code"),
+            ("Scan with this iPhone", "Both devices share Wi-Fi directly without any server"),
+            ("Videos sync automatically", "Downloads on your Mac appear here for offline study"),
+        ]
     }
     public var scanToPair: String { zh ? "扫码配对" : "Scan QR to Pair" }
     public var manualPairBtn: String { zh ? "手动输入配对码" : "Enter Pairing Code" }
-    public var noVideosYet: String { zh ? "电脑上还没有视频" : "No videos on your computer yet" }
+    public var manualPairFallback: String { zh ? "没有相机？手动输入配对码" : "No camera? Enter pairing code" }
+
+    public func connectedChip(_ name: String) -> String {
+        zh ? "已连接 \(name)" : "Connected to \(name)"
+    }
+    public var offlineChip: String {
+        zh ? "已配对电脑当前离线" : "Paired computer is offline"
+    }
+    public var justNow: String { zh ? "刚刚" : "Just now" }
+    public var noVideosYet: String { zh ? "Mac 上还没有视频" : "No videos on your Mac yet" }
     public var noVideosHint: String {
-        zh ? "在电脑端 Ear 下载视频后，回到同一 Wi-Fi 会自动同步到这里。"
-           : "Download a video on Ear Desktop and it will mirror here automatically on the same Wi-Fi."
+        zh ? "在 Mac 的 Ear 里粘贴 YouTube 链接 ⌘V，下载完成后会自动同步到这里。"
+           : "Paste a YouTube link (⌘V) in Ear on your Mac. Finished downloads sync here automatically."
     }
-    public var onComputerOnlySection: String { zh ? "仅在电脑上" : "On Computer Only" }
-    public var remirror: String { zh ? "重新镜像" : "Mirror Again" }
-    public var statusOfflineReady: String { zh ? "已离线" : "Offline" }
-    public var statusQueued: String { zh ? "等待镜像" : "Queued" }
-    public var statusPriority: String { zh ? "下一个" : "Up Next" }
-    public func statusSyncing(_ percent: Int) -> String { zh ? "镜像中 \(percent)%" : "Syncing \(percent)%" }
-    public func statusAway(_ source: String) -> String {
-        zh ? (source.isEmpty ? "待连接" : "在\(source) · 待连接")
-           : (source.isEmpty ? "Waiting for Wi-Fi" : "On \(source) · Waiting")
+    public var pullOrTapRefresh: String { zh ? "下拉或点此刷新" : "Pull or tap to refresh" }
+
+    // Status notices
+    public var bannerOfflinePending: String {
+        zh ? "有视频等待同步，请确认电脑在线并在同一 Wi-Fi"
+           : "Videos waiting to sync — keep your computer on the same Wi-Fi"
     }
-    public func bannerSyncing(done: Int, total: Int, active: Int) -> String {
-        zh ? "镜像中 \(done)/\(total) · 同时 \(active) 个" : "Syncing \(done)/\(total) · \(active) active"
-    }
-    public func bannerSynced(names: [String], awayCount: Int) -> String {
-        let joined = names.joined(separator: " · ")
-        if zh {
-            let base = joined.isEmpty ? "已同步" : "已与 \(joined) 同步"
-            return awayCount > 0 ? "\(base)（另有 \(awayCount) 个待连接）" : base
-        } else {
-            let base = joined.isEmpty ? "Up to date" : "Synced with \(joined)"
-            return awayCount > 0 ? "\(base) (\(awayCount) away)" : base
-        }
-    }
-    public var bannerOffline: String { zh ? "未连接到已配对的电脑，请确认在同一 Wi-Fi" : "No paired computer reachable on this Wi-Fi" }
     public var bannerPausedBg: String { zh ? "后台同步已暂停" : "Background sync paused" }
 
     // Toasts
     public func toastPaired(_ name: String) -> String { zh ? "已配对 \(name)" : "Paired with \(name)" }
     public func toastRemovedByPC(_ name: String) -> String { zh ? "已被 \(name) 移除配对" : "Unpaired by \(name)" }
     public func toastDeleted(_ title: String) -> String { zh ? "已删除「\(title)」" : "Deleted \"\(title)\"" }
+    public func toastClearedAll(_ freedText: String) -> String { zh ? "已清除，释放 \(freedText)" : "Cleared, freed \(freedText)" }
+    public var toastFilesUnavailable: String { zh ? "无法打开「文件」App" : "Unable to open Files app" }
     public func toastSyncingTap(_ percent: Int) -> String {
         zh ? "正在镜像 \(percent)%，完成后即可播放" : "Syncing \(percent)% — playable when finished"
     }
@@ -104,21 +160,45 @@ public struct AppCopy: Sendable {
 
     // Settings
     public var settingsTitle: String { zh ? "设置" : "Settings" }
-    public var appearanceSection: String { zh ? "外观与语言" : "Appearance & Language" }
+    public var generalSection: String { zh ? "通用" : "General" }
     public var appearanceLabel: String { zh ? "外观" : "Appearance" }
-    public var accentLabel: String { zh ? "强调色" : "Accent Color" }
     public var languageLabel: String { zh ? "语言" : "Language" }
-    public var syncSection: String { zh ? "同步与存储" : "Sync & Storage" }
+    public var syncSection: String { zh ? "同步" : "Sync" }
     public var backgroundSyncLabel: String { zh ? "后台同步" : "Background Sync" }
-    public var offlineStorageLabel: String { zh ? "本地已离线" : "Offline Storage" }
+    public var backgroundSyncFooter: String {
+        zh ? "切到后台时继续下载，系统可能会暂停较大的任务。"
+           : "Continue downloading in the background; iOS may pause larger transfers."
+    }
+    public var offlineStorageSection: String { zh ? "离线存储" : "Offline Storage" }
+    public func downloadedVideosCount(_ count: Int) -> String {
+        zh ? "已下载 \(count) 个视频" : "\(count) Videos Downloaded"
+    }
+    public func storageAvailableLabel(_ available: String) -> String {
+        zh ? "iPhone 可用 \(available)" : "\(available) Available"
+    }
+    public var storageLocationLabel: String { zh ? "存放位置" : "Location" }
+    public var storageLocationPath: String { zh ? "我的 iPhone › Ear" : "On My iPhone › Ear" }
+    public var openInFilesLabel: String { zh ? "在「文件」中打开" : "Open in Files" }
+    public var clearAllDownloadsLabel: String { zh ? "清除全部下载" : "Clear All Downloads" }
+    public var offlineStorageFooter: String {
+        zh ? "视频保存在「文件」App 的「我的 iPhone › Ear」里。用数据线连接 Mac 后，也可以在 Finder 侧边栏选中这台 iPhone，在「文件」标签页里找到 Ear。清除后视频会移到「仅在电脑上」，不会自动重新下载。"
+           : "Videos are saved in the Files app under On My iPhone › Ear, and are also accessible via Finder when connected by cable. Cleared videos move to On Computer Only and will not re-download automatically."
+    }
+    public var clearAllAlertTitle: String { zh ? "清除全部下载？" : "Clear All Downloads?" }
+    public func clearAllAlertMessage(count: Int, sizeText: String) -> String {
+        zh ? "将从这台 iPhone 删除 \(count) 个视频，释放 \(sizeText)。学习进度和电脑配对会保留，之后可以随时重新镜像。"
+           : "This removes \(count) videos from this iPhone and frees \(sizeText). Study progress and paired computers are kept, and you can mirror again anytime."
+    }
+    public var clearAction: String { zh ? "清除" : "Clear" }
+
     public var pairedMacsSection: String { zh ? "已配对的电脑" : "Paired Computers" }
-    public var pairNewMac: String { zh ? "配对新的电脑" : "Pair New Computer" }
+    public var pairNewMac: String { zh ? "配对新电脑" : "Pair New Computer" }
     public var disconnectMac: String { zh ? "断开" : "Disconnect" }
     public var onlineBadge: String { zh ? "在线" : "Online" }
     public var offlineBadge: String { zh ? "离线" : "Offline" }
-    public var settingsFooter: String {
-        zh ? "连上哪台电脑的 Wi-Fi，就自动从哪台镜像；所有视频在同一个媒体库里。"
-           : "Ear mirrors automatically from whichever paired computer is on your current Wi-Fi."
+    public var pairedMacsFooter: String {
+        zh ? "一台 iPhone 可以同时配对多台电脑，视频按电脑分别同步。"
+           : "One iPhone can pair with multiple computers; videos sync per computer."
     }
     public func appearanceName(_ a: AppAppearance) -> String {
         switch a {
