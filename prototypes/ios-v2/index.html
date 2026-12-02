@@ -1,0 +1,121 @@
+<!doctype html>
+<!--
+  PROTOTYPE (throwaway). Ear iOS v2 redesign: home + settings.
+  Files:
+    base.css      tokens (desktop/theme.json, brand blue #2f7cf6), gallery, phone frame, iOS list primitives
+    home.css      home: hero, 正在同步 block, 媒体库 grid/list, empty states
+    settings.css  settings sheet, Files app mock
+    data.js       mock library + formatters
+    sync.js       正在同步 rows (grayscale → color reveal, as desktop/ui/ActiveDownloadRow.tsx) + mock ticker
+    home.js       home: continue-learning hero, sync block, 媒体库 with grid/list toggle
+    empty.js      empty states: unpaired, paired with no videos
+    settings.js   settings sheet: appearance/language menus, storage actions, clear-all alert, Files app
+-->
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ear iOS v2 · 原型</title>
+  <link rel="stylesheet" href="./base.css" />
+  <link rel="stylesheet" href="./home.css" />
+  <link rel="stylesheet" href="./settings.css" />
+</head>
+<body>
+  <header class="gal-bar">
+    <h1>Ear iOS v2 原型</h1>
+    <nav>
+      <a href="#home">首页</a>
+      <a href="#empty">空状态</a>
+      <a href="#settings">设置</a>
+    </nav>
+    <div class="gal-seg" id="themeSeg">
+      <button data-mode="system">跟随系统</button>
+      <button data-mode="light">浅色</button>
+      <button data-mode="dark">深色</button>
+    </div>
+  </header>
+
+  <section class="gal-section" id="home">
+    <h2>首页</h2>
+    <p>首页从上到下分三块：继续学习、正在同步、媒体库。<br>
+      继续学习：显示上次学到的视频和句子位置，点播放按钮直接续播。<br>
+      正在同步：和桌面端的「正在下载」一致。封面从黑白开始，随进度从左往右变成彩色。同步完成后，视频移入媒体库。<br>
+      媒体库：已同步的视频，可以在网格和列表之间切换。</p>
+    <div class="gal-row">
+      <div class="gal-item"><div class="phone" data-home="grid" data-live></div>
+        <div class="gal-cap"><b>网格（实时演示）</b>：同步进度在跑，3 倍速。两个视频依次同步完成后会落进媒体库。点右侧的网格/列表按钮可以切换视图。刷新页面可以重放。</div></div>
+      <div class="gal-item"><div class="phone" data-home="list"></div>
+        <div class="gal-cap"><b>列表</b>：同一个媒体库切到列表视图。缩略图 112×63，标签显示学习进度：新 / 学到 N% / 已学完 / 电脑离线。真机上会记住用户选的视图。</div></div>
+    </div>
+  </section>
+
+  <section class="gal-section" id="empty">
+    <h2>空状态</h2>
+    <p>一个视频都没有的时候分两种情况：还没配对电脑，以及已经配对但 Mac 上还没有视频。</p>
+    <div class="gal-row">
+      <div class="gal-item"><div class="phone" data-empty="unpaired"></div>
+        <div class="gal-cap"><b>未配对</b>：上面是 Mac → iPhone 的连线动画，下面用三步说明配对流程。主按钮是扫码配对，手动输入配对码作为备选。这时右上角只剩设置按钮。</div></div>
+      <div class="gal-item"><div class="phone" data-empty="noVideos"></div>
+        <div class="gal-cap"><b>已配对、没有视频</b>：顶部显示连接状态，媒体库位置放几张虚线占位卡片，告诉用户去 Mac 上粘贴链接下载。</div></div>
+    </div>
+  </section>
+
+  <section class="gal-section" id="settings">
+    <h2>设置</h2>
+    <p>Accent 色选项已去掉，品牌色固定为蓝色。外观和语言都是「左边标签、右边当前值」的单行，点开是 iOS 下拉菜单。外观里选的值会同步切换整个页面的主题。离线存储组新增了存放位置、「在“文件”中打开」和「清除全部下载」。第一台手机可以点着试，后两台是固定的状态截图。</p>
+    <div class="gal-row">
+      <div class="gal-item"><div class="phone" data-settings></div>
+        <div class="gal-cap"><b>可交互</b>：试试外观和语言菜单、后台同步开关、「在“文件”中打开」，以及「清除全部下载」后确认。</div></div>
+      <div class="gal-item"><div class="phone" data-settings="alert"></div>
+        <div class="gal-cap"><b>清除确认</b>：用系统 Alert，红色按钮。文案写明删除几个视频、释放多少空间，并说明进度和配对会保留。</div></div>
+      <div class="gal-item"><div class="phone" data-settings="files"></div>
+        <div class="gal-cap"><b>「文件」App</b>：跳转后直接打开「我的 iPhone › Ear」目录。实现时需要在 Info.plist 开启 <code>UIFileSharingEnabled</code> 和 <code>LSSupportsOpeningDocumentsInPlace</code>，跳转用 <code>shareddocuments://</code> 加上 Documents 目录的路径。</div></div>
+    </div>
+  </section>
+  <div style="height:60px"></div>
+
+  <script>
+    // Theme: system | light | dark, shared by the gallery switch and the in-phone appearance menu.
+    window.EarTheme = {
+      mode: "system",
+      mq: matchMedia("(prefers-color-scheme: dark)"),
+      apply() {
+        const dark = this.mode === "dark" || (this.mode === "system" && this.mq.matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.querySelectorAll("#themeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === this.mode));
+      },
+      set(mode) {
+        this.mode = mode;
+        this.apply();
+        window.dispatchEvent(new Event("ear-theme"));
+      },
+    };
+    EarTheme.mq.addEventListener("change", () => EarTheme.apply());
+    EarTheme.apply();
+    document.getElementById("themeSeg").addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (b) EarTheme.set(b.dataset.mode);
+    });
+  </script>
+  <script src="./data.js"></script>
+  <script src="./sync.js"></script>
+  <script src="./home.js"></script>
+  <script src="./empty.js"></script>
+  <script src="./settings.js"></script>
+  <script>
+    document.querySelectorAll("[data-home]").forEach((el) => {
+      EarHome.make(el, { mode: el.dataset.home, live: el.hasAttribute("data-live") });
+    });
+    document.querySelectorAll("[data-empty]").forEach((el) => {
+      el.innerHTML = EarEmpty[el.dataset.empty]();
+    });
+    document.querySelectorAll("[data-settings]").forEach((el) => {
+      const v = el.dataset.settings;
+      EarSettings.make(el, { alert: v === "alert", files: v === "files" });
+    });
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("[data-goto=settings]")) document.getElementById("settings").scrollIntoView({ behavior: "smooth" });
+    });
+  </script>
+</body>
+</html>
