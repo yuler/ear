@@ -6,6 +6,7 @@ struct LibraryView: View {
     @Binding var incomingPairPayload: PairPayload?
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var settingsPresented = false
@@ -221,58 +222,116 @@ struct LibraryView: View {
     }
 
     private var homeScrollView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if !selectionMode, let candidate = engine.continueLearningCandidate {
-                    ContinueLearningHeroView(
-                        item: candidate.item,
-                        progress: candidate.progress,
+        GeometryReader { geo in
+            let metrics = HomeLayoutMetrics.resolve(
+                width: geo.size.width,
+                height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom,
+                isRegularHorizontal: isRegularWidth,
+                isCompactVertical: verticalSizeClass == .compact
+            )
+            let innerWidth = min(
+                max(0, geo.size.width - metrics.horizontalPadding * 2),
+                metrics.contentMaxWidth ?? .infinity
+            )
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
+                    if !selectionMode {
+                        homeTopSection(metrics: metrics, availableWidth: innerWidth)
+                    }
+
+                    LibrarySectionView(
                         engine: engine,
+                        items: libraryItems,
+                        removedCount: removedItems.count,
+                        selectionMode: selectionMode,
+                        selectedIds: selectedIds,
+                        layout: metrics,
                         theme: theme,
                         copy: copy,
-                        onResume: { selectedVideoId = candidate.item.videoId }
+                        onTapItem: handleLibraryItemTap,
+                        onDeleteItem: handleDelete,
+                        onOpenRemoved: { removedSheetPresented = true }
                     )
                 }
+                .frame(maxWidth: metrics.contentMaxWidth ?? .infinity, alignment: .leading)
+                .padding(.horizontal, metrics.horizontalPadding)
+                .padding(.top, metrics.topPadding)
+                .padding(.bottom, 34)
+                .frame(maxWidth: .infinity)
+            }
+            .background(theme.groupedGround)
+            .refreshable {
+                await engine.pollAllMacs()
+            }
+        }
+    }
 
-                if !selectionMode {
-                    if !syncingItems.isEmpty {
-                        SyncingSectionView(
-                            items: syncingItems,
-                            engine: engine,
-                            theme: theme,
-                            copy: copy,
-                            onTapItem: handleTap
-                        )
-                    } else if engine.pausedInBackground {
-                        noticeChip(icon: "pause.circle.fill", color: theme.amber, text: copy.bannerPausedBg)
-                    } else if hasOfflinePending {
-                        noticeChip(icon: "wifi.exclamationmark", color: theme.amber, text: copy.bannerOfflinePending)
-                    }
-                }
+    @ViewBuilder
+    private func homeTopSection(metrics: HomeLayoutMetrics, availableWidth: CGFloat) -> some View {
+        let candidate = engine.continueLearningCandidate
+        let hasSyncing = !syncingItems.isEmpty
 
-                LibrarySectionView(
+        if let candidate,
+           hasSyncing,
+           let heroRatio = metrics.bentoHeroRatio,
+           let bentoHeight = metrics.bentoHeight,
+           availableWidth > 0 {
+            let gap = metrics.bentoSpacing
+            let heroWidth = floor((availableWidth - gap) * heroRatio)
+
+            HStack(alignment: .top, spacing: gap) {
+                ContinueLearningHeroView(
+                    item: candidate.item,
+                    progress: candidate.progress,
                     engine: engine,
-                    items: libraryItems,
-                    removedCount: removedItems.count,
-                    selectionMode: selectionMode,
-                    selectedIds: selectedIds,
-                    isRegularWidth: isRegularWidth,
+                    style: metrics.heroStyle,
                     theme: theme,
                     copy: copy,
-                    onTapItem: handleLibraryItemTap,
-                    onDeleteItem: handleDelete,
-                    onOpenRemoved: { removedSheetPresented = true }
+                    onResume: { selectedVideoId = candidate.item.videoId }
                 )
+                .frame(width: heroWidth)
+
+                SyncingSectionView(
+                    items: syncingItems,
+                    engine: engine,
+                    columns: 1,
+                    bentoHeight: bentoHeight,
+                    theme: theme,
+                    copy: copy,
+                    onTapItem: handleTap
+                )
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: isRegularWidth ? 1200 : .infinity, alignment: .leading)
-            .padding(.horizontal, isRegularWidth ? 24 : 16)
-            .padding(.top, 8)
-            .padding(.bottom, 34)
-            .frame(maxWidth: .infinity)
-        }
-        .background(theme.groupedGround)
-        .refreshable {
-            await engine.pollAllMacs()
+        } else {
+            if let candidate {
+                ContinueLearningHeroView(
+                    item: candidate.item,
+                    progress: candidate.progress,
+                    engine: engine,
+                    style: metrics.heroStyle,
+                    theme: theme,
+                    copy: copy,
+                    onResume: { selectedVideoId = candidate.item.videoId }
+                )
+                .frame(maxWidth: metrics.soloHeroMaxWidth ?? .infinity, alignment: .leading)
+            }
+
+            if hasSyncing {
+                SyncingSectionView(
+                    items: syncingItems,
+                    engine: engine,
+                    columns: metrics.stackedSyncColumns,
+                    bentoHeight: nil,
+                    theme: theme,
+                    copy: copy,
+                    onTapItem: handleTap
+                )
+            } else if engine.pausedInBackground {
+                noticeChip(icon: "pause.circle.fill", color: theme.amber, text: copy.bannerPausedBg)
+            } else if hasOfflinePending {
+                noticeChip(icon: "wifi.exclamationmark", color: theme.amber, text: copy.bannerOfflinePending)
+            }
         }
     }
 

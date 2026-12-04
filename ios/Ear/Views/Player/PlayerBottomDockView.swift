@@ -8,6 +8,7 @@ struct PlayerBottomDockView: View {
     let sentencePause: Bool
     let rate: PlaybackRate
     let isRegularWidth: Bool
+    var isCompactHeight: Bool = false
     let theme: EarTheme
     let copy: AppCopy
 
@@ -40,9 +41,9 @@ struct PlayerBottomDockView: View {
 
             Button(action: onTogglePlay) {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.body.weight(.semibold))
+                    .font((isCompactHeight ? Font.subheadline : Font.body).weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 52, height: 36)
+                    .frame(width: isCompactHeight ? 44 : 52, height: isCompactHeight ? 32 : 36)
                     .background(theme.brand, in: Capsule())
             }
             .disabled(!hasMedia)
@@ -78,19 +79,19 @@ struct PlayerBottomDockView: View {
 
             Button(action: onCycleRate) {
                 Text(rate.label)
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .font(.system(size: isCompactHeight ? 11 : 12, weight: .semibold, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(rate != .x1_0 ? theme.brand : .primary)
-                    .frame(minWidth: 38, minHeight: 32)
-                    .padding(.horizontal, 6)
+                    .frame(minWidth: isCompactHeight ? 34 : 38, minHeight: isCompactHeight ? 28 : 32)
+                    .padding(.horizontal, isCompactHeight ? 5 : 6)
                     .background(
                         rate != .x1_0 ? theme.brandSoft : theme.well,
                         in: Capsule()
                     )
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, isCompactHeight ? 10 : 14)
+        .padding(.vertical, isCompactHeight ? 6 : 8)
         .frame(maxWidth: isRegularWidth ? 560 : .infinity)
         .frame(maxWidth: .infinity)
         .background(theme.card)
@@ -102,9 +103,9 @@ struct PlayerBottomDockView: View {
     private func dockToggleButton(icon: String, active: Bool, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: isCompactHeight ? 15 : 16, weight: .medium))
                 .foregroundStyle(active ? theme.brand : .secondary)
-                .frame(width: 36, height: 34)
+                .frame(width: isCompactHeight ? 32 : 36, height: isCompactHeight ? 30 : 34)
                 .background(active ? theme.brandSoft : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .accessibilityLabel(label)
@@ -113,9 +114,9 @@ struct PlayerBottomDockView: View {
     private func dockIconButton(icon: String, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: isCompactHeight ? 16 : 17, weight: .medium))
                 .foregroundStyle(disabled ? .tertiary : .primary)
-                .frame(width: 34, height: 34)
+                .frame(width: isCompactHeight ? 30 : 34, height: isCompactHeight ? 30 : 34)
         }
         .disabled(disabled)
     }

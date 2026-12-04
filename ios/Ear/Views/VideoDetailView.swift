@@ -11,6 +11,7 @@ struct VideoDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var player = AVPlayer()
     @State private var audioController = AudioSessionController()
@@ -40,7 +41,6 @@ struct VideoDetailView: View {
     @State private var selectedWord: SelectedWord?
     @State private var inspectorCollapsed = false
     @State private var layoutOverride: PlayerLayoutMode?
-    @State private var lastAutoLayoutMode: PlayerLayoutMode = .stacked
     @State private var isEditingInlineNote = false
 
     @State private var fullscreenPresented = false
@@ -58,31 +58,50 @@ struct VideoDetailView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            GeometryReader { geo in
-                let isDualStudio = PlayerLayoutMath.isDualStudio(
-                    width: geo.size.width,
-                    isRegularHorizontal: isRegularWidth
-                )
-                let autoMode = PlayerLayoutMath.resolveAutoLayoutMode(
-                    prev: lastAutoLayoutMode,
-                    width: geo.size.width,
-                    height: geo.size.height,
-                    mediaAspect: item?.mediaAspect
-                )
-                let effectiveMode = layoutOverride ?? autoMode
-                let layout = PlayerLayoutMath.computeLayout(
-                    mode: effectiveMode,
-                    isDualStudio: isDualStudio,
-                    width: geo.size.width,
-                    height: geo.size.height,
-                    mediaAspect: item?.mediaAspect
-                )
-                let stageContainerLayout = layout.isDualStudio && layout.mode == .side
-                    ? AnyLayout(HStackLayout(spacing: 0))
-                    : AnyLayout(VStackLayout(spacing: 0))
+        GeometryReader { geo in
+            let layout = PlayerLayoutMath.computeLayout(
+                width: geo.size.width,
+                height: geo.size.height,
+                topSafeArea: geo.safeAreaInsets.top,
+                bottomSafeArea: geo.safeAreaInsets.bottom,
+                isRegularHorizontal: isRegularWidth,
+                isCompactVertical: verticalSizeClass == .compact,
+                mediaAspect: item?.mediaAspect,
+                modeOverride: layoutOverride
+            )
+            let autoMode = PlayerLayoutMath.defaultMode(for: layout.posture)
 
-                stageContainerLayout {
+            VideoDetailStudioPane(
+                layout: layout,
+                containerSize: geo.size,
+                currentSentence: currentSentence,
+                sentences: sentences,
+                activeIndex: activeIndex,
+                currentTimeSec: currentTimeSec,
+                isPlaying: isPlaying,
+                maskAll: maskAll,
+                revealedIndices: revealedIndices,
+                revealedWords: revealedWords,
+                selectedWord: selectedWord,
+                studyState: studyState,
+                inspectorCollapsed: $inspectorCollapsed,
+                theme: theme,
+                copy: copy,
+                onWordPress: { cur, tokenIdx, raw, isMasked in
+                    handleWordPress(sentence: cur, tokenIdx: tokenIdx, raw: raw, sentenceMasked: isMasked)
+                },
+                onClearWord: { selectedWord = nil },
+                onStarWord: { toggleStarWord($0) },
+                onToggleBookmark: { toggleBookmark($0) },
+                onToggleReveal: { toggleRevealSentence($0) },
+                onRepeatSentence: { repeatCurrent() },
+                onCopySentence: { copySentence($0) },
+                onPlaySentence: { playSentence($0) },
+                onOpenNote: { noteSheetSentence = $0 },
+                onNoteChange: { idx, updated in updateNote(for: idx, text: updated) },
+                onNoteFocusChange: { isEditingInlineNote = $0 },
+                onOpenRawSubtitles: { rawSubsPresented = true },
+                stage: {
                     VideoStageView(
                         player: player,
                         item: item,
@@ -98,7 +117,7 @@ struct VideoDetailView: View {
                         blockerEnabled: studyState.blockerEnabled,
                         blockerRect: studyState.blockerRect,
                         stageSize: CGSize(width: layout.videoWidth, height: layout.videoHeight),
-                        showLayoutToggle: layout.isDualStudio,
+                        showLayoutToggle: layout.canToggleLayout,
                         layoutMode: layout.mode,
                         theme: theme,
                         copy: copy,
@@ -107,7 +126,7 @@ struct VideoDetailView: View {
                         onSeek: { seek(to: $0) },
                         onToggleMute: { toggleMute() },
                         onFullscreen: { fullscreenPresented = true },
-                        onToggleLayout: { toggleLayoutMode(current: effectiveMode, autoMode: autoMode) },
+                        onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
                         onChangeSentenceLength: { changeSentenceLength($0) },
                         onToggleBlocker: { enabled in
                             studyState.blockerEnabled = enabled
@@ -121,68 +140,31 @@ struct VideoDetailView: View {
                         onOpenVideoInfo: { infoPresented = true },
                         pullDown: pullDown
                     )
-
-                    VideoDetailStudioPane(
-                        layout: layout,
-                        currentSentence: currentSentence,
-                        sentences: sentences,
-                        activeIndex: activeIndex,
-                        currentTimeSec: currentTimeSec,
+                },
+                dock: {
+                    PlayerBottomDockView(
                         isPlaying: isPlaying,
+                        hasMedia: mediaURL != nil,
+                        hasSentences: !sentences.isEmpty,
                         maskAll: maskAll,
-                        revealedIndices: revealedIndices,
-                        revealedWords: revealedWords,
-                        selectedWord: selectedWord,
-                        studyState: studyState,
-                        inspectorCollapsed: $inspectorCollapsed,
+                        sentencePause: sentencePause,
+                        rate: rate,
+                        isRegularWidth: isRegularWidth,
+                        isCompactHeight: layout.isCompactHeight,
                         theme: theme,
                         copy: copy,
-                        onWordPress: { cur, tokenIdx, raw, isMasked in
-                            handleWordPress(sentence: cur, tokenIdx: tokenIdx, raw: raw, sentenceMasked: isMasked)
-                        },
-                        onClearWord: { selectedWord = nil },
-                        onStarWord: { toggleStarWord($0) },
-                        onToggleBookmark: { toggleBookmark($0) },
-                        onToggleReveal: { toggleRevealSentence($0) },
-                        onRepeatSentence: { repeatCurrent() },
-                        onCopySentence: { copySentence($0) },
-                        onPlaySentence: { playSentence($0) },
-                        onOpenNote: { noteSheetSentence = $0 },
-                        onNoteChange: { idx, updated in updateNote(for: idx, text: updated) },
-                        onNoteFocusChange: { isEditingInlineNote = $0 },
-                        onOpenRawSubtitles: { rawSubsPresented = true }
+                        onToggleMask: { toggleMaskAll() },
+                        onPrevSentence: { prevSentence() },
+                        onTogglePlay: { togglePlay() },
+                        onRepeatCurrent: { repeatCurrent() },
+                        onNextSentence: { nextSentence() },
+                        onToggleSentencePause: { toggleSentencePause() },
+                        onCycleRate: {
+                            rate = rate.next()
+                            if isPlaying { player.rate = Float(rate.rawValue) }
+                            updateNowPlaying()
+                        }
                     )
-                }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                .onChange(of: autoMode) { _, next in
-                    lastAutoLayoutMode = next
-                }
-                .onAppear {
-                    lastAutoLayoutMode = autoMode
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            PlayerBottomDockView(
-                isPlaying: isPlaying,
-                hasMedia: mediaURL != nil,
-                hasSentences: !sentences.isEmpty,
-                maskAll: maskAll,
-                sentencePause: sentencePause,
-                rate: rate,
-                isRegularWidth: isRegularWidth,
-                theme: theme,
-                copy: copy,
-                onToggleMask: { toggleMaskAll() },
-                onPrevSentence: { prevSentence() },
-                onTogglePlay: { togglePlay() },
-                onRepeatCurrent: { repeatCurrent() },
-                onNextSentence: { nextSentence() },
-                onToggleSentencePause: { toggleSentencePause() },
-                onCycleRate: {
-                    rate = rate.next()
-                    if isPlaying { player.rate = Float(rate.rawValue) }
-                    updateNowPlaying()
                 }
             )
         }

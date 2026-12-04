@@ -4,6 +4,8 @@ import UIKit
 struct SyncingSectionView: View {
     let items: [MirrorItemView]
     let engine: MirrorEngine
+    let columns: Int
+    let bentoHeight: CGFloat?
     let theme: EarTheme
     let copy: AppCopy
     let onTapItem: (MirrorItemView) -> Void
@@ -32,43 +34,109 @@ struct SyncingSectionView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(copy.syncingSectionTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+        if let bentoHeight {
+            bentoBody(height: bentoHeight)
+        } else {
+            stackedBody
+        }
+    }
 
-                Text(headerMeta)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
+    private func bentoBody(height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader
+                .padding(.horizontal, 2)
 
-                Spacer(minLength: 4)
-
-                if let sourceLabel, !sourceLabel.isEmpty {
-                    Text(sourceLabel)
-                        .font(.caption)
-                        .foregroundStyle(theme.dim)
-                        .lineLimit(1)
+            ScrollView(.vertical, showsIndicators: items.count > 2) {
+                VStack(spacing: 8) {
+                    ForEach(items) { item in
+                        Button {
+                            onTapItem(item)
+                        } label: {
+                            ActiveSyncRowView(
+                                item: item,
+                                engine: engine,
+                                compact: true,
+                                theme: theme,
+                                copy: copy
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
-            .padding(.horizontal, 4)
+        }
+        .padding(12)
+        .frame(height: height, alignment: .top)
+        .background(theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(theme.line.opacity(theme.isDark ? 0.6 : 0.4), lineWidth: 0.5)
+        )
+    }
 
-            VStack(spacing: 8) {
-                ForEach(items) { item in
-                    Button {
-                        onTapItem(item)
-                    } label: {
-                        ActiveSyncRowView(
-                            item: item,
-                            engine: engine,
-                            theme: theme,
-                            copy: copy
-                        )
+    private var stackedBody: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeader
+                .padding(.horizontal, 4)
+
+            if columns >= 2 {
+                let gridCols = Array(repeating: GridItem(.flexible(), spacing: 10), count: columns)
+                LazyVGrid(columns: gridCols, spacing: 10) {
+                    ForEach(items) { item in
+                        Button {
+                            onTapItem(item)
+                        } label: {
+                            ActiveSyncRowView(
+                                item: item,
+                                engine: engine,
+                                compact: false,
+                                theme: theme,
+                                copy: copy
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(items) { item in
+                        Button {
+                            onTapItem(item)
+                        } label: {
+                            ActiveSyncRowView(
+                                item: item,
+                                engine: engine,
+                                compact: false,
+                                theme: theme,
+                                copy: copy
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var sectionHeader: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(copy.syncingSectionTitle)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+
+            Text(headerMeta)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            if let sourceLabel, !sourceLabel.isEmpty {
+                Text(sourceLabel)
+                    .font(.caption)
+                    .foregroundStyle(theme.dim)
+                    .lineLimit(1)
             }
         }
     }
@@ -77,6 +145,7 @@ struct SyncingSectionView: View {
 private struct ActiveSyncRowView: View {
     let item: MirrorItemView
     let engine: MirrorEngine
+    let compact: Bool
     let theme: EarTheme
     let copy: AppCopy
 
@@ -106,25 +175,25 @@ private struct ActiveSyncRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: compact ? 10 : 12) {
             revealThumbnail
-                .frame(width: 112, height: 63)
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .frame(width: compact ? 76 : 112, height: compact ? 43 : 63)
+                .clipShape(RoundedRectangle(cornerRadius: compact ? 7 : 9, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: compact ? 4 : 5) {
                 Text(item.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font((compact ? Font.footnote : Font.subheadline).weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(percent)%")
-                        .font(.subheadline.weight(.bold))
+                        .font((compact ? Font.caption : Font.subheadline).weight(.bold))
                         .monospacedDigit()
                         .foregroundStyle(theme.brand)
 
                     Text(telemetryText)
-                        .font(.caption)
+                        .font(compact ? .caption2 : .caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -140,14 +209,14 @@ private struct ActiveSyncRowView: View {
                             .animation(.linear(duration: 0.12), value: clampedProgress)
                     }
                 }
-                .frame(height: 5)
+                .frame(height: compact ? 4 : 5)
             }
         }
-        .padding(10)
-        .background(theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(compact ? 8 : 10)
+        .background(compact ? theme.well.opacity(0.65) : theme.card, in: RoundedRectangle(cornerRadius: compact ? 11 : 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(theme.line, lineWidth: 1)
+            RoundedRectangle(cornerRadius: compact ? 11 : 14, style: .continuous)
+                .stroke(theme.line, lineWidth: compact ? 0.5 : 1)
         )
         .task(id: "\(item.videoId)-\(item.thumbnailFileName ?? "")") {
             guard item.thumbnailFileName != nil,
@@ -188,7 +257,7 @@ private struct ActiveSyncRowView: View {
 
             Circle()
                 .fill(Color.black.opacity(0.55))
-                .frame(width: 26, height: 26)
+                .frame(width: compact ? 20 : 26, height: compact ? 20 : 26)
                 .overlay {
                     if item.status == .queued {
                         Text("…")
@@ -197,21 +266,23 @@ private struct ActiveSyncRowView: View {
                     } else {
                         ProgressView()
                             .tint(.white)
-                            .scaleEffect(0.68)
+                            .scaleEffect(compact ? 0.55 : 0.68)
                     }
                 }
 
-            VStack {
-                Spacer()
-                HStack {
+            if !compact {
+                VStack {
                     Spacer()
-                    Text("\(percent)%")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .padding(5)
+                    HStack {
+                        Spacer()
+                        Text("\(percent)%")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .padding(5)
+                    }
                 }
             }
         }
