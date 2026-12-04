@@ -20,6 +20,7 @@ struct ActiveSentenceInspectorView: View {
     @Binding var isCollapsed: Bool
     let isDualStudio: Bool
     let inlineNoteEditing: Bool
+    var isCompactHeight: Bool = false
     let theme: EarTheme
     let copy: AppCopy
 
@@ -64,7 +65,7 @@ struct ActiveSentenceInspectorView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: isCompactHeight ? 6 : 8) {
             if isCollapsed && !isDualStudio {
                 collapsedBar
             } else {
@@ -72,8 +73,8 @@ struct ActiveSentenceInspectorView: View {
                 studyCard
             }
         }
-        .padding(.horizontal, isDualStudio ? 16 : 12)
-        .padding(.vertical, isDualStudio ? 12 : 8)
+        .padding(.horizontal, isDualStudio ? 14 : (isCompactHeight ? 10 : 12))
+        .padding(.vertical, isDualStudio ? 10 : (isCompactHeight ? 6 : 8))
         .background(isDualStudio ? Color.clear : theme.ground)
         .overlay(alignment: .bottom) {
             if !isDualStudio {
@@ -239,8 +240,8 @@ struct ActiveSentenceInspectorView: View {
             }
             .frame(height: 2)
 
-            VStack(alignment: .leading, spacing: 10) {
-                WordFlowLayout(horizontalSpacing: 4, verticalSpacing: 6) {
+            VStack(alignment: .leading, spacing: isCompactHeight ? 7 : 10) {
+                WordFlowLayout(horizontalSpacing: 4, verticalSpacing: isCompactHeight ? 4 : 6) {
                     ForEach(Array(tokens.enumerated()), id: \.offset) { idx, tok in
                         wordChip(idx: idx, token: tok)
                     }
@@ -262,7 +263,7 @@ struct ActiveSentenceInspectorView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, isCompactHeight ? 4 : 6)
                         .background(theme.well, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
@@ -274,9 +275,9 @@ struct ActiveSentenceInspectorView: View {
 
                 microActionBar
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
+            .padding(.horizontal, isCompactHeight ? 11 : 14)
+            .padding(.top, isCompactHeight ? 9 : 12)
+            .padding(.bottom, isCompactHeight ? 7 : 10)
         }
         .background(theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
@@ -314,7 +315,7 @@ struct ActiveSentenceInspectorView: View {
             onWordPress(idx, token)
         } label: {
             Text(token)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: isCompactHeight ? 16 : 18, weight: .semibold))
                 .foregroundStyle(.primary)
                 .opacity(wordHidden ? 0 : (isUpcoming ? 0.45 : 1.0))
                 .padding(.horizontal, 6)

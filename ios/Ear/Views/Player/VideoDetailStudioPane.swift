@@ -1,8 +1,9 @@
 import AVFoundation
 import SwiftUI
 
-struct VideoDetailStudioPane: View {
+struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
     let layout: PlayerLayout
+    let containerSize: CGSize
     let currentSentence: Sentence?
     let sentences: [Sentence]
     let activeIndex: Int
@@ -30,51 +31,154 @@ struct VideoDetailStudioPane: View {
     let onNoteFocusChange: (Bool) -> Void
     let onOpenRawSubtitles: () -> Void
 
+    @ViewBuilder let stage: () -> Stage
+    @ViewBuilder let dock: () -> Dock
+
     var body: some View {
-        if let cur = currentSentence {
-            if layout.isDualStudio && layout.mode == .side {
-                VStack(spacing: 0) {
-                    transcriptStream
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Rectangle().fill(theme.line).frame(height: 0.5)
-                    inspectorView(sentence: cur, isDualStudio: true)
-                }
-                .frame(width: layout.subtitleWidth, height: layout.videoHeight)
-                .background(theme.well)
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(theme.line).frame(width: 0.5)
-                }
-            } else if layout.isDualStudio {
-                HStack(spacing: 0) {
-                    transcriptStream
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Rectangle().fill(theme.line).frame(width: 0.5)
+        switch layout.inspectorPlacement {
+        case .leftBelowVideo:
+            side169Layout
+        case .rightAboveTranscript:
+            side916Layout
+        case .besideVideoTopBand:
+            stacked916TopBandLayout
+        case .belowVideo:
+            stackedVerticalLayout
+        }
+    }
+
+    /// Landscape 2-column split (16:9 video):
+    /// Left: Video + Inspector + Dock | Right: Full-height Transcript Stream.
+    private var side169Layout: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                stage()
+
+                if let cur = currentSentence {
                     ScrollView {
                         inspectorView(sentence: cur, isDualStudio: true)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.well)
+                } else {
+                    ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(theme.well)
                 }
-                .frame(maxWidth: 1360)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                dock()
+            }
+            .frame(width: layout.mainWidth, height: containerSize.height)
+
+            Rectangle().fill(theme.line).frame(width: 0.5)
+
+            transcriptOrEmpty
+                .frame(width: max(0, layout.subtitleWidth - 0.5), height: containerSize.height)
                 .background(theme.well)
-                .overlay(alignment: .top) {
+        }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+    }
+
+    /// Landscape 2-column split (9:16 portrait video):
+    /// Left: Tall Video + Dock | Right: Inspector (top) + Transcript Stream (bottom).
+    private var side916Layout: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                stage()
+                dock()
+            }
+            .frame(width: layout.mainWidth, height: containerSize.height)
+
+            Rectangle().fill(theme.line).frame(width: 0.5)
+
+            VStack(spacing: 0) {
+                if let cur = currentSentence {
+                    ScrollView {
+                        inspectorView(sentence: cur, isDualStudio: true)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(maxHeight: layout.rightInspectorMaxHeight)
+
                     Rectangle().fill(theme.line).frame(height: 0.5)
                 }
-            } else {
-                VStack(spacing: 0) {
-                    inspectorView(sentence: cur, isDualStudio: false)
-                    transcriptStream
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                transcriptOrEmpty
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        } else {
-            ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
-                .frame(
-                    width: layout.isDualStudio && layout.mode == .side ? layout.subtitleWidth : nil,
-                    height: layout.isDualStudio && layout.mode == .side ? layout.videoHeight : nil
-                )
+            .frame(width: max(0, layout.subtitleWidth - 0.5), height: containerSize.height)
+            .background(theme.well)
+        }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+    }
+
+    /// Portrait large screen (iPad Portrait / Duo Inner Portrait) with 9:16 portrait video:
+    /// Top band: Video (left) + Inspector (right) | Bottom: Full-width Transcript + Dock.
+    private var stacked916TopBandLayout: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                stage()
+
+                Rectangle().fill(theme.line).frame(width: 0.5)
+
+                if let cur = currentSentence {
+                    ScrollView {
+                        inspectorView(sentence: cur, isDualStudio: true)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.well)
+                } else {
+                    ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(theme.well)
+                }
+            }
+            .frame(width: containerSize.width, height: layout.topBandHeight)
+
+            Rectangle().fill(theme.line).frame(height: 0.5)
+
+            transcriptOrEmpty
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(theme.well)
+
+            dock()
+        }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+    }
+
+    /// Vertical flow: Video -> Inspector -> Transcript -> Full-width Dock.
+    /// Used by iPad Portrait (16:9), Duo Inner Portrait (16:9), Split View, Duo Outer, iPhone, and manual stacked override.
+    private var stackedVerticalLayout: some View {
+        VStack(spacing: 0) {
+            stage()
+
+            if let cur = currentSentence {
+                inspectorView(sentence: cur, isDualStudio: layout.isDualStudio)
+                    .background(layout.isDualStudio ? theme.well : Color.clear)
+                    .overlay(alignment: .bottom) {
+                        if layout.isDualStudio {
+                            Rectangle().fill(theme.line).frame(height: 0.5)
+                        }
+                    }
+
+                transcriptStream
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.well)
+            }
+
+            dock()
+        }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private var transcriptOrEmpty: some View {
+        if sentences.isEmpty {
+            ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
+        } else {
+            transcriptStream
         }
     }
 
@@ -94,6 +198,7 @@ struct VideoDetailStudioPane: View {
             isCollapsed: $inspectorCollapsed,
             isDualStudio: isDualStudio,
             inlineNoteEditing: isDualStudio,
+            isCompactHeight: layout.isCompactHeight,
             theme: theme,
             copy: copy,
             onWordPress: { tokenIdx, raw in

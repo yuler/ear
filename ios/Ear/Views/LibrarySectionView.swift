@@ -7,7 +7,7 @@ struct LibrarySectionView: View {
     let removedCount: Int
     let selectionMode: Bool
     let selectedIds: Set<String>
-    let isRegularWidth: Bool
+    let layout: HomeLayoutMetrics
     let theme: EarTheme
     let copy: AppCopy
     let onTapItem: (MirrorItemView) -> Void
@@ -105,11 +105,12 @@ struct LibrarySectionView: View {
     }
 
     private var gridBody: some View {
-        let columns: [GridItem] = isRegularWidth
-            ? [GridItem(.adaptive(minimum: 210, maximum: 280), spacing: 14)]
-            : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: layout.gridSpacing),
+            count: layout.gridColumns
+        )
 
-        return LazyVGrid(columns: columns, spacing: 18) {
+        return LazyVGrid(columns: columns, spacing: layout.isCompactOuter ? 14 : 18) {
             ForEach(items) { item in
                 Button {
                     onTapItem(item)
@@ -141,44 +142,67 @@ struct LibrarySectionView: View {
         }
     }
 
+    @ViewBuilder
     private var listBody: some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                Button {
-                    onTapItem(item)
-                } label: {
-                    HStack(spacing: 0) {
-                        if selectionMode {
-                            LibrarySelectionBadge(
-                                selected: selectedIds.contains(item.videoId),
-                                theme: theme
-                            )
-                            .padding(.leading, 12)
-                        }
-                        LibraryItemRow(
-                            item: item,
-                            progress: engine.progress(for: item.videoId),
-                            engine: engine,
-                            theme: theme,
-                            copy: copy
+        if layout.listColumns >= 2 {
+            let columns = Array(
+                repeating: GridItem(.flexible(), spacing: layout.gridSpacing),
+                count: layout.listColumns
+            )
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(items) { item in
+                    listRowButton(for: item)
+                        .background(theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(theme.line.opacity(theme.isDark ? 0.6 : 0.4), lineWidth: 0.5)
                         )
-                    }
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    if !selectionMode {
-                        itemContextMenu(for: item)
-                    }
-                }
-
-                if index < items.count - 1 {
-                    Divider()
-                        .padding(.leading, selectionMode ? 168 : 136)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
             }
+        } else {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    listRowButton(for: item)
+
+                    if index < items.count - 1 {
+                        Divider()
+                            .padding(.leading, selectionMode ? 168 : 136)
+                    }
+                }
+            }
+            .background(theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .background(theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func listRowButton(for item: MirrorItemView) -> some View {
+        Button {
+            onTapItem(item)
+        } label: {
+            HStack(spacing: 0) {
+                if selectionMode {
+                    LibrarySelectionBadge(
+                        selected: selectedIds.contains(item.videoId),
+                        theme: theme
+                    )
+                    .padding(.leading, 12)
+                }
+                LibraryItemRow(
+                    item: item,
+                    progress: engine.progress(for: item.videoId),
+                    engine: engine,
+                    theme: theme,
+                    copy: copy
+                )
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if !selectionMode {
+                itemContextMenu(for: item)
+            }
+        }
     }
 
     @ViewBuilder
