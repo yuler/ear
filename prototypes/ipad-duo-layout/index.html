@@ -1,0 +1,193 @@
+<!doctype html>
+<!--
+  LAYOUT WIREFRAME PROTOTYPE (placeholder blocks only).
+  Covers iPad (Landscape, Portrait, Split View) & iPhone Duo (Inner Landscape, Inner Portrait, Outer Cover)
+  for Home (Library) and Player (Study Studio).
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ear · iPad &amp; iPhone Duo 布局线框原型</title>
+  <link rel="stylesheet" href="./base.css" />
+  <link rel="stylesheet" href="./layouts.css" />
+</head>
+<body>
+  <header class="gal-bar">
+    <div class="gal-brand">
+      <h1>Ear · iPad &amp; iPhone Duo 布局原型</h1>
+      <span class="gal-badge">Wireframe Only</span>
+    </div>
+
+    <nav class="gal-nav">
+      <a href="#matrix">断点矩阵</a>
+      <a href="#home">首页布局</a>
+      <a href="#player">精听播放页</a>
+    </nav>
+
+    <div class="gal-controls">
+      <div class="ctrl-group">
+        <span class="ctrl-label">同步态</span>
+        <div class="seg" data-control="sync">
+          <button data-val="on" class="on">有同步</button>
+          <button data-val="off">无同步</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <span class="ctrl-label">媒体库</span>
+        <div class="seg" data-control="lib">
+          <button data-val="grid" class="on">网格</button>
+          <button data-val="list">列表</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <span class="ctrl-label">视频</span>
+        <div class="seg" data-control="aspect">
+          <button data-val="16:9" class="on">16:9 横屏</button>
+          <button data-val="9:16">9:16 竖屏</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <span class="ctrl-label">折痕</span>
+        <div class="seg" data-control="crease">
+          <button data-val="show" class="on">显示</button>
+          <button data-val="hide">隐藏</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <span class="ctrl-label">缩放</span>
+        <div class="seg" data-control="scale">
+          <button data-val="0.45">45%</button>
+          <button data-val="0.54" class="on">54%</button>
+          <button data-val="0.68">68%</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="gal-main">
+    <section class="gal-section" id="matrix">
+      <div class="sec-head">
+        <h2>响应式断点与区块图例</h2>
+        <p>所有设备画框均按真实逻辑点（pt）同比例缩放绘制，便于直观对比各形态下的空间密度、比例与折痕关系。顶层架构统一保持单画布 <code>NavigationStack</code>（无侧边栏）。</p>
+      </div>
+
+      <div class="legend">
+        <span class="leg-item"><i class="sw sw-nav"></i>导航栏 / 操作条</span>
+        <span class="leg-item"><i class="sw sw-hero"></i>继续学习 Hero</span>
+        <span class="leg-item"><i class="sw sw-sync"></i>正在同步队列</span>
+        <span class="leg-item"><i class="sw sw-lib"></i>媒体库卡片 / 列表</span>
+        <span class="leg-item"><i class="sw sw-video"></i>视频舞台</span>
+        <span class="leg-item"><i class="sw sw-inspector"></i>当前句精听卡</span>
+        <span class="leg-item"><i class="sw sw-transcript"></i>完整字幕流</span>
+        <span class="leg-item"><i class="sw sw-dock"></i>精听操控栏 Dock</span>
+        <span class="leg-item"><i class="sw sw-crease"></i>Duo 中线折痕</span>
+      </div>
+
+      <div class="matrix-wrap">
+        <table class="matrix">
+          <thead>
+            <tr>
+              <th>设备形态</th>
+              <th>逻辑尺寸 (pt)</th>
+              <th>Size Class</th>
+              <th>首页顶部（Hero + 同步）</th>
+              <th>媒体库列数（网格 / 列表）</th>
+              <th>精听页结构（16:9 横屏视频）</th>
+              <th>折痕策略</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>iPad 11" 横屏</b></td>
+              <td><code>1194 × 834</code></td>
+              <td>Regular × Regular</td>
+              <td>60% 横向 Hero + 40% 同步并排</td>
+              <td>4 列 / 2 列</td>
+              <td>左 58%（视频 + 精听卡 + Dock）｜ 右 42% 整高字幕流</td>
+              <td>无</td>
+            </tr>
+            <tr>
+              <td><b>iPad 11" 竖屏</b></td>
+              <td><code>834 × 1194</code></td>
+              <td>Regular × Regular</td>
+              <td>全宽横向 Hero → 下方 2 列同步</td>
+              <td>3 列 / 1 列</td>
+              <td>上下流：视频 → 精听卡 → 字幕流 → 通栏 Dock</td>
+              <td>无</td>
+            </tr>
+            <tr>
+              <td><b>iPad Split View 窄屏</b></td>
+              <td><code>420 × 834</code></td>
+              <td>Compact × Regular</td>
+              <td>竖排 Hero → 下方 1 列同步</td>
+              <td>2 列 / 1 列</td>
+              <td>上下流：限高视频 → 精听卡 → 字幕流 → 通栏 Dock</td>
+              <td>无</td>
+            </tr>
+            <tr>
+              <td><b>iPhone Duo 内屏横屏</b></td>
+              <td><code>951 × 669</code></td>
+              <td>Regular × Compact</td>
+              <td>50% 横向 Hero + 50% 同步（沿中线分栏）</td>
+              <td>3 列 / 2 列</td>
+              <td>左 50%（视频 + 精听卡 + Dock）｜ 右 50% 整高字幕流</td>
+              <td>竖向中线 <code>x=50%</code> 对齐</td>
+            </tr>
+            <tr>
+              <td><b>iPhone Duo 内屏竖屏</b></td>
+              <td><code>669 × 951</code></td>
+              <td>Regular × Regular</td>
+              <td>全宽横向 Hero → 下方 2 列同步</td>
+              <td>3 列 / 1 列</td>
+              <td>上半屏视频（不跨折痕）→ 下半屏精听卡 + 字幕流 + Dock</td>
+              <td>横向中线 <code>y=50%</code> 避让</td>
+            </tr>
+            <tr>
+              <td><b>iPhone Duo 外屏合盖</b></td>
+              <td><code>466 × 678</code></td>
+              <td>Compact × Regular</td>
+              <td>紧凑横向 Hero（压低高度露库）→ 同步</td>
+              <td>2 列 / 1 列</td>
+              <td>上下流：限高视频(≤32%) → 紧凑精听卡 → 字幕流 → Dock</td>
+              <td>外屏无折痕（宽短屏）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="gal-section" id="home">
+      <div class="sec-head">
+        <h2>首页布局（Home）</h2>
+        <p>核心改动：大屏下将「继续学习 Hero」由竖排 16:9 改为<strong>横向左右分栏卡片</strong>，压低首屏高度让媒体库首屏露出；横屏存在同步任务时，Hero 与「正在同步」组成顶部双列 Bento 行；iPhone Duo 外屏（宽短 678pt 高）同样采用紧凑横向 Hero 防止首屏被单卡占满。</p>
+      </div>
+
+      <h3 class="group-title">iPad 形态（横屏 / 竖屏 / Split View）</h3>
+      <div class="gal-row" id="home-ipad"></div>
+
+      <h3 class="group-title">iPhone Duo 形态（内屏展开横屏 / 内屏展开竖屏 / 外屏合盖）</h3>
+      <div class="gal-row" id="home-duo"></div>
+    </section>
+
+    <section class="gal-section" id="player">
+      <div class="sec-head">
+        <h2>精听播放页（Player / Study Studio）</h2>
+        <p>横屏采用「<strong>左：视频 + 当前句精听卡 + 底部操控栏 / 右：整高字幕流</strong>」，消除 16:9 视频在分栏模式下的上下黑边，右侧字幕流直通屏幕底边。iPhone Duo 展开横屏严格按 <strong>50% / 50%</strong> 中线折痕分栏；竖屏统一为「视频 → 精听卡 → 字幕流 → 通栏 Dock」垂直流，其中 Duo 内屏竖屏将视频完整落在上半屏折痕之上，天然支持半折桌面观看。</p>
+      </div>
+
+      <h3 class="group-title">iPad 形态（横屏 / 竖屏 / Split View）</h3>
+      <div class="gal-row" id="player-ipad"></div>
+
+      <h3 class="group-title">iPhone Duo 形态（内屏展开横屏 / 内屏展开竖屏 / 外屏合盖）</h3>
+      <div class="gal-row" id="player-duo"></div>
+    </section>
+  </main>
+
+  <script src="./render.js"></script>
+</body>
+</html>
