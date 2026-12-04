@@ -9,6 +9,7 @@ import {
 } from "../youtube/parse";
 import type { LoadedLesson } from "../youtube/types";
 import { readEntry, upsertEntry } from "./index";
+import { ensureLocalPoster } from "./poster";
 import {
   audioFile,
   captionsFile,
@@ -212,6 +213,7 @@ export async function downloadLesson(
     url: watchUrl,
     title: video.title,
     thumbnailUrl,
+    posterPath: existing?.posterPath ?? null,
     site: "YouTube",
     state: "pending",
     captionsPath: existing?.captionsPath ?? null,
@@ -391,11 +393,19 @@ export async function downloadLesson(
     }
   }
 
+  const posterPath = await ensureLocalPoster({
+    videoId: video.videoId,
+    thumbnailUrl,
+    videoPath,
+    fetchImpl: options.fetchImpl,
+  }).catch(() => existing?.posterPath ?? null);
+
   const entry: LibraryEntry = {
     videoId: video.videoId,
     url: watchUrl,
     title: video.title,
     thumbnailUrl,
+    posterPath,
     site: "YouTube",
     state: "ready",
     captionsPath,

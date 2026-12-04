@@ -19,7 +19,7 @@ public protocol MirrorFileStoring: Sendable {
     func writeCaptions(videoId: String, title: String, data: Data) async throws -> String
     func readCaptions(videoId: String, fileName: String?) async -> Data?
     func mediaURL(videoId: String, fileName: String) async -> URL?
-    func writeThumbnail(videoId: String, data: Data) async throws -> String
+    func writeThumbnail(videoId: String, title: String, data: Data) async throws -> String
     func thumbnailURL(videoId: String, fileName: String) async -> URL?
     func loadStudyState(videoId: String) async -> VideoStudyState
     func saveStudyState(videoId: String, state: VideoStudyState) async
@@ -27,6 +27,7 @@ public protocol MirrorFileStoring: Sendable {
         videoId: String,
         localFileName: String?,
         captionsFileName: String?,
+        thumbnailFileName: String?,
         preserveStudyState: Bool
     ) async
     func migrateLegacyFilesIfNeeded(localItems: [String: LocalItemRecord]) async -> [String: LocalItemRecord]
@@ -116,6 +117,7 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
     private var stateURL: URL { rootURL.appendingPathComponent("state.json") }
     private var libraryRootURL: URL { rootURL.appendingPathComponent("library", isDirectory: true) }
     var subtitlesRootURL: URL { documentsDirectoryURL.appendingPathComponent("subtitles", isDirectory: true) }
+    var postersRootURL: URL { documentsDirectoryURL.appendingPathComponent("posters", isDirectory: true) }
 
     public static func sanitizedPublicStem(title: String, videoId: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|\r\n\t")
@@ -143,6 +145,10 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
 
     public static func publicCaptionsRelativePath(title: String, videoId: String) -> String {
         "subtitles/\(sanitizedPublicStem(title: title, videoId: videoId)).json"
+    }
+
+    public static func publicPosterRelativePath(title: String, videoId: String) -> String {
+        "posters/\(sanitizedPublicStem(title: title, videoId: videoId)).jpg"
     }
 
     func videoDir(videoId: String) throws -> URL {
@@ -179,6 +185,21 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
             let leaf = String(relativePath.dropFirst("subtitles/".count))
             guard isSafeSingleFileName(leaf) else { return nil }
             return subtitlesRootURL.appendingPathComponent(leaf)
+        }
+        guard isSafeSingleFileName(relativePath) else { return nil }
+        return documentsDirectoryURL.appendingPathComponent(relativePath)
+    }
+
+    func publicPosterURL(relativePath: String) -> URL? {
+        guard !relativePath.isEmpty,
+              !relativePath.hasPrefix("/"),
+              !relativePath.hasPrefix("\\"),
+              !relativePath.contains("\\"),
+              !relativePath.contains("\0") else { return nil }
+        if relativePath.hasPrefix("posters/") {
+            let leaf = String(relativePath.dropFirst("posters/".count))
+            guard isSafeSingleFileName(leaf) else { return nil }
+            return postersRootURL.appendingPathComponent(leaf)
         }
         guard isSafeSingleFileName(relativePath) else { return nil }
         return documentsDirectoryURL.appendingPathComponent(relativePath)
@@ -357,19 +378,29 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         return nil
     }
 
-    public func writeThumbnail(videoId: String, data: Data) async throws -> String {
-        let dir = try videoDir(videoId: videoId)
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let fileName = "thumb.jpg"
-        let fileURL = dir.appendingPathComponent(fileName)
+    public func writeThumbnail(videoId: String, title: String, data: Data) async throws -> String {
+        guard MirrorValidation.isSafeVideoId(videoId) else { throw MirrorFileStoreError.unsafeIdentifier }
+        try fm.createDirectory(at: postersRootURL, withIntermediateDirectories: true)
+        let relativePath = Self.publicPosterRelativePath(title: title, videoId: videoId)
+        guard let fileURL = publicPosterURL(relativePath: relativePath) else {
+            throw MirrorFileStoreError.unsafeIdentifier
+        }
         try data.write(to: fileURL, options: .atomic)
-        return fileName
+        return relativePath
     }
 
     public func thumbnailURL(videoId: String, fileName: String) async -> URL? {
-        guard let dir = try? videoDir(videoId: videoId), isSafeSingleFileName(fileName) else { return nil }
-        let url = dir.appendingPathComponent(fileName)
-        return fm.fileExists(atPath: url.path) ? url : nil
+        if let publicURL = publicPosterURL(relativePath: fileName),
+           fm.fileExists(atPath: publicURL.path) {
+            return publicURL
+        }
+        if let dir = try? videoDir(videoId: videoId), isSafeSingleFileName(fileName) {
+            let legacyURL = dir.appendingPathComponent(fileName)
+            if fm.fileExists(atPath: legacyURL.path) {
+                return legacyURL
+            }
+        }
+        return nil
     }
 
     public func loadStudyState(videoId: String) async -> VideoStudyState {
@@ -392,6 +423,7 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         videoId: String,
         localFileName: String?,
         captionsFileName: String?,
+        thumbnailFileName: String? = nil,
         preserveStudyState: Bool
     ) async {
         if let localFileName, isSafeSingleFileName(localFileName) {
@@ -400,6 +432,9 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         }
         if let captionsFileName, let publicCaps = publicCaptionsURL(relativePath: captionsFileName) {
             try? fm.removeItem(at: publicCaps)
+        }
+        if let thumbnailFileName, let publicPoster = publicPosterURL(relativePath: thumbnailFileName) {
+            try? fm.removeItem(at: publicPoster)
         }
         if let metaURL = try? videoMetadataURL(videoId: videoId) {
             try? fm.removeItem(at: metaURL)

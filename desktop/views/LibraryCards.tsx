@@ -107,7 +107,11 @@ export function LibraryCard(props: {
           class="relative aspect-video w-full overflow-hidden rounded-lg bg-well"
         >
           <Image
-            src={videoPosterUrl(entry().videoId, entry().thumbnailUrl)}
+            src={videoPosterUrl(
+              entry().videoId,
+              entry().thumbnailUrl,
+              entry().posterPath,
+            )}
             class="h-full w-full object-cover"
           />
           <If when={audio()}>

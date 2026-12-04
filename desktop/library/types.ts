@@ -41,6 +41,8 @@ export type LibraryEntry = {
   title: string;
   /** Video poster / thumbnail URL (defaults to YouTube hqdefault.jpg). */
   thumbnailUrl?: string | null;
+  /** Absolute path to locally cached poster image (`library/<videoId>/poster.jpg`), or null. */
+  posterPath?: string | null;
   site: "YouTube" | "SoundCloud" | string;
   state: LibraryEntryState;
   /** Absolute path to captions JSON, or null. */

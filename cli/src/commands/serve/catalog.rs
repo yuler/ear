@@ -1,3 +1,4 @@
+use crate::commands::ffmpeg_dep::resolve_ffmpeg;
 use crate::commands::serve::crypto::sha256_file;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -25,6 +26,7 @@ pub struct CatalogItem {
     pub media_ext: String,
     pub mime_type: String,
     pub has_captions: bool,
+    pub has_poster: bool,
     pub created_at: Option<u64>,
     pub updated_at: u64,
 }
@@ -135,6 +137,7 @@ impl MediaCatalog {
                 .and_then(|v| v.as_u64())
                 .unwrap_or_else(|| now_secs() * 1000);
             let has_captions = self.resolve_captions_path(video_id, &val).is_some();
+            let has_poster = self.resolve_poster_path(video_id, &val).is_some();
 
             items.push(CatalogItem {
                 video_id: video_id.to_string(),
@@ -153,6 +156,7 @@ impl MediaCatalog {
                 media_ext: media.ext,
                 mime_type: media.mime_type,
                 has_captions,
+                has_poster,
                 created_at,
                 updated_at,
             });
@@ -181,6 +185,53 @@ impl MediaCatalog {
             .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
             .unwrap_or(serde_json::Value::Null);
         self.resolve_captions_path(video_id, &val)
+    }
+
+    pub fn resolve_poster(&self, video_id: &str) -> Option<PathBuf> {
+        if !is_safe_video_id(video_id) {
+            return None;
+        }
+        let meta_path = self.library_dir.join(format!("{video_id}.json"));
+        let val = fs::read_to_string(&meta_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .unwrap_or(serde_json::Value::Null);
+        if let Some(existing) = self.resolve_poster_path(video_id, &val) {
+            return Some(existing);
+        }
+        // Fallback: lazily extract an early frame from the local video via ffmpeg.
+        let media = self.resolve_media_for_value(&val)?;
+        if !media.mime_type.starts_with("video/") {
+            return None;
+        }
+        let dir = self.library_dir.join(video_id);
+        let _ = fs::create_dir_all(&dir);
+        let out_path = dir.join("poster.jpg");
+        if extract_poster_frame(&media.path, &out_path) {
+            return Some(out_path);
+        }
+        None
+    }
+
+    fn resolve_poster_path(&self, video_id: &str, val: &serde_json::Value) -> Option<PathBuf> {
+        if let Some(p) = val.get("posterPath").and_then(|v| v.as_str()) {
+            let pb = PathBuf::from(p);
+            if pb.is_file() && fs::metadata(&pb).map(|m| m.len() > 0).unwrap_or(false) {
+                return Some(pb);
+            }
+        }
+        let dir = self.library_dir.join(video_id);
+        for name in ["poster.jpg", "poster.jpeg", "poster.png", "poster.webp"] {
+            let candidate = dir.join(name);
+            if candidate.is_file()
+                && fs::metadata(&candidate)
+                    .map(|m| m.len() > 0)
+                    .unwrap_or(false)
+            {
+                return Some(candidate);
+            }
+        }
+        None
     }
 
     fn resolve_captions_path(&self, video_id: &str, val: &serde_json::Value) -> Option<PathBuf> {
@@ -254,6 +305,44 @@ pub fn is_safe_video_id(id: &str) -> bool {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+pub fn poster_mime_for_path(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        _ => "image/jpeg",
+    }
+}
+
+fn extract_poster_frame(video_path: &Path, out_path: &Path) -> bool {
+    let Some(ffmpeg) = resolve_ffmpeg() else {
+        return false;
+    };
+    for seek in ["1", "0"] {
+        let status = std::process::Command::new(&ffmpeg)
+            .args(["-y", "-loglevel", "error", "-ss", seek, "-i"])
+            .arg(video_path)
+            .args(["-frames:v", "1", "-q:v", "3"])
+            .arg(out_path)
+            .status();
+        if let Ok(st) = status {
+            if st.success()
+                && fs::metadata(out_path)
+                    .map(|m| m.len() > 0)
+                    .unwrap_or(false)
+            {
+                return true;
+            }
+        }
+    }
+    let _ = fs::remove_file(out_path);
+    false
 }
 
 fn mime_for_ext(ext: &str) -> &'static str {

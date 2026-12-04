@@ -170,6 +170,7 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
     public let mediaExt: String
     public let mimeType: String
     public let hasCaptions: Bool
+    public let hasPoster: Bool
     public let createdAt: Int64?
     public let updatedAt: Int64
 
@@ -192,6 +193,7 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         mediaExt: String = "mp4",
         mimeType: String = "video/mp4",
         hasCaptions: Bool = false,
+        hasPoster: Bool = false,
         createdAt: Int64? = nil,
         updatedAt: Int64 = 0
     ) {
@@ -211,6 +213,7 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         self.mediaExt = mediaExt
         self.mimeType = mimeType
         self.hasCaptions = hasCaptions
+        self.hasPoster = hasPoster
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }

@@ -72,7 +72,8 @@ function initialWindowSize(): { width: number; height: number } {
 export function VideoDetailView(props: VideoDetailViewProps) {
   const entry = () => props.entry();
   const audioOnly = () => isAudioEntry(entry()) || !entry().videoPath;
-  const poster = () => videoPosterUrl(entry().videoId, entry().thumbnailUrl);
+  const poster = () =>
+    videoPosterUrl(entry().videoId, entry().thumbnailUrl, entry().posterPath);
   const language = () => (settings().language === "zh" ? "zh" : "en");
   const m = () => t(language());
 

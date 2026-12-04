@@ -64,6 +64,31 @@ extension DiskMirrorFileStore {
                 }
             }
 
+            let legacyThumbName: String = {
+                if let old = rec.thumbnailFileName, isSafeSingleFileName(old) { return old }
+                return "thumb.jpg"
+            }()
+            let legacyThumbURL = dir.appendingPathComponent(legacyThumbName)
+            let relPosterPath = Self.publicPosterRelativePath(title: rec.title, videoId: videoId)
+            if let targetPosterURL = publicPosterURL(relativePath: relPosterPath) {
+                if fm.fileExists(atPath: targetPosterURL.path) {
+                    if rec.thumbnailFileName != relPosterPath {
+                        rec.thumbnailFileName = relPosterPath
+                        changed = true
+                    }
+                    if fm.fileExists(atPath: legacyThumbURL.path),
+                       legacyThumbURL.standardizedFileURL != targetPosterURL.standardizedFileURL {
+                        try? fm.removeItem(at: legacyThumbURL)
+                    }
+                } else if fm.fileExists(atPath: legacyThumbURL.path) {
+                    try? fm.createDirectory(at: postersRootURL, withIntermediateDirectories: true)
+                    if (try? fm.moveItem(at: legacyThumbURL, to: targetPosterURL)) != nil {
+                        rec.thumbnailFileName = relPosterPath
+                        changed = true
+                    }
+                }
+            }
+
             if changed {
                 updated[videoId] = rec
                 await saveLocalItem(rec)
@@ -77,10 +102,12 @@ extension DiskMirrorFileStore {
             let ext = (try? sanitizeExt(rec.mediaExt)) ?? "mp4"
             let mediaName = rec.localFileName ?? Self.publicMediaFileName(title: rec.title, videoId: videoId, ext: ext)
             let capsName = rec.captionsFileName ?? Self.publicCaptionsRelativePath(title: rec.title, videoId: videoId)
+            let posterName = rec.thumbnailFileName ?? Self.publicPosterRelativePath(title: rec.title, videoId: videoId)
             await removeVideoFiles(
                 videoId: videoId,
                 localFileName: mediaName,
                 captionsFileName: capsName,
+                thumbnailFileName: posterName,
                 preserveStudyState: true
             )
         }

@@ -42,6 +42,7 @@
 "edit_note" = "Edit Note";
 "expand" = "Expand";
 "fullscreen" = "Fullscreen";
+"pictureInPicture" = "Picture in Picture";
 "general_section" = "General";
 "grid_view" = "Grid";
 "hero_remaining_only" = "~%lld min left";

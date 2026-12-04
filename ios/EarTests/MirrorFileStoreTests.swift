@@ -82,11 +82,11 @@ final class MirrorFileStoreTests: XCTestCase {
         let capsPath = try await store.writeCaptions(videoId: "vid_meta_1", title: "Desktop Aligned Video", data: Data("{}".utf8))
         XCTAssertEqual(capsPath, "subtitles/Desktop Aligned Video [vid_meta_1].json")
 
-        let thumbName = try await store.writeThumbnail(videoId: "vid_meta_1", data: Data([0xFF, 0xD8, 0xFF]))
-        XCTAssertEqual(thumbName, "thumb.jpg")
+        let thumbName = try await store.writeThumbnail(videoId: "vid_meta_1", title: "Desktop Aligned Video", data: Data([0xFF, 0xD8, 0xFF]))
+        XCTAssertEqual(thumbName, "posters/Desktop Aligned Video [vid_meta_1].jpg")
         let thumbURL = await store.thumbnailURL(videoId: "vid_meta_1", fileName: thumbName)
         XCTAssertNotNil(thumbURL)
-        XCTAssertEqual(thumbURL?.pathComponents.suffix(3), ["library", "vid_meta_1", "thumb.jpg"])
+        XCTAssertEqual(thumbURL?.pathComponents.suffix(2), ["posters", "Desktop Aligned Video [vid_meta_1].jpg"])
 
         let study = VideoStudyState(
             bookmarkedIndices: [0, 3],
@@ -153,12 +153,15 @@ final class MirrorFileStoreTests: XCTestCase {
             videoId: "vid_meta_1",
             localFileName: mediaName,
             captionsFileName: capsPath,
+            thumbnailFileName: thumbName,
             preserveStudyState: true
         )
         let missingMedia = await store.mediaURL(videoId: "vid_meta_1", fileName: mediaName)
         XCTAssertNil(missingMedia)
         let missingCaps = await store.readCaptions(videoId: "vid_meta_1", fileName: capsPath)
         XCTAssertNil(missingCaps)
+        let missingThumb = await store.thumbnailURL(videoId: "vid_meta_1", fileName: thumbName)
+        XCTAssertNil(missingThumb)
 
         let preservedStudy = await store.loadStudyState(videoId: "vid_meta_1")
         XCTAssertEqual(preservedStudy.bookmarkedIndices, [0, 3])

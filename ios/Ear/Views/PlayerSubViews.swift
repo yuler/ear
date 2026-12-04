@@ -4,16 +4,22 @@ import SwiftUI
 
 struct InlineAVPlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
+    var videoGravity: AVLayerVideoGravity = .resizeAspectFill
+    var allowsPiP: Bool = true
+    var pipController: PlayerPiPController? = nil
 
     func makeUIView(context: Context) -> PlayerContainerView {
         let view = PlayerContainerView()
         view.playerLayer.player = player
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = videoGravity
+        pipController?.attach(to: view.playerLayer, enabled: allowsPiP)
         return view
     }
 
     func updateUIView(_ uiView: PlayerContainerView, context: Context) {
         uiView.playerLayer.player = player
+        uiView.playerLayer.videoGravity = videoGravity
+        pipController?.attach(to: uiView.playerLayer, enabled: allowsPiP)
     }
 
     final class PlayerContainerView: UIView {

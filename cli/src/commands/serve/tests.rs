@@ -57,6 +57,8 @@ fn end_to_end_pair_catalog_range_and_revoke() {
     fs::write(&media_path, b"0123456789abcdefghij").unwrap();
     let cap_path = vid_dir.join("captions.json");
     fs::write(&cap_path, r#"{"videoId":"abc12345678","cues":[]}"#).unwrap();
+    let poster_path = vid_dir.join("poster.jpg");
+    fs::write(&poster_path, b"\xFF\xD8\xFF\xE0mock-jpeg").unwrap();
     fs::write(
         lib_dir.join("abc12345678.json"),
         serde_json::to_string(&json!({
@@ -67,6 +69,7 @@ fn end_to_end_pair_catalog_range_and_revoke() {
             "state": "ready",
             "videoPath": media_path.to_string_lossy(),
             "captionsPath": cap_path.to_string_lossy(),
+            "posterPath": poster_path.to_string_lossy(),
             "durationMs": 60000,
             "videoWidth": 1920,
             "videoHeight": 1080,
@@ -198,6 +201,7 @@ fn end_to_end_pair_catalog_range_and_revoke() {
     assert_eq!(lib["items"][0]["quality"], "1080p");
     assert_eq!(lib["items"][0]["subtitleLabel"], "English · 人工");
     assert_eq!(lib["items"][0]["subtitleIsAuto"], false);
+    assert_eq!(lib["items"][0]["hasPoster"], true);
     assert_eq!(lib["items"][0]["createdAt"], 1700000000000u64);
     assert_eq!(lib["items"][0]["updatedAt"], 1700000005000u64);
     let sha = lib["items"][0]["contentSha256"].as_str().unwrap().to_string();
@@ -234,6 +238,17 @@ fn end_to_end_pair_catalog_range_and_revoke() {
     );
     assert_eq!(status, 200);
     assert!(String::from_utf8_lossy(&body).contains("abc12345678"));
+
+    // 8b. Poster download
+    let (status, head, body) = send_http(
+        port,
+        &format!(
+            "GET /v1/videos/abc12345678/poster HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\r\n"
+        ),
+    );
+    assert_eq!(status, 200);
+    assert!(head.contains("Content-Type: image/jpeg"));
+    assert_eq!(body, b"\xFF\xD8\xFF\xE0mock-jpeg");
 
     // 9. Revoking device returns 401 unpaired
     assert!(st.lock().unwrap().remove_device(&device_id));

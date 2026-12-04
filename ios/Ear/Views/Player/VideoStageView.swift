@@ -17,6 +17,8 @@ struct VideoStageView: View {
     let blockerEnabled: Bool
     let blockerRect: SubtitleBlockerRect
     let stageSize: CGSize
+    let topSafeArea: CGFloat
+    let pipController: PlayerPiPController
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
     let theme: EarTheme
@@ -26,6 +28,7 @@ struct VideoStageView: View {
     let onTogglePlay: () -> Void
     let onSeek: (Double) -> Void
     let onToggleMute: () -> Void
+    let onTogglePiP: () -> Void
     let onFullscreen: () -> Void
     let onToggleLayout: () -> Void
     let onChangeSentenceLength: (SentenceLengthMode) -> Void
@@ -49,18 +52,27 @@ struct VideoStageView: View {
     var body: some View {
         let width = max(1, stageSize.width)
         let height = max(1, stageSize.height)
+        let bleedTop = max(0, topSafeArea)
+        let visualHeight = height + bleedTop
 
         ZStack {
             Color.black
 
             if mediaURL != nil {
-                InlineAVPlayerLayerView(player: player)
+                InlineAVPlayerLayerView(
+                    player: player,
+                    videoGravity: .resizeAspectFill,
+                    allowsPiP: !isAudioOnly,
+                    pipController: pipController
+                )
             } else if mediaLoadFailed {
                 ContentUnavailableView(copy.mediaUnavailable, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.white)
+                    .padding(.top, bleedTop)
             } else {
                 ProgressView()
                     .tint(.white)
+                    .padding(.top, bleedTop)
             }
 
             if isAudioOnly {
@@ -95,6 +107,7 @@ struct VideoStageView: View {
                         onToggleBlocker(false)
                     }
                 )
+                .padding(.top, bleedTop)
                 .zIndex(blockerFocused ? 20 : 0)
             }
 
@@ -111,12 +124,13 @@ struct VideoStageView: View {
                         .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
                 }
                 .accessibilityLabel(isPlaying ? copy.pause : copy.play)
+                .padding(.top, bleedTop)
                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
 
             VStack(spacing: 0) {
                 if showOverlay {
-                    topBar
+                    topBar(topInset: bleedTop)
                         .transition(.opacity)
                 }
 
@@ -131,9 +145,9 @@ struct VideoStageView: View {
                 }
             }
         }
-        .frame(width: width, height: height)
+        .frame(width: width, height: visualHeight)
         .clipped()
-        .background(Color.black.ignoresSafeArea(edges: .top))
+        .frame(width: width, height: height, alignment: .bottom)
         .gesture(
             pullDownDismissGesture,
             including: blockerFocused ? .subviews : .all
@@ -163,15 +177,17 @@ struct VideoStageView: View {
             if let thumbURL, let uiImage = UIImage(contentsOfFile: thumbURL.path) {
                 Image(uiImage: uiImage)
                     .resizable()
-                    .scaledToFit()
+                    .scaledToFill()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
             } else if let raw = item?.thumbnailUrl, let remote = URL(string: raw), !raw.isEmpty {
                 AsyncImage(url: remote) { phase in
                     if case .success(let image) = phase {
                         image
                             .resizable()
-                            .scaledToFit()
+                            .scaledToFill()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
                     } else {
                         audioPlaceholder
                     }
@@ -201,7 +217,7 @@ struct VideoStageView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var topBar: some View {
+    private func topBar(topInset: CGFloat) -> some View {
         HStack(spacing: 10) {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
@@ -225,7 +241,7 @@ struct VideoStageView: View {
             trailingNavControls
         }
         .padding(.horizontal, 12)
-        .padding(.top, 8)
+        .padding(.top, topInset + 8)
         .padding(.bottom, 16)
         .background {
             LinearGradient(
@@ -382,6 +398,22 @@ struct VideoStageView: View {
                         .background(.white.opacity(isMuted ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: 7))
                 }
                 .accessibilityLabel(isMuted ? copy.unmute : copy.mute)
+
+                if !isAudioOnly && mediaURL != nil && pipController.isSupported {
+                    Button {
+                        onTogglePiP()
+                        bumpAutoHide()
+                    } label: {
+                        Image(systemName: pipController.isActive ? "pip.exit" : "pip.enter")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(pipController.isActive ? theme.brand : .white.opacity(0.9))
+                            .frame(width: 28, height: 28)
+                            .background(.white.opacity(pipController.isActive ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    .disabled(!pipController.isPossible && !pipController.isActive)
+                    .opacity((pipController.isPossible || pipController.isActive) ? 1 : 0.45)
+                    .accessibilityLabel(copy.pictureInPicture)
+                }
 
                 if !isAudioOnly && mediaURL != nil {
                     Button {
