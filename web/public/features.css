@@ -222,7 +222,7 @@
   padding: 4px 10px;
   border-radius: 8px 8px 0 0;
   background: rgba(10, 10, 10, 0.88);
-  border: 1px solid rgba(47, 124, 246, 0.82);
+  border: 1px solid rgba(var(--brand-rgb), 0.82);
   border-bottom: 0;
   color: rgba(255, 255, 255, 0.88);
   font-family: var(--font-mono);
@@ -255,7 +255,7 @@
   bottom: 22px;
   height: 50px;
   border-radius: 8px 0 8px 8px;
-  border: 1px solid rgba(47, 124, 246, 0.82);
+  border: 1px solid rgba(var(--brand-rgb), 0.82);
   background: rgba(10, 10, 10, 0.34);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -352,3 +352,16 @@
 @media (max-width: 640px) {
   .clip-top { flex-wrap: wrap; }
 }
+
+/* ── Redesign overrides: frames sit inside bento tiles ── */
+.ui-frame { background: rgba(0, 0, 0, 0.32); border-color: var(--line); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); padding: 16px; }
+.disc-check .i { font-size: 11px; stroke-width: 3; }
+.clip-dl-btn { background: var(--grad); }
+.clip-dl-btn .i { font-size: 13px; }
+.omni-url { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.omni-url .i { color: var(--brand); font-size: 13px; }
+.sync-meta .i { font-size: 11px; color: var(--brand); }
+.disc-poster.p1 .disc-poster-bg { background: linear-gradient(135deg, #3a1d14, #1a0f14); }
+.disc-poster.p2 .disc-poster-bg { background: linear-gradient(135deg, #24183f, #110d1f); }
+.disc-poster.p3 .disc-poster-bg { background: linear-gradient(135deg, #3d1428, #160c12); }
+.tile-wide .ui-frame { max-width: 760px; margin: 0 auto; }

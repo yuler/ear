@@ -68,6 +68,8 @@
   font-size: 12px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .mac-video-title {
   font-size: 12px;
@@ -88,7 +90,7 @@
   background: rgba(10, 10, 10, 0.34);
   backdrop-filter: blur(18px) saturate(1.1);
   -webkit-backdrop-filter: blur(18px) saturate(1.1);
-  border: 1px solid rgba(47, 124, 246, 0.78);
+  border: 1px solid rgba(var(--brand-rgb), 0.78);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -202,6 +204,8 @@
   font-size: 11px;
   font-weight: 500;
   border: 1px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: background 140ms ease;
 }
 .ctrl-btn:hover { background: rgba(255, 255, 255, 0.14); }
@@ -212,8 +216,8 @@
 }
 .ctrl-btn.play-primary:hover { background: var(--brand-hover); }
 .ctrl-btn.active {
-  border-color: rgba(47, 124, 246, 0.72);
-  background: rgba(47, 124, 246, 0.26);
+  border-color: rgba(var(--brand-rgb), 0.72);
+  background: rgba(var(--brand-rgb), 0.26);
   color: #ffffff;
 }
 .ctrl-time {
@@ -222,6 +226,8 @@
   font-size: 11px;
   color: rgba(255, 255, 255, 0.86);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .ctrl-time span { color: rgba(255, 255, 255, 0.45); }
 
@@ -306,7 +312,7 @@
 }
 .s-mask i:first-child { width: 84%; }
 .s-mask i:last-child { width: 58%; }
-.s-row.active .s-mask i { background: rgba(47, 124, 246, 0.24); }
+.s-row.active .s-mask i { background: rgba(var(--brand-rgb), 0.24); }
 .s-row.masked .s-text { opacity: 0; }
 .s-row.masked .s-mask { opacity: 1; }
 
@@ -388,8 +394,8 @@
   user-select: none;
 }
 .w-chip.hidden.spoken-now {
-  background: rgba(47, 124, 246, 0.25);
-  border-color: rgba(47, 124, 246, 0.4);
+  background: rgba(var(--brand-rgb), 0.25);
+  border-color: rgba(var(--brand-rgb), 0.4);
 }
 .inspector-actions {
   display: flex;
@@ -484,7 +490,7 @@
   background: rgba(10, 10, 10, 0.45);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(47, 124, 246, 0.72);
+  border: 1px solid rgba(var(--brand-rgb), 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -553,7 +559,7 @@
   display: block;
   height: 8px;
   border-radius: 999px;
-  background: rgba(47, 124, 246, 0.24);
+  background: rgba(var(--brand-rgb), 0.24);
 }
 .ios-inspector-mask i:first-child { width: 88%; }
 .ios-inspector-mask i:last-child { width: 60%; }
@@ -653,4 +659,20 @@
   }
   .hero-stage { padding-bottom: 0; }
   .studio-body { grid-template-columns: 1fr; }
+}
+
+/* ── Sprite icon sizing inside device replicas ── */
+.mac-back-btn .i { font-size: 13px; }
+.ctrl-btn .i { font-size: 13px; }
+.ctrl-btn.play-primary .i { font-size: 12px; }
+.video-blocker-pill .i { font-size: 12px; }
+.micro-btn .i { font-size: 14px; }
+.ios-dock .i { font-size: 13px; }
+.ios-dock-play .i { font-size: 12px; }
+.mac-window { border-color: rgba(255, 255, 255, 0.1); background: var(--panel); }
+.ctrl-btn.play-primary { background: var(--grad); }
+
+@media (max-width: 640px) {
+  .ctrl-time span,
+  #hero-mask-btn span { display: none; }
 }

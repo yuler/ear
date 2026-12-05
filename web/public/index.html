@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Ear — 关掉字幕，听懂英语</title>
   <meta name="description" content="本地优先的可理解输入听力工具。在桌面端遮挡字幕逐句精听，同 Wi-Fi 自动镜像到手机 Ear Mirror 离线通勤收听。" />
+  <meta name="theme-color" content="#08070b" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/tokens.css" />
+  <link rel="stylesheet" href="/sections.css" />
   <link rel="stylesheet" href="/devices.css" />
   <link rel="stylesheet" href="/features.css" />
 </head>
@@ -15,350 +17,289 @@
 <header class="site-header">
   <div class="nav-inner">
     <a href="/" class="brand" aria-label="Ear">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path class="ear-e" d="M5 12H17A6 6 0 1 0 15.24 16.24" />
-          <path class="ear-arc" d="M19.19 6.26A10 10 0 0 1 19.19 17.74" />
-        </svg>
-      </span>
-      <span class="brand-name">Ear</span>
+      <img class="brand-mark" src="/favicon.svg" alt="" />
+      <span>Ear</span>
     </a>
-
     <nav class="nav-links" aria-label="Primary">
       <a href="#features" data-i18n="nav_features">功能</a>
       <a href="#philosophy" data-i18n="nav_philosophy">理念</a>
-      <a href="#download" data-i18n="nav_download">下载</a>
       <a href="#faq" data-i18n="nav_faq">FAQ</a>
     </nav>
-
     <div class="nav-actions">
-      <button class="icon-btn" id="theme-btn" type="button" aria-label="切换主题" title="切换主题">
-        <span id="theme-icon">☾</span>
+      <button class="icon-btn" id="lang-btn" type="button" aria-label="Switch Language">
+        <svg class="i"><use href="/icons.svg#i-globe"/></svg><span id="lang-label">EN</span>
       </button>
-      <button class="icon-btn" id="lang-btn" type="button" aria-label="Switch Language">EN</button>
+      <a class="icon-btn" href="https://github.com/yuler/ear" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+        <svg class="i"><use href="/icons.svg#icon-github"/></svg>
+      </a>
+      <a class="nav-cta" href="#download">
+        <svg class="i"><use href="/icons.svg#i-download"/></svg><span data-i18n="nav_download">下载</span>
+      </a>
     </div>
   </div>
 </header>
 
 <main>
-  <!-- ── 1. Hero + CTA + Dual-Device Stage ── -->
+  <!-- ── Hero ── -->
   <section class="hero">
+    <div class="hero-bg" aria-hidden="true">
+      <div class="aurora a1"></div>
+      <div class="aurora a2"></div>
+      <div class="aurora a3"></div>
+      <div class="hero-grid"></div>
+    </div>
+
     <div class="container">
-      <h1 class="hero-title" data-i18n="hero_title">关掉字幕，<em>听懂英语。</em></h1>
-      <p class="hero-sub" data-i18n="hero_sub">桌面端遮挡字幕逐句精听，同 Wi-Fi 自动镜像到 iPhone 离线磨耳。</p>
-      <div class="hero-cta">
+      <a class="hero-badge reveal" href="https://github.com/yuler/ear" target="_blank" rel="noopener noreferrer">
+        <span class="badge-dot"></span>
+        <span data-i18n="hero_badge">开源 · 本地优先 · 永久免费</span>
+        <svg class="i"><use href="/icons.svg#i-arrow-right"/></svg>
+      </a>
+      <h1 class="hero-title reveal" data-i18n="hero_title">关掉字幕，<br /><span class="grad-text">听懂英语。</span></h1>
+      <p class="hero-sub reveal" data-i18n="hero_sub">遮住字幕逐句精听，手机离线磨耳。</p>
+      <div class="hero-cta reveal">
         <a class="btn-primary" id="hero-dl-btn" href="https://github.com/yuler/ear/releases/latest">
-          <span id="hero-dl-icon" aria-hidden="true">
-            <svg width="16" height="16" fill="currentColor"><use href="/icons.svg#icon-mac"/></svg>
-          </span>
+          <span id="hero-dl-icon" aria-hidden="true"><svg class="i"><use href="/icons.svg#icon-mac"/></svg></span>
           <span id="hero-dl-text">下载 macOS 版</span>
         </a>
-        <a class="btn-secondary" href="https://testflight.apple.com/join/qCAcBV77" target="_blank" rel="noopener noreferrer" data-i18n="hero_mirror_btn">
-          iPhone 版 Ear Mirror ↗
+        <a class="btn-secondary" href="https://testflight.apple.com/join/qCAcBV77" target="_blank" rel="noopener noreferrer">
+          <svg class="i"><use href="/icons.svg#i-phone"/></svg>
+          <span data-i18n="hero_mirror_btn">iPhone 版 Ear Mirror</span>
+          <svg class="i arrow"><use href="/icons.svg#i-arrow-up-right"/></svg>
         </a>
       </div>
 
-      <!-- 1:1 Desktop VideoDetailView + Overlapping iPhone Ear Mirror -->
-      <div class="hero-stage" id="hero-stage">
-        <div class="mac-window" aria-label="Ear Desktop">
-          <div class="mac-video-stage">
-            <div class="mac-player-header">
-              <span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="mac-back-btn">‹ <span data-i18n="ui_back">返回</span></span>
-              <span class="mac-video-title">Steve Jobs' 2005 Stanford Commencement Address</span>
+      <div class="stage-wrap reveal">
+        <div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="hero-stage" id="hero-stage">
+          <div class="mac-window" aria-label="Ear Desktop">
+            <div class="mac-video-stage">
+              <div class="mac-player-header">
+                <span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="mac-back-btn"><svg class="i"><use href="/icons.svg#i-chevron-left"/></svg><span data-i18n="ui_back">返回</span></span>
+                <span class="mac-video-title">Steve Jobs' 2005 Stanford Commencement Address</span>
+              </div>
+
+              <video id="hero-video" src="/sample.mp4" poster="/sample-poster.jpg" muted playsinline loop preload="metadata"></video>
+
+              <button class="video-blocker" id="hero-blocker" type="button" aria-label="点击揭晓字幕">
+                <span class="video-blocker-pill"><svg class="i"><use href="/icons.svg#i-eye"/></svg><span data-i18n="ui_click_reveal">点击揭晓字幕</span></span>
+                <span class="video-blocker-caption" id="hero-blocker-caption">My second story is about love and loss.</span>
+              </button>
+
+              <div class="mac-controls">
+                <div class="seek-track" id="hero-seek">
+                  <div class="seek-fill" id="hero-seek-fill"></div>
+                  <div class="seek-knob" id="hero-seek-knob"></div>
+                </div>
+                <div class="ctrl-row">
+                  <div class="ctrl-group">
+                    <button class="ctrl-btn" id="hero-prev" type="button" aria-label="上一句"><svg class="i"><use href="/icons.svg#i-skip-back"/></svg></button>
+                    <button class="ctrl-btn play-primary" id="hero-play" type="button" aria-label="播放/暂停"><svg class="i"><use href="/icons.svg#i-play"/></svg></button>
+                    <button class="ctrl-btn" id="hero-next" type="button" aria-label="下一句"><svg class="i"><use href="/icons.svg#i-skip-fwd"/></svg></button>
+                    <button class="ctrl-btn" id="hero-repeat" type="button" aria-label="重复本句"><svg class="i"><use href="/icons.svg#i-repeat"/></svg></button>
+                    <span class="ctrl-time" id="hero-time">00:00 <span>/ 00:10</span></span>
+                  </div>
+                  <div class="ctrl-group">
+                    <span class="ctrl-btn">1.0x</span>
+                    <button class="ctrl-btn active" id="hero-mask-btn" type="button"><svg class="i"><use href="/icons.svg#i-eye-off"/></svg><span data-i18n="ui_mask_on">盲听遮罩</span></button>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <video id="hero-video" src="/sample.mp4" poster="/sample-poster.jpg" muted playsinline loop preload="metadata"></video>
-
-            <button class="video-blocker" id="hero-blocker" type="button" aria-label="点击揭晓字幕">
-              <span class="video-blocker-pill" data-i18n="ui_click_reveal">点击揭晓字幕</span>
-              <span class="video-blocker-caption" id="hero-blocker-caption">My second story is about love and loss.</span>
-            </button>
-
-            <div class="mac-controls">
-              <div class="seek-track" id="hero-seek">
-                <div class="seek-fill" id="hero-seek-fill"></div>
-                <div class="seek-knob" id="hero-seek-knob"></div>
-              </div>
-              <div class="ctrl-row">
-                <div class="ctrl-group">
-                  <button class="ctrl-btn" id="hero-prev" type="button" aria-label="上一句">‹</button>
-                  <button class="ctrl-btn play-primary" id="hero-play" type="button" aria-label="播放/暂停">▶</button>
-                  <button class="ctrl-btn" id="hero-next" type="button" aria-label="下一句">›</button>
-                  <button class="ctrl-btn" id="hero-repeat" type="button" aria-label="重复本句">↻</button>
-                  <span class="ctrl-time" id="hero-time">00:00 <span>/ 00:10</span></span>
+            <div class="studio-body">
+              <div class="transcript-stream" id="desk-stream"></div>
+              <div class="inspector-pane">
+                <div class="inspector-callout">
+                  <span id="desk-range"><strong>00:00 – 00:03</strong> · 148 wpm</span>
+                  <span class="callout-badge" id="desk-diff">B1</span>
                 </div>
-                <div class="ctrl-group">
-                  <span class="ctrl-btn">1.0x</span>
-                  <button class="ctrl-btn active" id="hero-mask-btn" type="button" data-i18n="ui_mask_on">盲听遮罩</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="studio-body">
-            <!-- Left: Transcript Stream (SentenceList / SentenceRow) -->
-            <div class="transcript-stream" id="desk-stream"></div>
-
-            <!-- Right: Active Sentence Inspector -->
-            <div class="inspector-pane">
-              <div class="inspector-callout">
-                <span id="desk-range"><strong>00:00 – 00:03</strong> · 148 wpm</span>
-                <span class="callout-badge" id="desk-diff">B1</span>
-              </div>
-              <div class="inspector-card">
-                <div class="speech-hairline"><div class="speech-hairline-fill" id="desk-hairline"></div></div>
-                <div class="inspector-inner">
-                  <div class="word-chips" id="desk-words" title="点击揭晓/遮蔽"></div>
-                  <div class="inspector-actions">
-                    <div class="micro-btns">
-                      <button class="micro-btn" id="desk-repeat" type="button" title="重听">↻</button>
-                      <button class="micro-btn" id="desk-eye" type="button" title="揭晓/遮蔽">◉</button>
+                <div class="inspector-card">
+                  <div class="speech-hairline"><div class="speech-hairline-fill" id="desk-hairline"></div></div>
+                  <div class="inspector-inner">
+                    <div class="word-chips" id="desk-words"></div>
+                    <div class="inspector-actions">
+                      <div class="micro-btns">
+                        <button class="micro-btn" id="desk-repeat" type="button" aria-label="Repeat"><svg class="i"><use href="/icons.svg#i-repeat"/></svg></button>
+                        <button class="micro-btn" id="desk-eye" type="button" aria-label="Reveal"><svg class="i"><use href="/icons.svg#i-eye"/></svg></button>
+                      </div>
+                      <span id="desk-counter">1/3 · 148 wpm</span>
                     </div>
-                    <span id="desk-counter">1/3 · 148 wpm</span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- Overlapping iPhone Ear Mirror (VideoDetailView.swift) -->
-        <div class="iphone-frame" aria-label="Ear Mirror on iPhone">
-          <div class="iphone-screen">
-            <div class="ios-status">
-              <span>9:41</span>
-              <span class="ios-island" aria-hidden="true"></span>
-              <span>5G 100%</span>
-            </div>
-            <div class="ios-stage">
-              <img src="/sample-poster.jpg" alt="Ear Mirror playback" />
-              <div class="ios-blocker" id="ios-blocker">
-                <span id="ios-blocker-text" data-i18n="ui_masked_short">字幕已遮挡</span>
+          <div class="iphone-frame" aria-label="Ear Mirror on iPhone">
+            <div class="iphone-screen">
+              <div class="ios-status">
+                <span>9:41</span>
+                <span class="ios-island" aria-hidden="true"></span>
+                <span>5G 100%</span>
               </div>
-              <div class="ios-progress"><div class="ios-progress-fill" id="ios-progress-fill"></div></div>
-            </div>
-            <div class="ios-inspector">
-              <div class="ios-inspector-card">
-                <div class="ios-inspector-meta">
-                  <span id="ios-range">00:00 – 00:03</span>
-                  <b id="ios-counter">1/3</b>
+              <div class="ios-stage">
+                <img src="/sample-poster.jpg" alt="Ear Mirror playback" />
+                <div class="ios-blocker" id="ios-blocker">
+                  <span id="ios-blocker-text" data-i18n="ui_masked_short">字幕已遮挡</span>
                 </div>
-                <div class="ios-inspector-text" id="ios-inspector-body"></div>
+                <div class="ios-progress"><div class="ios-progress-fill" id="ios-progress-fill"></div></div>
+              </div>
+              <div class="ios-inspector">
+                <div class="ios-inspector-card">
+                  <div class="ios-inspector-meta">
+                    <span id="ios-range">00:00 – 00:03</span>
+                    <b id="ios-counter">1/3</b>
+                  </div>
+                  <div class="ios-inspector-text" id="ios-inspector-body"></div>
+                </div>
+              </div>
+              <div class="ios-stream" id="ios-stream"></div>
+              <div class="ios-dock">
+                <span class="ios-dock-toggle on" id="ios-dock-mask"><svg class="i"><use href="/icons.svg#i-eye-off"/></svg></span>
+                <svg class="i"><use href="/icons.svg#i-skip-back"/></svg>
+                <span class="ios-dock-play" id="ios-dock-play"><svg class="i"><use href="/icons.svg#i-play"/></svg></span>
+                <svg class="i"><use href="/icons.svg#i-repeat"/></svg>
+                <svg class="i"><use href="/icons.svg#i-skip-fwd"/></svg>
+                <span class="ios-dock-rate">1.0x</span>
               </div>
             </div>
-            <div class="ios-stream" id="ios-stream"></div>
-            <div class="ios-dock">
-              <span class="ios-dock-toggle on" id="ios-dock-mask">◉</span>
-              <span>⏮</span>
-              <span class="ios-dock-play" id="ios-dock-play">▶</span>
-              <span>↻</span>
-              <span>⏭</span>
-              <span class="ios-dock-rate">1.0x</span>
-            </div>
           </div>
         </div>
+      </div>
+
+      <div class="platform-strip" aria-label="Platforms">
+        <svg class="i"><use href="/icons.svg#icon-mac"/></svg>
+        <svg class="i"><use href="/icons.svg#icon-win"/></svg>
+        <svg class="i"><use href="/icons.svg#icon-linux"/></svg>
+        <span class="strip-sep"></span>
+        <svg class="i"><use href="/icons.svg#i-phone"/></svg>
       </div>
     </div>
   </section>
 
-  <!-- ── 2. Why ── -->
-  <section class="why-section">
+  <!-- ── Statement: a redacted subtitle that "plays" ── -->
+  <section class="statement">
     <div class="container">
-      <span class="section-eyebrow">WHY EAR</span>
-      <h2 class="why-statement" data-i18n="why_title">字幕是拐杖，开着它练的只是阅读。</h2>
-      <p class="why-sub" data-i18n="why_sub">眼睛总比耳朵快一步。遮住文字，听觉神经才会真正上线。</p>
+      <span class="eyebrow"><svg class="i"><use href="/icons.svg#i-captions-off"/></svg><span data-i18n="why_kicker">字幕是拐杖</span></span>
+      <p class="redacted" id="redacted" aria-label="My second story is about love and loss.">My second story is about love and loss.</p>
+      <div class="wave" id="wave" aria-hidden="true"></div>
+      <p class="statement-sub" data-i18n="why_sub">遮住文字，耳朵才会上线。</p>
     </div>
   </section>
 
-  <!-- ── 3. Features (5 alternating rows in learning order) ── -->
-  <section class="features-section" id="features">
+  <!-- ── Features bento ── -->
+  <section class="features" id="features">
     <div class="container">
-
-      <!-- 01 Discover -->
-      <div class="feature-row">
-        <div class="feature-copy">
-          <span class="feature-step">01 / DISCOVER</span>
-          <h3 class="feature-title" data-i18n="f1_title">按等级发现好素材</h3>
-          <p class="feature-desc" data-i18n="f1_desc">按 CEFR 与 JLPT 分级筛选，总能找到略高于当前水平的可理解输入。</p>
-        </div>
-        <div class="feature-visual" id="fv-discover"></div>
+      <div class="section-head reveal">
+        <h2 class="section-title" data-i18n="feat_title">从发现到通勤，<br /><span class="grad-text">一条精听闭环。</span></h2>
       </div>
-
-      <!-- 02 Paste & Import -->
-      <div class="feature-row reverse">
-        <div class="feature-copy">
-          <span class="feature-step">02 / IMPORT</span>
-          <h3 class="feature-title" data-i18n="f2_title">粘贴链接，一键入库</h3>
-          <p class="feature-desc" data-i18n="f2_desc">剪贴板自动识别 YouTube 链接，选好画质与字幕，回车即下载到本地。</p>
-        </div>
-        <div class="feature-visual" id="fv-import"></div>
+      <div class="bento">
+        <article class="tile span-5 reveal">
+          <div class="tile-head"><span class="tile-icon"><svg class="i"><use href="/icons.svg#i-compass"/></svg></span><h3 data-i18n="f1_title">按等级发现好素材</h3><span class="tile-num">01</span></div>
+          <div class="feature-visual" id="fv-discover"></div>
+        </article>
+        <article class="tile span-7 reveal">
+          <div class="tile-head"><span class="tile-icon"><svg class="i"><use href="/icons.svg#i-link"/></svg></span><h3 data-i18n="f2_title">粘贴链接，一键入库</h3><span class="tile-num">02</span></div>
+          <div class="feature-visual" id="fv-import"></div>
+        </article>
+        <article class="tile span-7 reveal">
+          <div class="tile-head"><span class="tile-icon"><svg class="i"><use href="/icons.svg#i-captions-off"/></svg></span><h3 data-i18n="f3_title">硬字幕也能随时遮</h3><span class="tile-num">03</span></div>
+          <div class="feature-visual" id="fv-blocker"></div>
+        </article>
+        <article class="tile span-5 reveal">
+          <div class="tile-head"><span class="tile-icon"><svg class="i"><use href="/icons.svg#i-wave"/></svg></span><h3 data-i18n="f4_title">逐句精听，只磨听不懂的</h3><span class="tile-num">04</span></div>
+          <div class="feature-visual" id="fv-studio"></div>
+        </article>
+        <article class="tile span-12 tile-wide reveal">
+          <div class="tile-head"><span class="tile-icon"><svg class="i"><use href="/icons.svg#i-wifi"/></svg></span><h3 data-i18n="f5_title">扫码配对，通勤离线听</h3><span class="tile-num">05</span></div>
+          <div class="feature-visual" id="fv-mirror"></div>
+        </article>
       </div>
-
-      <!-- 03 Subtitle Blocker -->
-      <div class="feature-row">
-        <div class="feature-copy">
-          <span class="feature-step">03 / BLOCKER</span>
-          <h3 class="feature-title" data-i18n="f3_title">硬字幕也能随时遮</h3>
-          <p class="feature-desc" data-i18n="f3_desc">可拖动的实时马赛克遮罩盖住内嵌字幕，听不懂时点一下再揭晓。</p>
-        </div>
-        <div class="feature-visual" id="fv-blocker"></div>
-      </div>
-
-      <!-- 04 Dual-Zone Studio -->
-      <div class="feature-row reverse">
-        <div class="feature-copy">
-          <span class="feature-step">04 / STUDIO</span>
-          <h3 class="feature-title" data-i18n="f4_title">逐句精听，只磨听不懂的</h3>
-          <p class="feature-desc" data-i18n="f4_desc">自动按语义切句，支持单句循环、逐词点开偷看与每句暂停。</p>
-        </div>
-        <div class="feature-visual" id="fv-studio"></div>
-      </div>
-
-      <!-- 05 Ear Mirror -->
-      <div class="feature-row">
-        <div class="feature-copy">
-          <span class="feature-step">05 / EAR MIRROR</span>
-          <h3 class="feature-title" data-i18n="f5_title">扫码配对，通勤离线听</h3>
-          <p class="feature-desc" data-i18n="f5_desc">同一 Wi-Fi 下局域网直连镜像，地铁无网也能随时掏出手机磨耳朵。</p>
-        </div>
-        <div class="feature-visual" id="fv-mirror"></div>
-      </div>
-
     </div>
   </section>
 
-  <!-- ── 4. Philosophy ── -->
-  <section class="philosophy-section" id="philosophy">
+  <!-- ── Philosophy ── -->
+  <section class="philosophy" id="philosophy">
+    <div class="container tenets">
+      <div class="tenet reveal">
+        <span class="tenet-icon"><svg class="i"><use href="/icons.svg#i-headphones"/></svg></span>
+        <h3 data-i18n="p1_title">先听懂，再开口</h3>
+        <p data-i18n="p1_desc">足量的可理解输入，是语言习得唯一的捷径。</p>
+      </div>
+      <div class="tenet reveal">
+        <span class="tenet-icon"><svg class="i"><use href="/icons.svg#i-shield"/></svg></span>
+        <h3 data-i18n="p2_title">你的素材只属于你</h3>
+        <p data-i18n="p2_desc">本地优先，免注册、无账号、零云端上传。</p>
+      </div>
+      <div class="tenet reveal">
+        <span class="tenet-icon"><svg class="i"><use href="/icons.svg#i-devices"/></svg></span>
+        <h3 data-i18n="p3_title">电脑精听，手机磨耳</h3>
+        <p data-i18n="p3_desc">桌面端负责导入与精练，手机端只管打开即听。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Download ── -->
+  <section class="download" id="download">
     <div class="container">
-      <div class="philosophy-head">
-        <span class="section-eyebrow">PHILOSOPHY</span>
-        <h2 class="section-title" data-i18n="phil_title">我们相信的三件事</h2>
-      </div>
-      <div class="tenets-grid">
-        <div class="tenet">
-          <span class="tenet-num">01</span>
-          <h3 class="tenet-title" data-i18n="p1_title">先听懂，再开口</h3>
-          <p class="tenet-desc" data-i18n="p1_desc">足量的可理解输入，是语言习得唯一的捷径。</p>
-        </div>
-        <div class="tenet">
-          <span class="tenet-num">02</span>
-          <h3 class="tenet-title" data-i18n="p2_title">你的素材只属于你</h3>
-          <p class="tenet-desc" data-i18n="p2_desc">本地优先，免注册、无账号、零云端上传。</p>
-        </div>
-        <div class="tenet">
-          <span class="tenet-num">03</span>
-          <h3 class="tenet-title" data-i18n="p3_title">电脑精听，手机磨耳</h3>
-          <p class="tenet-desc" data-i18n="p3_desc">桌面端负责导入与精练，手机端只管打开即听。</p>
+      <div class="cta-card reveal">
+        <div class="cta-glow" aria-hidden="true"></div>
+        <div class="rings small" aria-hidden="true"><i></i><i></i><i></i></div>
+        <img class="cta-logo" src="/favicon.svg" alt="" />
+        <h2 class="section-title" data-i18n="dl_title">现在开始，<span class="grad-text">用耳朵学。</span></h2>
+        <div class="platform-grid">
+          <a class="platform-btn" id="dl-mac-link" href="https://github.com/yuler/ear/releases/latest">
+            <svg class="i"><use href="/icons.svg#icon-mac"/></svg><strong>macOS</strong><span>Apple Silicon</span>
+          </a>
+          <a class="platform-btn" id="dl-win-link" href="https://github.com/yuler/ear/releases/latest">
+            <svg class="i"><use href="/icons.svg#icon-win"/></svg><strong>Windows</strong><span>10 / 11 · x64</span>
+          </a>
+          <a class="platform-btn" id="dl-linux-link" href="https://github.com/yuler/ear/releases/latest">
+            <svg class="i"><use href="/icons.svg#icon-linux"/></svg><strong>Linux</strong><span>x86_64</span>
+          </a>
+          <a class="platform-btn featured" href="https://testflight.apple.com/join/qCAcBV77" target="_blank" rel="noopener noreferrer">
+            <svg class="i"><use href="/icons.svg#i-phone"/></svg><strong>iPhone</strong><span>TestFlight</span>
+          </a>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ── 5. Download + 3-Step Onboarding ── -->
-  <section class="download-section" id="download">
-    <div class="container">
-      <div class="download-head">
-        <span class="section-eyebrow">GET STARTED</span>
-        <h2 class="section-title" data-i18n="dl_title">三步开始听懂英语</h2>
-      </div>
-
-      <div class="steps-row">
-        <div class="step-card">
-          <span class="step-index">1</span>
-          <div>
-            <strong data-i18n="s1_t">安装桌面端</strong>
-            <span data-i18n="s1_d">支持 macOS、Windows 与 Linux</span>
-          </div>
-        </div>
-        <div class="step-card">
-          <span class="step-index">2</span>
-          <div>
-            <strong data-i18n="s2_t">粘贴链接或挑素材</strong>
-            <span data-i18n="s2_d">自动下载视频并切分句子</span>
-          </div>
-        </div>
-        <div class="step-card">
-          <span class="step-index">3</span>
-          <div>
-            <strong data-i18n="s3_t">手机扫码配对</strong>
-            <span data-i18n="s3_d">同 Wi-Fi 自动镜像，通勤离线听</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="platform-grid">
-        <a class="platform-btn" id="dl-mac-link" href="https://github.com/yuler/ear/releases/latest">
-          <div class="platform-top">
-            <span class="platform-top-left"><svg width="16" height="16" fill="currentColor"><use href="/icons.svg#icon-mac"/></svg> macOS</span>
-            <span>↗</span>
-          </div>
-          <span class="platform-meta">Apple Silicon · macOS 12+</span>
-        </a>
-
-        <a class="platform-btn" id="dl-win-link" href="https://github.com/yuler/ear/releases/latest">
-          <div class="platform-top">
-            <span class="platform-top-left"><svg width="16" height="16" fill="currentColor"><use href="/icons.svg#icon-win"/></svg> Windows</span>
-            <span>↗</span>
-          </div>
-          <span class="platform-meta">Windows 10 / 11 · x64</span>
-        </a>
-
-        <a class="platform-btn" id="dl-linux-link" href="https://github.com/yuler/ear/releases/latest">
-          <div class="platform-top">
-            <span class="platform-top-left"><svg width="16" height="16" fill="currentColor"><use href="/icons.svg#icon-linux"/></svg> Linux</span>
-            <span>↗</span>
-          </div>
-          <span class="platform-meta">x86_64 · .tar.gz</span>
-        </a>
-
-        <a class="platform-btn featured" href="https://testflight.apple.com/join/qCAcBV77" target="_blank" rel="noopener noreferrer">
-          <div class="platform-top">
-            <span class="platform-top-left"><svg width="16" height="16" fill="currentColor"><use href="/icons.svg#icon-mac"/></svg> iOS Mirror</span>
-            <span>↗</span>
-          </div>
-          <span class="platform-meta" data-i18n="dl_ios_meta">TestFlight 免费体验</span>
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <!-- ── 6. FAQ (4 concise items) ── -->
-  <section class="faq-section" id="faq">
+  <!-- ── FAQ ── -->
+  <section class="faq" id="faq">
     <div class="container faq-inner">
-      <span class="section-eyebrow">FAQ</span>
       <h2 class="section-title" data-i18n="faq_title">常见问题</h2>
-
-      <details class="faq-item" open>
-        <summary><span data-i18n="faq_1_q">Ear 和 Ear Mirror 是什么关系？</span><span class="faq-chevron">⌄</span></summary>
-        <div class="faq-answer" data-i18n="faq_1_a">Ear 桌面端负责导入素材和遮字幕精听；Ear Mirror 是 iPhone 镜像端，只把电脑上的视频和字幕同步到手机，方便通勤离线听。</div>
-      </details>
-
-      <details class="faq-item">
-        <summary><span data-i18n="faq_2_q">需要注册账号或上传到云盘吗？</span><span class="faq-chevron">⌄</span></summary>
-        <div class="faq-answer" data-i18n="faq_2_a">不需要。所有文件存在你自己的设备里，手机与电脑在同一 Wi-Fi 下通过局域网直连同步。</div>
-      </details>
-
-      <details class="faq-item">
-        <summary><span data-i18n="faq_3_q">支持哪些语言和素材？</span><span class="faq-chevron">⌄</span></summary>
-        <div class="faq-answer" data-i18n="faq_3_a">支持导入 YouTube 链接与本地音视频字幕；内置 Discover 推荐库按 CEFR（英语）与 JLPT（日语）分级。</div>
-      </details>
-
-      <details class="faq-item">
-        <summary><span data-i18n="faq_4_q">免费且开源吗？</span><span class="faq-chevron">⌄</span></summary>
-        <div class="faq-answer" data-i18n="faq_4_a">完全免费且开源，采用 MIT 协议，全部源码公开在 GitHub。</div>
-      </details>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary><span data-i18n="faq_1_q">Ear 和 Ear Mirror 是什么关系？</span><svg class="i faq-chevron"><use href="/icons.svg#i-chevron-down"/></svg></summary>
+          <div class="faq-answer" data-i18n="faq_1_a">Ear 桌面端负责导入素材和遮字幕精听；Ear Mirror 是 iPhone 镜像端，把电脑上的视频和字幕同步到手机，通勤离线听。</div>
+        </details>
+        <details class="faq-item">
+          <summary><span data-i18n="faq_2_q">需要注册账号或上传到云盘吗？</span><svg class="i faq-chevron"><use href="/icons.svg#i-chevron-down"/></svg></summary>
+          <div class="faq-answer" data-i18n="faq_2_a">不需要。所有文件存在你自己的设备里，同一 Wi-Fi 下局域网直连同步。</div>
+        </details>
+        <details class="faq-item">
+          <summary><span data-i18n="faq_3_q">支持哪些语言和素材？</span><svg class="i faq-chevron"><use href="/icons.svg#i-chevron-down"/></svg></summary>
+          <div class="faq-answer" data-i18n="faq_3_a">支持 YouTube 链接与本地音视频字幕；内置推荐库按 CEFR（英语）与 JLPT（日语）分级。</div>
+        </details>
+        <details class="faq-item">
+          <summary><span data-i18n="faq_4_q">免费且开源吗？</span><svg class="i faq-chevron"><use href="/icons.svg#i-chevron-down"/></svg></summary>
+          <div class="faq-answer" data-i18n="faq_4_a">完全免费，MIT 协议开源，源码在 GitHub。</div>
+        </details>
+      </div>
     </div>
   </section>
 </main>
 
 <footer class="site-footer">
   <div class="container footer-inner">
-    <span data-i18n="footer_copy">Ear · 开源免费（MIT）</span>
+    <span class="footer-brand"><img class="brand-mark" src="/favicon.svg" alt="" /><span data-i18n="footer_copy">Ear · 开源免费（MIT）</span></span>
     <div class="footer-links">
-      <a href="https://github.com/yuler/ear" target="_blank" rel="noopener noreferrer">GitHub</a>
-      <a href="https://github.com/yuler/ear/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
-      <a href="https://testflight.apple.com/join/qCAcBV77" target="_blank" rel="noopener noreferrer">TestFlight</a>
+      <a href="https://github.com/yuler/ear" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="i"><use href="/icons.svg#icon-github"/></svg></a>
+      <a href="https://github.com/yuler/ear/releases/latest" target="_blank" rel="noopener noreferrer" aria-label="Releases"><svg class="i"><use href="/icons.svg#i-download"/></svg></a>
+      <a href="https://testflight.apple.com/join/qCAcBV77" target="_blank" rel="noopener noreferrer" aria-label="TestFlight"><svg class="i"><use href="/icons.svg#i-phone"/></svg></a>
     </div>
   </div>
 </footer>
@@ -366,6 +307,7 @@
 <script src="/i18n.js"></script>
 <script src="/features-ui.js"></script>
 <script src="/hero-sync.js"></script>
+<script src="/decor.js"></script>
 <script src="/main.js"></script>
 </body>
 </html>
