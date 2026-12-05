@@ -127,7 +127,7 @@ jobs:
         run: bash scripts/ios-test.sh
 
   web:
-    name: Web (Landing & Worker)
+    name: Web (Landing)
     needs: detect-changes
     if: needs.detect-changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -142,7 +142,7 @@ jobs:
 
       - name: Syntax Check
         run: |
-          for script in web/worker.js web/public/main.js web/public/i18n.js web/public/player-demo.js web/public/player-mock.js web/public/player-cursor.js web/public/player-controls.js; do
+          for script in web/public/main.js web/public/i18n.js web/public/player-demo.js web/public/player-mock.js web/public/player-cursor.js web/public/player-controls.js; do
             node --check "$script" || exit 1
           done
 

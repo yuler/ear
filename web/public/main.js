@@ -17,6 +17,12 @@ const $ = (id) => document.getElementById(id);
 window.$ = $;
 const state = window.state;
 
+// Static hosting (GitHub Pages): links default to the Releases page and are
+// upgraded to direct asset URLs once the GitHub API responds.
+const RELEASES_URL = "https://github.com/yuler/ear/releases/latest";
+const RELEASE_API = "https://api.github.com/repos/yuler/ear/releases/latest";
+const assetUrl = (os) => (state.assets && state.assets[os]) || RELEASES_URL;
+
 const OS_ICONS = {
   mac: '<svg width="18" height="18" fill="currentColor"><use href="/icons.svg#icon-mac"/></svg>',
   windows: '<svg width="18" height="18" fill="currentColor"><use href="/icons.svg#icon-win"/></svg>',
@@ -34,17 +40,17 @@ function initOsDetection() {
   if (!dlBtn || !dlText) return;
 
   if (/Macintosh|Mac OS X/i.test(ua)) {
-    dlBtn.href = "/download/mac";
+    dlBtn.href = assetUrl("mac");
     if (dlIcon) dlIcon.innerHTML = OS_ICONS.mac;
     dlText.textContent = state.lang === "en" ? "Download for macOS (Apple Silicon) ↗" : "下载 macOS 版 (Apple Silicon) ↗";
     dlBtn.setAttribute("data-en", "Download for macOS (Apple Silicon) ↗");
   } else if (/Windows/i.test(ua)) {
-    dlBtn.href = "/download/windows";
+    dlBtn.href = assetUrl("windows");
     if (dlIcon) dlIcon.innerHTML = OS_ICONS.windows;
     dlText.textContent = state.lang === "en" ? "Download for Windows (64-bit) ↗" : "下载 Windows 版 (64 位) ↗";
     dlBtn.setAttribute("data-en", "Download for Windows (64-bit) ↗");
   } else if (/Linux/i.test(ua) && !/Android/i.test(ua)) {
-    dlBtn.href = "/download/linux";
+    dlBtn.href = assetUrl("linux");
     if (dlIcon) dlIcon.innerHTML = OS_ICONS.linux;
     dlText.textContent = state.lang === "en" ? "Download for Linux (x64) ↗" : "下载 Linux 版 (x64) ↗";
     dlBtn.setAttribute("data-en", "Download for Linux (x64) ↗");
@@ -141,21 +147,29 @@ function speakText(text, rate = 1.0) {
 // ── 5. Interactive Desktop App Walkthrough & Video Practice ──
 // Sourced from /player-demo.js to keep concerns isolated and file tokens bounded.
 // ── 6. Dynamically Sync Latest Release ──
+function pickAssets(release) {
+  const assets = {};
+  for (const { name = "", browser_download_url: url } of release.assets || []) {
+    if (/macos.*\.zip$/i.test(name) || /\.dmg$/i.test(name)) assets.mac = url;
+    else if (/windows.*\.zip$/i.test(name) || /\.exe$/i.test(name)) assets.windows = url;
+    else if (/linux.*\.tar\.gz$/i.test(name) || /\.AppImage$/i.test(name)) assets.linux = url;
+  }
+  return assets;
+}
+
 async function syncLatestRelease() {
   try {
-    const res = await fetch("/api/latest");
+    const res = await fetch(RELEASE_API, { headers: { Accept: "application/vnd.github+json" } });
     if (!res.ok) return;
-    const data = await res.json();
-    if (data && data.tag) {
-      const macLink = $("dl-mac-link");
-      const winLink = $("dl-win-link");
-      const linuxLink = $("dl-linux-link");
-      if (macLink && data.assets?.mac) macLink.href = data.assets.mac;
-      if (winLink && data.assets?.windows) winLink.href = data.assets.windows;
-      if (linuxLink && data.assets?.linux) linuxLink.href = data.assets.linux;
+    state.assets = pickAssets(await res.json());
+    const links = { mac: "dl-mac-link", windows: "dl-win-link", linux: "dl-linux-link" };
+    for (const [os, id] of Object.entries(links)) {
+      const el = $(id);
+      if (el && state.assets[os]) el.href = state.assets[os];
     }
+    initOsDetection();
   } catch (err) {
-    // Keep standard fallback links
+    // Keep Releases page fallback links
   }
 }
 
