@@ -21,6 +21,7 @@ import { installAppMenu, setupWindowChrome } from "./appWindow";
 import { isLinkText, type ClipboardVideoPreview } from "./clipboard";
 import { isDevMode } from "./env";
 import { deleteEntry, listEntriesSafe, writeEntry } from "./library/index";
+import { backfillMissingPosters } from "./library/poster";
 import { mediaRoot, openDirectory } from "./library/paths";
 import { backfillVideoDimensions, needsDimensionProbe } from "./library/probe";
 import { queryDiskSpace, type DiskSpaceInfo } from "./library/storage";
@@ -159,6 +160,18 @@ function App() {
   });
   void listEntriesSafe().then((entries) => {
     savedEntries.set(entries);
+    void backfillMissingPosters(entries, async (updated) => {
+      if (unmounted) return;
+      // Re-read before writing so a mid-backfill delete/update is not overwritten
+      // by the startup snapshot that backfill captured.
+      const current = savedEntries().find((e) => e.videoId === updated.videoId);
+      if (!current) return;
+      const next = { ...current, posterPath: updated.posterPath };
+      await writeEntry(next).catch(() => {});
+      savedEntries.update((list) =>
+        list.map((e) => (e.videoId === updated.videoId ? { ...e, posterPath: updated.posterPath } : e)),
+      );
+    });
   });
 
   // Probe dimensions once for legacy local videos missing videoWidth/videoHeight

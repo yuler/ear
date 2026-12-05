@@ -14,6 +14,7 @@ import {
   entryDir,
   entryMetaFile,
   libraryRoot,
+  posterFile,
   videoFile,
 } from "./paths";
 
@@ -33,14 +34,24 @@ export function pruneMissingPaths(
     entry.audioPath && fileExists(entry.audioPath) ? entry.audioPath : null;
   const videoPath =
     entry.videoPath && fileExists(entry.videoPath) ? entry.videoPath : null;
+  const posterPath =
+    entry.posterPath && fileExists(entry.posterPath) ? entry.posterPath : null;
   if (
     captionsPath === entry.captionsPath &&
     audioPath === entry.audioPath &&
-    videoPath === entry.videoPath
+    videoPath === entry.videoPath &&
+    posterPath === (entry.posterPath ?? null)
   ) {
     return entry;
   }
-  return { ...entry, captionsPath, audioPath, videoPath, updatedAt: Date.now() };
+  return {
+    ...entry,
+    captionsPath,
+    audioPath,
+    videoPath,
+    posterPath,
+    updatedAt: Date.now(),
+  };
 }
 
 export function normalizeEntry(raw: Partial<LibraryEntry> & { videoId: string }): LibraryEntry {
@@ -68,6 +79,7 @@ export function normalizeEntry(raw: Partial<LibraryEntry> & { videoId: string })
       typeof raw.thumbnailUrl === "string" && raw.thumbnailUrl
         ? raw.thumbnailUrl
         : `https://i.ytimg.com/vi/${raw.videoId}/hqdefault.jpg`,
+    posterPath: typeof raw.posterPath === "string" ? raw.posterPath : null,
     site: "YouTube",
     state,
     captionsPath,
@@ -313,6 +325,14 @@ export async function refreshEntry(
     : false;
   const audioOk = entry.audioPath ? await exists(entry.audioPath) : false;
   const videoOk = entry.videoPath ? await exists(entry.videoPath) : false;
+  const fallbackPoster = posterFile(videoId);
+  const resolvedPosterPath =
+    entry.posterPath && (await exists(entry.posterPath))
+      ? entry.posterPath
+      : (await exists(fallbackPoster))
+        ? fallbackPoster
+        : null;
+  const posterOk = Boolean(resolvedPosterPath);
 
   // Stale/orphaned entry cleanup:
   // If the entry had local media (or was ready) but has no media file on disk
@@ -324,10 +344,16 @@ export async function refreshEntry(
     return null;
   }
 
-  const pruned = pruneMissingPaths(entry, (p) => {
-    if (p === entry.captionsPath) return captionsOk;
-    if (p === entry.audioPath) return audioOk;
-    if (p === entry.videoPath) return videoOk;
+  const withPoster =
+    resolvedPosterPath !== (entry.posterPath ?? null)
+      ? { ...entry, posterPath: resolvedPosterPath }
+      : entry;
+
+  const pruned = pruneMissingPaths(withPoster, (p) => {
+    if (p === withPoster.captionsPath) return captionsOk;
+    if (p === withPoster.audioPath) return audioOk;
+    if (p === withPoster.videoPath) return videoOk;
+    if (p === withPoster.posterPath) return posterOk;
     return false;
   });
 

@@ -35,6 +35,10 @@ export function captionsFile(videoId: string): string {
   return join(entryDir(videoId), "captions.json");
 }
 
+export function posterFile(videoId: string): string {
+  return join(entryDir(videoId), "poster.jpg");
+}
+
 /** Local video under the media root, named by video id. */
 export function videoFile(
   videoId: string,

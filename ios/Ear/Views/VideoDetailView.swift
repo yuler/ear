@@ -15,6 +15,7 @@ struct VideoDetailView: View {
 
     @State private var player = AVPlayer()
     @State private var audioController = AudioSessionController()
+    @State private var pipController = PlayerPiPController()
     @State private var timeObserver: Any?
     @State private var endObserver: NSObjectProtocol?
 
@@ -117,6 +118,8 @@ struct VideoDetailView: View {
                         blockerEnabled: studyState.blockerEnabled,
                         blockerRect: studyState.blockerRect,
                         stageSize: CGSize(width: layout.videoWidth, height: layout.videoHeight),
+                        topSafeArea: geo.safeAreaInsets.top,
+                        pipController: pipController,
                         showLayoutToggle: layout.canToggleLayout,
                         layoutMode: layout.mode,
                         theme: theme,
@@ -125,6 +128,7 @@ struct VideoDetailView: View {
                         onTogglePlay: { togglePlay() },
                         onSeek: { seek(to: $0) },
                         onToggleMute: { toggleMute() },
+                        onTogglePiP: { pipController.togglePiP() },
                         onFullscreen: { fullscreenPresented = true },
                         onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
                         onChangeSentenceLength: { changeSentenceLength($0) },
@@ -285,6 +289,16 @@ struct VideoDetailView: View {
         audioController.onNextSentence = { nextSentence() }
         audioController.activate()
 
+        pipController.onPlaybackStateChange = { playing in
+            if playing != isPlaying {
+                isPlaying = playing
+                if !playing {
+                    saveLastPosition()
+                }
+                updateNowPlaying()
+            }
+        }
+
         let interval = CMTime(seconds: 0.08, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [self] time in
             Task { @MainActor in
@@ -330,9 +344,18 @@ struct VideoDetailView: View {
             }
         }
         updateNowPlaying()
+
+        // Auto-play on enter once media is loaded.
+        if !Task.isCancelled {
+            clipEndMs = sentencePause ? currentSentence?.endMs : nil
+            isPlaying = true
+            player.playImmediately(atRate: Float(rate.rawValue))
+            updateNowPlaying()
+        }
     }
 
     private func teardownPlayer() {
+        pipController.detach()
         player.pause()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)

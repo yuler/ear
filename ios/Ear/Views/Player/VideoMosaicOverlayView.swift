@@ -15,6 +15,7 @@ struct VideoMosaicSurfaceView: UIViewRepresentable {
     let blockerRect: SubtitleBlockerRect
     let containerSize: CGSize
     var intensity: Double = VideoMosaicMath.defaultIntensity
+    var overlayTopInset: CGFloat = 0
 
     func makeUIView(context: Context) -> MosaicCanvasUIView {
         let view = MosaicCanvasUIView()
@@ -22,7 +23,8 @@ struct VideoMosaicSurfaceView: UIViewRepresentable {
             player: player,
             blockerRect: blockerRect,
             containerSize: containerSize,
-            intensity: intensity
+            intensity: intensity,
+            overlayTopInset: overlayTopInset
         )
         return view
     }
@@ -32,7 +34,8 @@ struct VideoMosaicSurfaceView: UIViewRepresentable {
             player: player,
             blockerRect: blockerRect,
             containerSize: containerSize,
-            intensity: intensity
+            intensity: intensity,
+            overlayTopInset: overlayTopInset
         )
     }
 
@@ -58,6 +61,7 @@ final class MosaicCanvasUIView: UIView {
     private var blockerRect: SubtitleBlockerRect = .defaultRect
     private var containerSize: CGSize = .zero
     private var intensity: Double = VideoMosaicMath.defaultIntensity
+    private var overlayTopInset: CGFloat = 0
     private var videoOrientation: CGImagePropertyOrientation = .up
     private var lastPixelBuffer: CVPixelBuffer?
     private var needsRerender = true
@@ -106,16 +110,19 @@ final class MosaicCanvasUIView: UIView {
         player: AVPlayer,
         blockerRect: SubtitleBlockerRect,
         containerSize: CGSize,
-        intensity: Double
+        intensity: Double,
+        overlayTopInset: CGFloat = 0
     ) {
         let geometryChanged =
             self.blockerRect != blockerRect ||
             self.containerSize != containerSize ||
-            self.intensity != intensity
+            self.intensity != intensity ||
+            self.overlayTopInset != overlayTopInset
 
         self.blockerRect = blockerRect
         self.containerSize = containerSize
         self.intensity = intensity
+        self.overlayTopInset = overlayTopInset
 
         if observedPlayer !== player {
             attachPlayer(player)
@@ -252,7 +259,8 @@ final class MosaicCanvasUIView: UIView {
             blockerRect: blockerRect,
             containerSize: containerSize,
             videoExtent: source.extent,
-            intensity: intensity
+            intensity: intensity,
+            overlayTopInset: overlayTopInset
         ) else {
             CATransaction.begin()
             CATransaction.setDisableActions(true)

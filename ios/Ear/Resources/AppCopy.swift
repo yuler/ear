@@ -192,6 +192,7 @@ public struct AppCopy: Sendable {
     public var tapToReveal: String { t("tap_to_reveal") }
     public var mediaUnavailable: String { t("media_unavailable") }
     public var fullscreen: String { t("fullscreen") }
+    public var pictureInPicture: String { t("pictureInPicture") }
     public var back: String { t("back") }
     public var play: String { t("play") }
     public var pause: String { t("pause") }

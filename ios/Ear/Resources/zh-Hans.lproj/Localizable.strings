@@ -42,6 +42,7 @@
 "edit_note" = "编辑笔记";
 "expand" = "展开";
 "fullscreen" = "全屏播放";
+"pictureInPicture" = "画中画";
 "general_section" = "通用";
 "grid_view" = "网格";
 "hero_remaining_only" = "约剩 %lld 分钟";

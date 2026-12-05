@@ -82,11 +82,11 @@ final class MirrorFileStoreTests: XCTestCase {
         let capsPath = try await store.writeCaptions(videoId: "vid_meta_1", title: "Desktop Aligned Video", data: Data("{}".utf8))
         XCTAssertEqual(capsPath, "subtitles/Desktop Aligned Video [vid_meta_1].json")
 
-        let thumbName = try await store.writeThumbnail(videoId: "vid_meta_1", data: Data([0xFF, 0xD8, 0xFF]))
-        XCTAssertEqual(thumbName, "thumb.jpg")
+        let thumbName = try await store.writeThumbnail(videoId: "vid_meta_1", title: "Desktop Aligned Video", data: Data([0xFF, 0xD8, 0xFF]))
+        XCTAssertEqual(thumbName, "posters/Desktop Aligned Video [vid_meta_1].jpg")
         let thumbURL = await store.thumbnailURL(videoId: "vid_meta_1", fileName: thumbName)
         XCTAssertNotNil(thumbURL)
-        XCTAssertEqual(thumbURL?.pathComponents.suffix(3), ["library", "vid_meta_1", "thumb.jpg"])
+        XCTAssertEqual(thumbURL?.pathComponents.suffix(2), ["posters", "Desktop Aligned Video [vid_meta_1].jpg"])
 
         let study = VideoStudyState(
             bookmarkedIndices: [0, 3],
@@ -153,12 +153,15 @@ final class MirrorFileStoreTests: XCTestCase {
             videoId: "vid_meta_1",
             localFileName: mediaName,
             captionsFileName: capsPath,
+            thumbnailFileName: thumbName,
             preserveStudyState: true
         )
         let missingMedia = await store.mediaURL(videoId: "vid_meta_1", fileName: mediaName)
         XCTAssertNil(missingMedia)
         let missingCaps = await store.readCaptions(videoId: "vid_meta_1", fileName: capsPath)
         XCTAssertNil(missingCaps)
+        let missingThumb = await store.thumbnailURL(videoId: "vid_meta_1", fileName: thumbName)
+        XCTAssertNil(missingThumb)
 
         let preservedStudy = await store.loadStudyState(videoId: "vid_meta_1")
         XCTAssertEqual(preservedStudy.bookmarkedIndices, [0, 3])
@@ -341,4 +344,74 @@ final class MirrorFileStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: mediaURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: capsURL.path))
     }
+
+    func testLoadStatePreservesAppStateWhenCatalogOmitsHasPoster() async throws {
+        let store = DiskMirrorFileStore(rootURL: tempRoot)
+        // Old state.json shape: catalogs present, RemoteCatalogItem lacks `hasPoster`.
+        // Missing that field must not wipe paired Macs, settings, or study progress.
+        let oldStateJSON = """
+        {
+          "settings": {
+            "appearance": "dark",
+            "language": "en",
+            "backgroundSync": false,
+            "libraryViewMode": "list"
+          },
+          "macs": [
+            {
+              "id": "mac-1",
+              "name": "Studio Mac",
+              "shortName": "SM",
+              "transport": "lan",
+              "host": "192.168.1.10",
+              "port": 8787,
+              "deviceId": "device-1",
+              "pairedAt": 1700000000000
+            }
+          ],
+          "catalogs": {
+            "mac-1": [
+              {
+                "videoId": "vid_old",
+                "title": "Legacy Lesson",
+                "thumbnailUrl": "",
+                "sizeBytes": 2048,
+                "mediaExt": "mp4",
+                "mimeType": "video/mp4",
+                "hasCaptions": false,
+                "updatedAt": 1700000001000
+              }
+            ]
+          },
+          "removedItems": {},
+          "studyProgress": {
+            "vid_old": {
+              "lastOpenedAt": 1700000010000,
+              "lastPositionSec": 12.5,
+              "durationSec": 90,
+              "lastSentenceIndex": 3,
+              "totalSentences": 20
+            }
+          }
+        }
+        """
+        let stateURL = tempRoot.appendingPathComponent("state.json")
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        try Data(oldStateJSON.utf8).write(to: stateURL)
+
+        let loaded = await store.loadState()
+        XCTAssertEqual(loaded.settings.appearance, .dark)
+        XCTAssertEqual(loaded.settings.language, .en)
+        XCTAssertEqual(loaded.settings.backgroundSync, false)
+        XCTAssertEqual(loaded.settings.libraryViewMode, .list)
+        XCTAssertEqual(loaded.macs.count, 1)
+        XCTAssertEqual(loaded.macs.first?.id, "mac-1")
+        XCTAssertEqual(loaded.macs.first?.name, "Studio Mac")
+        XCTAssertEqual(loaded.studyProgress["vid_old"]?.lastSentenceIndex, 3)
+        XCTAssertEqual(loaded.studyProgress["vid_old"]?.lastPositionSec, 12.5)
+        let catalogItem = try XCTUnwrap(loaded.catalogs["mac-1"]?.first)
+        XCTAssertEqual(catalogItem.videoId, "vid_old")
+        XCTAssertEqual(catalogItem.hasPoster, false)
+    }
+
 }

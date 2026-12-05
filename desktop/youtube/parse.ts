@@ -13,11 +13,15 @@ import type {
 
 export { earBinaryCandidates, type ParseProgressEvent };
 
-/** Resolve 16:9 poster URL for a YouTube video (uses explicit thumbnailUrl or falls back to hqdefault.jpg). */
+/** Resolve 16:9 poster URL for a video (prefers local posterPath, then thumbnailUrl, then YouTube hqdefault.jpg). */
 export function videoPosterUrl(
   videoId: string,
   thumbnailUrl?: string | null,
+  posterPath?: string | null,
 ): string {
+  if (typeof posterPath === "string" && posterPath.trim().length > 0) {
+    return posterPath.trim();
+  }
   if (typeof thumbnailUrl === "string" && thumbnailUrl.trim().length > 0) {
     return thumbnailUrl.trim();
   }

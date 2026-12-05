@@ -7,11 +7,13 @@ private actor MockMirrorAPI: MirrorAPIClientProtocol {
     var catalogItems: [RemoteCatalogItem] = []
     var mediaByVideoId: [String: Data] = [:]
     var captionsByVideoId: [String: Data] = [:]
+    var postersByVideoId: [String: Data] = [:]
     var thumbnailsByUrl: [String: Data] = [:]
 
     func setCatalog(_ items: [RemoteCatalogItem]) { catalogItems = items }
     func setMedia(_ data: Data, for videoId: String) { mediaByVideoId[videoId] = data }
     func setCaptions(_ data: Data, for videoId: String) { captionsByVideoId[videoId] = data }
+    func setPoster(_ data: Data, for videoId: String) { postersByVideoId[videoId] = data }
     func setThumbnail(_ data: Data, for url: String) { thumbnailsByUrl[url] = data }
     func setUnpaired(_ value: Bool) { shouldReturnUnpaired = value }
 
@@ -47,6 +49,10 @@ private actor MockMirrorAPI: MirrorAPIClientProtocol {
 
     func fetchCaptions(mac: PairedMac, token: String, videoId: String) async throws -> Data? {
         captionsByVideoId[videoId]
+    }
+
+    func fetchPoster(mac: PairedMac, token: String, videoId: String) async throws -> Data? {
+        postersByVideoId[videoId]
     }
 
     func fetchThumbnail(urlString: String) async -> Data? {
@@ -101,12 +107,14 @@ final class MirrorEngineTests: XCTestCase {
                 mediaExt: "mp4",
                 mimeType: "video/mp4",
                 hasCaptions: true,
+                hasPoster: true,
                 createdAt: 900,
                 updatedAt: 1000
             )
         ])
         await api.setMedia(payload, for: "v1")
         await api.setCaptions(captions, for: "v1")
+        await api.setPoster(thumbBytes, for: "v1")
         await api.setThumbnail(thumbBytes, for: thumbUrl)
 
         let files = DiskMirrorFileStore(rootURL: tempRoot)
@@ -133,7 +141,7 @@ final class MirrorEngineTests: XCTestCase {
         XCTAssertEqual(engine.localItems["v1"]?.quality, "1080p")
         XCTAssertEqual(engine.localItems["v1"]?.subtitleLabel, "English · 人工")
         XCTAssertEqual(engine.localItems["v1"]?.subtitleIsAuto, false)
-        XCTAssertEqual(engine.localItems["v1"]?.thumbnailFileName, "thumb.jpg")
+        XCTAssertEqual(engine.localItems["v1"]?.thumbnailFileName, "posters/Listening Lesson 1 [v1].jpg")
         XCTAssertEqual(engine.localItems["v1"]?.createdAt, 900)
 
         let viewItem = try XCTUnwrap(engine.library.first(where: { $0.videoId == "v1" }))

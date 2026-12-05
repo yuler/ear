@@ -170,6 +170,7 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
     public let mediaExt: String
     public let mimeType: String
     public let hasCaptions: Bool
+    public let hasPoster: Bool
     public let createdAt: Int64?
     public let updatedAt: Int64
 
@@ -192,6 +193,7 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         mediaExt: String = "mp4",
         mimeType: String = "video/mp4",
         hasCaptions: Bool = false,
+        hasPoster: Bool = false,
         createdAt: Int64? = nil,
         updatedAt: Int64 = 0
     ) {
@@ -211,8 +213,39 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         self.mediaExt = mediaExt
         self.mimeType = mimeType
         self.hasCaptions = hasCaptions
+        self.hasPoster = hasPoster
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case videoId, title, thumbnailUrl, url, site, durationMs
+        case videoWidth, videoHeight, sizeBytes, contentSha256, quality
+        case subtitleLabel, subtitleIsAuto, mediaExt, mimeType
+        case hasCaptions, hasPoster, createdAt, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.videoId = try c.decode(String.self, forKey: .videoId)
+        self.title = try c.decode(String.self, forKey: .title)
+        self.thumbnailUrl = try c.decodeIfPresent(String.self, forKey: .thumbnailUrl) ?? ""
+        self.url = try c.decodeIfPresent(String.self, forKey: .url)
+        self.site = try c.decodeIfPresent(String.self, forKey: .site)
+        self.durationMs = try c.decodeIfPresent(Int.self, forKey: .durationMs)
+        self.videoWidth = try c.decodeIfPresent(Int.self, forKey: .videoWidth)
+        self.videoHeight = try c.decodeIfPresent(Int.self, forKey: .videoHeight)
+        self.sizeBytes = try c.decode(Int64.self, forKey: .sizeBytes)
+        self.contentSha256 = try c.decodeIfPresent(String.self, forKey: .contentSha256)
+        self.quality = try c.decodeIfPresent(String.self, forKey: .quality)
+        self.subtitleLabel = try c.decodeIfPresent(String.self, forKey: .subtitleLabel)
+        self.subtitleIsAuto = try c.decodeIfPresent(Bool.self, forKey: .subtitleIsAuto)
+        self.mediaExt = try c.decodeIfPresent(String.self, forKey: .mediaExt) ?? "mp4"
+        self.mimeType = try c.decodeIfPresent(String.self, forKey: .mimeType) ?? "video/mp4"
+        self.hasCaptions = try c.decodeIfPresent(Bool.self, forKey: .hasCaptions) ?? false
+        self.hasPoster = try c.decodeIfPresent(Bool.self, forKey: .hasPoster) ?? false
+        self.createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt)
+        self.updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? 0
     }
 }
 

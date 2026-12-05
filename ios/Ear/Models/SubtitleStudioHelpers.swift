@@ -354,29 +354,66 @@ public enum VideoMosaicMath {
         )
     }
 
-    /// Map a percentage-based `SubtitleBlockerRect` in `containerSize` (top-left origin)
-    /// into the underlying video's Core Image pixel coordinates (bottom-left origin)
-    /// and compute the mosaic block scale matching desktop's 80% intensity.
+    /// Compute the aspect-fill display rect of a video inside `containerSize`
+    /// (matches `AVPlayerLayer` `.resizeAspectFill`). The rect may extend
+    /// outside the container on the cropped axis.
+    public static func aspectFillRect(videoSize: CGSize, in containerSize: CGSize) -> CGRect {
+        guard videoSize.width > 0, videoSize.height > 0,
+              containerSize.width > 0, containerSize.height > 0 else {
+            return .zero
+        }
+        let scale = max(containerSize.width / videoSize.width, containerSize.height / videoSize.height)
+        let w = videoSize.width * scale
+        let h = videoSize.height * scale
+        return CGRect(
+            x: (containerSize.width - w) * 0.5,
+            y: (containerSize.height - h) * 0.5,
+            width: w,
+            height: h
+        )
+    }
+
+    /// Map a percentage-based `SubtitleBlockerRect` in the overlay's `containerSize`
+    /// (top-left origin) into the underlying video's Core Image pixel coordinates
+    /// (bottom-left origin) and compute the mosaic block scale matching desktop's
+    /// 80% intensity.
+    ///
+    /// The inline player uses `.resizeAspectFill` against the full visual stage
+    /// (overlay height + `overlayTopInset` top bleed). Blocker percentages stay in
+    /// overlay coordinates; this converts them into the visual stage before cropping.
     public static func cropMapping(
         blockerRect: SubtitleBlockerRect,
         containerSize: CGSize,
         videoExtent: CGRect,
-        intensity: Double = defaultIntensity
+        intensity: Double = defaultIntensity,
+        overlayTopInset: CGFloat = 0
     ) -> VideoMosaicCropMapping? {
-        guard containerSize.width > 0, containerSize.height > 0,
+        let inset = max(0, overlayTopInset)
+        let visualSize = CGSize(
+            width: containerSize.width,
+            height: containerSize.height + inset
+        )
+        guard visualSize.width > 0, visualSize.height > 0,
               videoExtent.width > 0, videoExtent.height > 0 else {
             return nil
         }
 
-        let blockerFrame = CGRect(
+        let blockerFrameInOverlay = CGRect(
             x: containerSize.width * CGFloat(blockerRect.x / 100.0),
             y: containerSize.height * CGFloat(blockerRect.y / 100.0),
             width: max(1, containerSize.width * CGFloat(blockerRect.width / 100.0)),
             height: max(1, containerSize.height * CGFloat(blockerRect.height / 100.0))
         )
+        let blockerFrame = CGRect(
+            x: blockerFrameInOverlay.minX,
+            y: blockerFrameInOverlay.minY + inset,
+            width: blockerFrameInOverlay.width,
+            height: blockerFrameInOverlay.height
+        )
 
-        let displayRect = aspectFitRect(videoSize: videoExtent.size, in: containerSize)
-        let intersection = blockerFrame.intersection(displayRect)
+        let displayRect = aspectFillRect(videoSize: videoExtent.size, in: visualSize)
+        let visibleDisplay = displayRect.intersection(CGRect(origin: .zero, size: visualSize))
+        let intersection = blockerFrame.intersection(visibleDisplay)
         guard !intersection.isNull, intersection.width >= 1, intersection.height >= 1 else {
             return nil
         }

@@ -65,6 +65,7 @@ extension MirrorEngine {
                     videoId: videoId,
                     localFileName: existing.localFileName,
                     captionsFileName: existing.captionsFileName,
+                    thumbnailFileName: existing.thumbnailFileName,
                     preserveStudyState: true
                 )
                 offset = 0
@@ -129,9 +130,15 @@ extension MirrorEngine {
             }
 
             var thumbnailFileName: String?
-            if !remote.thumbnailUrl.isEmpty,
-               let thumbData = await api.fetchThumbnail(urlString: remote.thumbnailUrl) {
-                thumbnailFileName = try? await files.writeThumbnail(videoId: videoId, data: thumbData)
+            var posterData: Data? = try? await api.fetchPoster(mac: mac, token: token, videoId: videoId)
+            if posterData == nil, !remote.thumbnailUrl.isEmpty {
+                posterData = await api.fetchThumbnail(urlString: remote.thumbnailUrl)
+            }
+            if posterData == nil, let localMediaURL = await files.mediaURL(videoId: videoId, fileName: finalFileName) {
+                posterData = await PosterFrameExtractor.extractJPEG(from: localMediaURL)
+            }
+            if let posterData {
+                thumbnailFileName = try? await files.writeThumbnail(videoId: videoId, title: remote.title, data: posterData)
             }
 
             let readyRecord = LocalItemRecord(
@@ -185,6 +192,7 @@ extension MirrorEngine {
                 videoId: videoId,
                 localFileName: existing?.localFileName,
                 captionsFileName: existing?.captionsFileName,
+                thumbnailFileName: existing?.thumbnailFileName,
                 preserveStudyState: true
             )
             localItems.removeValue(forKey: videoId)

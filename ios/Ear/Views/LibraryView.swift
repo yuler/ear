@@ -189,26 +189,28 @@ struct LibraryView: View {
                 }
             }
         } else {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if !isUnpairedEmpty {
+            if !isUnpairedEmpty {
+                ToolbarItem(placement: .topBarLeading) {
                     Button {
                         pairSheetMode = .scanner
                     } label: {
                         Image(systemName: "qrcode.viewfinder")
                     }
                     .accessibilityLabel(copy.scanToPair)
+                }
+            }
 
-                    if !libraryItems.isEmpty {
-                        Button {
-                            withAnimation(.snappy) {
-                                selectionMode = true
-                                selectedIds = []
-                            }
-                        } label: {
-                            Image(systemName: "checklist")
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if !isUnpairedEmpty && !libraryItems.isEmpty {
+                    Button {
+                        withAnimation(.snappy) {
+                            selectionMode = true
+                            selectedIds = []
                         }
-                        .accessibilityLabel(copy.batchSelectLabel)
+                    } label: {
+                        Image(systemName: "checklist")
                     }
+                    .accessibilityLabel(copy.batchSelectLabel)
                 }
 
                 Button {

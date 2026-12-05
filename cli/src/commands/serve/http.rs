@@ -1,4 +1,4 @@
-use crate::commands::serve::catalog::MediaCatalog;
+use crate::commands::serve::catalog::{poster_mime_for_path, MediaCatalog};
 use crate::commands::serve::state::{MirrorState, PairError, ServerSnapshot};
 use serde::Deserialize;
 use serde_json::json;
@@ -339,6 +339,22 @@ fn handle_video_asset(
                 return;
             };
             let _ = write_bytes(stream, 200, "OK", "application/json; charset=utf-8", &bytes);
+        }
+        "poster" => {
+            let Some(p) = catalog.resolve_poster(video_id) else {
+                let _ = write_json(stream, 404, "Not Found", &json!({ "error": "no_poster" }));
+                return;
+            };
+            let Ok(bytes) = std::fs::read(&p) else {
+                let _ = write_json(
+                    stream,
+                    500,
+                    "Internal Server Error",
+                    &json!({ "error": "read_failed" }),
+                );
+                return;
+            };
+            let _ = write_bytes(stream, 200, "OK", poster_mime_for_path(&p), &bytes);
         }
         "media" => {
             let Some(m) = catalog.resolve_media(video_id) else {

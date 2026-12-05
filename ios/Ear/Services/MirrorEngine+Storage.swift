@@ -11,6 +11,7 @@ extension MirrorEngine {
         for videoId in missing {
             guard var rec = localItems[videoId], rec.state == .ready else { continue }
             let oldCaps = rec.captionsFileName
+            let oldThumb = rec.thumbnailFileName
             rec.state = .removed
             rec.downloadedBytes = 0
             rec.localFileName = nil
@@ -21,6 +22,7 @@ extension MirrorEngine {
                 videoId: videoId,
                 localFileName: nil,
                 captionsFileName: oldCaps,
+                thumbnailFileName: oldThumb,
                 preserveStudyState: true
             )
         }
@@ -36,7 +38,7 @@ extension MirrorEngine {
         priorityQueue.removeAll { $0 == videoId }
 
         let before = localItems[videoId]
-        pendingDeleteFileRefs[videoId] = (before?.localFileName, before?.captionsFileName)
+        pendingDeleteFileRefs[videoId] = (before?.localFileName, before?.captionsFileName, before?.thumbnailFileName)
 
         let existing = before ?? library.first(where: { $0.videoId == videoId }).map { item in
             LocalItemRecord(
@@ -92,6 +94,7 @@ extension MirrorEngine {
             videoId: videoId,
             localFileName: refs?.localFileName,
             captionsFileName: refs?.captionsFileName,
+            thumbnailFileName: refs?.thumbnailFileName,
             preserveStudyState: true
         )
         await refreshAvailableDeviceBytes()
@@ -104,11 +107,11 @@ extension MirrorEngine {
         priorityQueue.removeAll()
         pendingDeleteFileRefs.removeAll()
 
-        var toDelete: [(videoId: String, localFileName: String?, captionsFileName: String?)] = []
+        var toDelete: [(videoId: String, localFileName: String?, captionsFileName: String?, thumbnailFileName: String?)] = []
 
         // Only clear ready/partial downloads. Queued/away catalog items stay eligible for auto-sync.
         for (videoId, existing) in localItems where existing.state == .ready || existing.state == .partial {
-            toDelete.append((videoId, existing.localFileName, existing.captionsFileName))
+            toDelete.append((videoId, existing.localFileName, existing.captionsFileName, existing.thumbnailFileName))
 
             var removed = existing
             removed.state = .removed
@@ -124,6 +127,7 @@ extension MirrorEngine {
                 videoId: entry.videoId,
                 localFileName: entry.localFileName,
                 captionsFileName: entry.captionsFileName,
+                thumbnailFileName: entry.thumbnailFileName,
                 preserveStudyState: true
             )
         }
