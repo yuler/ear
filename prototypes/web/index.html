@@ -1,0 +1,79 @@
+<!doctype html>
+<!--
+  WEBSITE LAYOUT WIREFRAME PROTOTYPES (abstract block placeholders only).
+  Three layout paradigms for Ear (Desktop) + Ear Mirror (Mobile) unified listening loop.
+  Modular files: base.css, layouts.css, variant-a.js, variant-b.js, variant-c.js, app.js.
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ear + Ear Mirror · 官网线框原型（3 套抽象方案）</title>
+  <link rel="stylesheet" href="./base.css" />
+  <link rel="stylesheet" href="./layouts.css" />
+</head>
+<body>
+  <header class="gal-bar">
+    <div class="gal-brand">
+      <h1>Ear + Ear Mirror · 官网线框原型</h1>
+      <span class="gal-badge">Block Wireframe</span>
+    </div>
+
+    <div class="gal-controls">
+      <div class="ctrl-group">
+        <span class="ctrl-label">方案</span>
+        <div class="seg" data-control="variant" role="tablist" aria-label="官网布局方案">
+          <button data-val="a" class="on" role="tab" aria-selected="true">A · 线性叙事</button>
+          <button data-val="b" role="tab" aria-selected="false">B · Bento 网格</button>
+          <button data-val="c" role="tab" aria-selected="false">C · 编辑分镜</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <span class="ctrl-label">视口</span>
+        <div class="seg" data-control="viewport">
+          <button data-val="desktop" class="on">桌面 1200</button>
+          <button data-val="mobile">手机 390</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <span class="ctrl-label">说明</span>
+        <div class="seg" data-control="notes">
+          <button data-val="show" class="on">显示意图</button>
+          <button data-val="hide">纯色块</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="meta-strip">
+    <div class="meta-main" id="variant-meta"></div>
+    <div class="legend" aria-label="语义色块图例">
+      <span class="lg"><i class="sw sw-hero"></i>首屏/主张</span>
+      <span class="lg"><i class="sw sw-desktop"></i>Ear 桌面端</span>
+      <span class="lg"><i class="sw sw-sync"></i>局域网镜像</span>
+      <span class="lg"><i class="sw sw-mirror"></i>Ear Mirror</span>
+      <span class="lg"><i class="sw sw-player"></i>播放器/字幕</span>
+      <span class="lg"><i class="sw sw-theory"></i>理念/FAQ</span>
+      <span class="lg"><i class="sw sw-dl"></i>双端下载</span>
+    </div>
+  </section>
+
+  <main class="stage-wrap">
+    <div class="viewport-frame" id="viewport-frame" data-viewport="desktop">
+      <div class="browser-chrome">
+        <span class="b-dots"><i></i><i></i><i></i></span>
+        <span class="b-url" id="browser-url">ear.yuler.dev — 方案 A</span>
+        <span class="b-dim" id="browser-dim">1200px · Desktop</span>
+      </div>
+      <div class="canvas" id="canvas"></div>
+    </div>
+  </main>
+
+  <script src="./variant-a.js"></script>
+  <script src="./variant-b.js"></script>
+  <script src="./variant-c.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
