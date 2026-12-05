@@ -19,7 +19,7 @@
               <div class="disc-poster-bg">16:9</div>
               <span class="disc-badge-lvl">B1</span>
               <span class="disc-badge-dur">15:04</span>
-              <span class="disc-check">✓</span>
+              <span class="disc-check"><svg class="i"><use href="/icons.svg#i-check"/></svg></span>
             </div>
             <div class="disc-card-title">Stanford Commencement 2005</div>
           </div>
@@ -44,8 +44,8 @@
     "fv-import": `
       <div class="ui-frame">
         <div class="omni-bar">
-          <span>https://youtube.com/watch?v=UF8uR6Z6KLc</span>
-          <span class="omni-kbd">⌘L</span>
+          <span class="omni-url"><svg class="i"><use href="/icons.svg#i-link"/></svg>https://youtube.com/watch?v=UF8uR6Z6KLc</span>
+          <span class="omni-kbd">⌘ L</span>
         </div>
         <div class="clip-card">
           <div class="clip-top">
@@ -54,7 +54,7 @@
               <strong>Steve Jobs' 2005 Stanford Address</strong>
               <span>Stanford · 15:04</span>
             </div>
-            <span class="clip-dl-btn" data-i18n="ui_download">↓ 下载 ↵</span>
+            <span class="clip-dl-btn"><svg class="i"><use href="/icons.svg#i-download"/></svg><span data-i18n="ui_download">下载</span><svg class="i"><use href="/icons.svg#i-enter"/></svg></span>
           </div>
           <div class="clip-pills-row">
             <span class="clip-label">QUALITY</span>
@@ -79,7 +79,7 @@
             <span>72%</span>
           </div>
           <div class="blocker-box-demo">
-            <span class="video-blocker-pill" data-i18n="ui_drag_blocker">拖动调整遮挡区域</span>
+            <span class="video-blocker-pill"><svg class="i"><use href="/icons.svg#i-eye-off"/></svg><span data-i18n="ui_drag_blocker">拖动调整遮挡区域</span></span>
           </div>
         </div>
       </div>`,
@@ -106,8 +106,8 @@
               </div>
               <div class="inspector-actions">
                 <div class="micro-btns">
-                  <span class="micro-btn active">↻</span>
-                  <span class="micro-btn">◉</span>
+                  <span class="micro-btn active"><svg class="i"><use href="/icons.svg#i-repeat"/></svg></span>
+                  <span class="micro-btn"><svg class="i"><use href="/icons.svg#i-eye"/></svg></span>
                 </div>
                 <span>08/142 · 142 wpm</span>
               </div>
@@ -121,7 +121,7 @@
           <div class="qr-card">
             <span class="card-kicker">EAR DESKTOP · LAN</span>
             <div class="qr-row">
-              <svg class="qr-box" viewBox="0 0 21 21" fill="#0a0a0a" aria-hidden="true">
+              <svg class="qr-box" viewBox="0 0 21 21" fill="#08070b" aria-hidden="true">
                 <path d="M0 0h7v7H0zm1 1v5h5V1zm1 1h3v3H2zm12-2h7v7h-7zm1 1v5h5V1zm1 1h3v3h-3zM0 14h7v7H0zm1 1v5h5v-5zm1 1h3v3H2zm7-14h2v2H9zm3 2h1v3h-1zm-3 3h2v2H9zm-7 4h3v1H2zm5 0h2v2H7zm4 0h3v2h-3zm5 1h3v2h-3zm-7 3h2v2H9zm4 0h2v3h-2zm4 2h3v3h-3zm-8 2h2v3H9zm4 1h2v2h-2z"/>
               </svg>
               <div>
@@ -129,7 +129,7 @@
                 <div class="qr-code-num">4829</div>
               </div>
             </div>
-            <span class="sync-meta">192.168.1.24 · Wi-Fi</span>
+            <span class="sync-meta"><svg class="i"><use href="/icons.svg#i-wifi"/></svg> 192.168.1.24</span>
           </div>
           <div class="sync-card">
             <span class="card-kicker">EAR MIRROR · IPHONE</span>

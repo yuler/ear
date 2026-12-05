@@ -1,4 +1,4 @@
-/* web/public/main.js — Theme (system default + toggle), i18n, OS CTA, Releases API */
+/* web/public/main.js — i18n, OS-aware CTA, Releases API (dark-only theme) */
 
 const RELEASES_URL = "https://github.com/yuler/ear/releases/latest";
 const RELEASE_API = "https://api.github.com/repos/yuler/ear/releases/latest";
@@ -8,45 +8,14 @@ const $ = (id) => document.getElementById(id);
 const savedLang = localStorage.getItem("ear_lang");
 const state = {
   lang: savedLang === "en" ? "en" : "zh",
-  theme: null,
   assets: null,
 };
 
-const OS_ICONS = {
-  mac: '<svg width="16" height="16" fill="currentColor"><use href="/icons.svg#icon-mac"/></svg>',
-  windows: '<svg width="16" height="16" fill="currentColor"><use href="/icons.svg#icon-win"/></svg>',
-  linux: '<svg width="16" height="16" fill="currentColor"><use href="/icons.svg#icon-linux"/></svg>',
-};
+const icon = (id) => `<svg class="i"><use href="/icons.svg#${id}"/></svg>`;
+const OS_ICONS = { mac: icon("icon-mac"), windows: icon("icon-win"), linux: icon("icon-linux") };
 
 function assetUrl(os) {
   return (state.assets && state.assets[os]) || RELEASES_URL;
-}
-
-// ── 1. Theme (follows system by default, persists manual override) ──
-function resolveInitialTheme() {
-  const saved = localStorage.getItem("ear_theme");
-  if (saved === "light" || saved === "dark") return saved;
-  return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light";
-}
-
-function applyTheme(theme, persist) {
-  state.theme = theme;
-  document.documentElement.setAttribute("data-theme", theme);
-  if (persist) localStorage.setItem("ear_theme", theme);
-  const icon = $("theme-icon");
-  if (icon) icon.textContent = theme === "dark" ? "☀" : "☾";
-}
-
-function initTheme() {
-  applyTheme(resolveInitialTheme(), false);
-  $("theme-btn")?.addEventListener("click", () => {
-    applyTheme(state.theme === "dark" ? "light" : "dark", true);
-  });
-  window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", (e) => {
-    if (!localStorage.getItem("ear_theme")) {
-      applyTheme(e.matches ? "dark" : "light", false);
-    }
-  });
 }
 
 // ── 2. OS Detection for Hero Download Button ──
@@ -78,8 +47,8 @@ function setLang(lang) {
   state.lang = lang === "en" ? "en" : "zh";
   localStorage.setItem("ear_lang", state.lang);
   document.documentElement.lang = state.lang === "en" ? "en" : "zh-CN";
-  const btn = $("lang-btn");
-  if (btn) btn.textContent = state.lang === "en" ? "中文" : "EN";
+  const label = $("lang-label");
+  if (label) label.textContent = state.lang === "en" ? "中文" : "EN";
 
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
@@ -133,8 +102,8 @@ async function syncLatestRelease() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  initTheme();
   window.initFeaturesUI?.();
+  window.initDecor?.();
   window.initHeroSync?.();
   initLang();
   initOsDetection();

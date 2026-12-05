@@ -170,11 +170,11 @@
     }
 
     function syncPlayButtons() {
-      const symbol = demo.playing ? "❚❚" : "▶";
+      const symbol = `<svg class="i"><use href="/icons.svg#${demo.playing ? "i-pause" : "i-play"}"/></svg>`;
       const playBtn = byId("hero-play");
       const iosPlay = byId("ios-dock-play");
-      if (playBtn) playBtn.textContent = symbol;
-      if (iosPlay) iosPlay.textContent = symbol;
+      if (playBtn) playBtn.innerHTML = symbol;
+      if (iosPlay) iosPlay.innerHTML = symbol;
     }
 
     function updateAll(forceStreams) {
