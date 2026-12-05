@@ -3,27 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Ear — 关掉字幕，真正听懂英语原声 · Comprehensible Input 桌面听力工具</title>
-  <meta name="description" content="Ear 是基于可理解输入（Comprehensible Input）理念的本地优先听力练习工具。通过盲听初筛和难句单环，打破字幕拐杖，真正听懂母语原声。" />
+  <title>Ear + Ear Mirror — 本地优先的双端听力输入闭环 · Comprehensible Input</title>
+  <meta name="description" content="Ear 桌面端导入音视频并遮字幕刻意练习，局域网自动镜像到手机 Ear Mirror 离线通勤收听。本地优先、免注册、开源免费。" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/bento.css" />
   <link rel="stylesheet" href="/player.css" />
   <link rel="stylesheet" href="/player-video.css" />
 </head>
 <body>
-<svg style="display:none;" aria-hidden="true">
-  <symbol id="icon-mac" viewBox="0 0 24 24">
-    <path fill="currentColor" d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 1.01-2.87-.96.04-2.14.65-2.8 1.43-.58.67-1.1 1.74-1.01 2.78 1.08.08 2.19-.58 2.8-1.34z"/>
-  </symbol>
-  <symbol id="icon-win" viewBox="0 0 24 24">
-    <path fill="currentColor" d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.951-1.801"/>
-  </symbol>
-  <symbol id="icon-linux" viewBox="0 0 448 512">
-    <path fill="currentColor" d="M220.8 123.3c1 .5 1.8 1.7 3 1.7 1.1 0 2.8-.4 2.9-1.5.2-1.4-1.9-2.3-3.2-2.9-1.7-.7-3.9-1-5.5-.1-.4.2-.8.7-.6 1.1.3 1.3 2.3 1.1 3.4 1.7zm-21.9 1.7c1.2 0 2-1.2 3-1.7 1.1-.6 3.1-.4 3.5-1.6.2-.4-.2-.9-.6-1.1-1.6-.9-3.8-.6-5.5.1-1.3.6-3.4 1.5-3.2 2.9.1 1 1.8 1.5 2.8 1.4zM420 403.8c-3.6-4-5.3-11.6-7.2-19.7-1.8-8.1-3.9-16.8-10.5-22.4-1.3-1.1-2.6-2.1-4-2.9-1.3-.8-2.7-1.5-4.1-2 9.2-27.3 5.6-54.5-3.7-79.1-11.4-30.1-31.3-56.4-46.5-74.4-17.1-21.5-33.7-41.9-33.4-72C311.1 85.4 315.7.1 234.8 0 132.4-.2 158 103.4 156.9 135.2c-1.7 23.4-6.4 41.8-22.5 64.7-18.9 22.5-45.5 58.8-58.1 96.7-6 17.9-8.8 36.1-6.2 53.3-6.5 5.8-11.4 14.7-16.6 20.2-4.2 4.3-10.3 5.9-17 8.3s-14 6-18.5 14.5c-2.1 3.9-2.8 8.1-2.8 12.4 0 3.9.6 7.9 1.2 11.8 1.2 8.1 2.5 15.7.8 20.8-5.2 14.4-5.9 24.4-2.2 31.7 3.8 7.3 11.4 10.5 20.1 12.3 17.3 3.6 40.8 2.7 59.3 12.5 19.8 10.4 39.9 14.1 55.9 10.4 11.6-2.6 21.1-9.6 25.9-20.2 12.5-.1 26.3-5.4 48.3-6.6 14.9-1.2 33.6 5.3 55.1 4.1.6 2.3 1.4 4.6 2.5 6.7v.1c8.3 16.7 23.8 24.3 40.3 23 16.6-1.3 34.1-11 48.3-27.9 13.6-16.4 36-23.2 50.9-32.2 7.4-4.5 13.4-10.1 13.9-18.3.4-8.2-4.4-17.3-15.5-29.7zM223.7 87.3c9.8-22.2 34.2-21.8 44-.4 6.5 14.2 3.6 30.9-4.3 40.4-1.6-.8-5.9-2.6-12.6-4.9 1.1-1.2 3.1-2.7 3.9-4.6 4.8-11.8-.2-27-9.1-27.3-7.3-.5-13.9 10.8-11.8 23-4.1-2-9.4-3.5-13-4.4-1-6.9-.3-14.6 2.9-21.8zM183 75.8c10.1 0 20.8 14.2 19.1 33.5-3.5 1-7.1 2.5-10.2 4.6 1.2-8.9-3.3-20.1-9.6-19.6-8.4.7-9.8 21.2-1.8 28.1 1 .8 1.9-.2-5.9 5.5-15.6-14.6-10.5-52.1 8.4-52.1zm-13.6 60.7c6.2-4.6 13.6-10 14.1-10.5 4.7-4.4 13.5-14.2 27.9-14.2 7.1 0 15.6 2.3 25.9 8.9 6.3 4.1 11.3 4.4 22.6 9.3 8.4 3.5 13.7 9.7 10.5 18.2-2.6 7.1-11 14.4-22.7 18.1-11.1 3.6-19.8 16-38.2 14.9-3.9-.2-7-1-9.6-2.1-8-3.5-12.2-10.4-20-15-8.6-4.8-13.2-10.4-14.7-15.3-1.4-4.9 0-9 4.2-12.3zm3.3 334c-2.7 35.1-43.9 34.4-75.3 18-29.9-15.8-68.6-6.5-76.5-21.9-2.4-4.7-2.4-12.7 2.6-26.4v-.2c2.4-7.6.6-16-.6-23.9-1.2-7.8-1.8-15 .9-20 3.5-6.7 8.5-9.1 14.8-11.3 10.3-3.7 11.8-3.4 19.6-9.9 5.5-5.7 9.5-12.9 14.3-18 5.1-5.5 10-8.1 17.7-6.9 8.1 1.2 15.1 6.8 21.9 16l19.6 35.6c9.5 19.9 43.1 48.4 41 68.9zm-1.4-25.9c-4.1-6.6-9.6-13.6-14.4-19.6 7.1 0 14.2-2.2 16.7-8.9 2.3-6.2 0-14.9-7.4-24.9-13.5-18.2-38.3-32.5-38.3-32.5-13.5-8.4-21.1-18.7-24.6-29.9s-3-23.3-.3-35.2c5.2-22.9 18.6-45.2 27.2-59.2 2.3-1.7.8 3.2-8.7 20.8-8.5 16.1-24.4 53.3-2.6 82.4.6-20.7 5.5-41.8 13.8-61.5 12-27.4 37.3-74.9 39.3-112.7 1.1.8 4.6 3.2 6.2 4.1 4.6 2.7 8.1 6.7 12.6 10.3 12.4 10 28.5 9.2 42.4 1.2 6.2-3.5 11.2-7.5 15.9-9 9.9-3.1 17.8-8.6 22.3-15 7.7 30.4 25.7 74.3 37.2 95.7 6.1 11.4 18.3 35.5 23.6 64.6 3.3-.1 7 .4 10.9 1.4 13.8-35.7-11.7-74.2-23.3-84.9-4.7-4.6-4.9-6.6-2.6-6.5 12.6 11.2 29.2 33.7 35.2 59 2.8 11.6 3.3 23.7.4 35.7 16.4 6.8 35.9 17.9 30.7 34.8-2.2-.1-3.2 0-4.2 0 3.2-10.1-3.9-17.6-22.8-26.1-19.6-8.6-36-8.6-38.3 12.5-12.1 4.2-18.3 14.7-21.4 27.3-2.8 11.2-3.6 24.7-4.4 39.9-.5 7.7-3.6 18-6.8 29-32.1 22.9-76.7 32.9-114.3 7.2zm257.4-11.5c-.9 16.8-41.2 19.9-63.2 46.5-13.2 15.7-29.4 24.4-43.6 25.5s-26.5-4.8-33.7-19.3c-4.7-11.1-2.4-23.1 1.1-36.3 3.7-14.2 9.2-28.8 9.9-40.6.8-15.2 1.7-28.5 4.2-38.7 2.6-10.3 6.6-17.2 13.7-21.1.3-.2.7-.3 1-.5.8 13.2 7.3 26.6 18.8 29.5 12.6 3.3 30.7-7.5 38.4-16.3 9-.3 15.7-.9 22.6 5.1 9.9 8.5 7.1 30.3 17.1 41.6 10.6 11.6 14 19.5 13.7 24.6zM173.3 148.7c2 1.9 4.7 4.5 8 7.1 6.6 5.2 15.8 10.6 27.3 10.6 11.6 0 22.5-5.9 31.8-10.8 4.9-2.6 10.9-7 14.8-10.4s5.9-6.3 3.1-6.6-2.6 2.6-6 5.1c-4.4 3.2-9.7 7.4-13.9 9.8-7.4 4.2-19.5 10.2-29.9 10.2s-18.7-4.8-24.9-9.7c-3.1-2.5-5.7-5-7.7-6.9-1.5-1.4-1.9-4.6-4.3-4.9-1.4-.1-1.8 3.7 1.7 6.5z"/>
-  </symbol>
-</svg>
+<!-- OS icon sprites live in /icons.svg -->
 <div class="bg-glow"></div>
-<!-- ── Navigation Bar ── -->
+
 <header>
   <div class="nav-container">
     <a href="/" class="brand" aria-label="Ear Comprehensible Input">
@@ -41,9 +32,11 @@
       </div>
     </a>
     <nav class="nav-links">
-      <a href="#how" data-i18n="nav_how">怎么用</a>
+      <a href="#features" data-i18n="nav_features">特性</a>
+      <a href="#how" data-i18n="nav_how">交互演示</a>
+      <a href="#philosophy" data-i18n="nav_philosophy">理念</a>
       <a href="#download" data-i18n="nav_download">下载</a>
-      <a href="#faq" data-i18n="nav_faq">常见问题</a>
+      <a href="#faq" data-i18n="nav_faq">FAQ</a>
     </nav>
     <div class="nav-actions">
       <button class="btn-icon" id="theme-btn" title="切换主题" aria-label="切换主题">
@@ -53,184 +46,316 @@
     </div>
   </div>
 </header>
+
 <main class="container">
-  <!-- ── Hero Section ── -->
-  <section class="hero">
-    <div class="hero-pill" data-i18n="hero_pill">
-      ✦ 可理解输入理论 · 本地优先桌面客户端
+  <section class="bento-hero">
+    <div class="bento-hero-copy">
+      <div class="hero-pill" data-i18n="hero_pill">
+        ✦ 本地优先 · 双端听力输入闭环
+      </div>
+      <h1 class="hero-title" data-i18n="hero_title">
+        电脑导入精听，<span>手机 Ear Mirror 通勤听</span>
+      </h1>
+      <p class="hero-subtitle" data-i18n="hero_subtitle">
+        遵循「可理解输入」理念：在 Ear 桌面端导入音视频、遮掉字幕刻意练习，再通过局域网自动镜像到手机 Ear Mirror，通勤路上随时离线收听。
+      </p>
+      <div class="hero-actions">
+        <a class="btn-primary-hero" id="hero-dl-btn" href="/download">
+          <span id="hero-dl-icon">
+            <svg width="18" height="18" fill="currentColor"><use href="/icons.svg#icon-mac"/></svg>
+          </span>
+          <span id="hero-dl-text">下载 Ear 桌面端 ↗</span>
+        </a>
+        <a class="btn-secondary-hero" href="#download" data-i18n="hero_mirror_btn">
+          获取 Ear Mirror
+        </a>
+        <a class="btn-secondary-hero" href="https://github.com/yuler/ear" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+          <svg width="15" height="15" fill="currentColor"><use href="/icons.svg#icon-github"/></svg>
+          <span>GitHub</span>
+        </a>
+      </div>
     </div>
-    <h1 class="hero-title" data-i18n="hero_title">
-      关掉字幕，<span>真正听懂英语原声</span>
-    </h1>
-    <p class="hero-subtitle" data-i18n="hero_subtitle">
-      开着字幕时，是大脑在看字偷懒，不是耳朵在听。Ear 遵循“可理解输入”（Comprehensible Input）理念，通过盲听初筛和难句单环，打破字幕拐杖，真正听懂母语原声。
-    </p>
-    <div class="hero-actions">
-      <a class="btn-primary-hero" id="hero-dl-btn" href="/download">
-        <span id="hero-dl-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 1.01-2.87-.96.04-2.14.65-2.8 1.43-.58.67-1.1 1.74-1.01 2.78 1.08.08 2.19-.58 2.8-1.34z"/>
-          </svg>
-        </span>
-        <span id="hero-dl-text">下载客户端 ↗</span>
-      </a>
-      <a class="btn-secondary-hero" href="https://github.com/yuler/ear" target="_blank" rel="noopener noreferrer">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
-        </svg>
-        <span>GitHub 源码</span>
-      </a>
+
+    <!-- Dual-Device Loop Preview Card -->
+    <div class="hero-loop-card" aria-label="Ear Desktop and Ear Mirror loop">
+      <div class="device-mini">
+        <div class="device-mini-head">
+          <span class="device-mini-title"><i class="device-dot"></i><span data-i18n="card_desktop_name">Ear 桌面端</span></span>
+          <span class="device-pill" data-i18n="card_desktop_tag">素材导入 · 盲听精练</span>
+        </div>
+        <div class="device-mini-body">
+          <span class="sub-dots-inline">•••• •••••• •••• · R 揭晓字幕</span>
+          <span class="device-pill">A-B Loop</span>
+        </div>
+      </div>
+
+      <div class="sync-connector" data-i18n="card_sync_pill">
+        ⇄ 同 Wi-Fi 自动局域网镜像 · 零云端
+      </div>
+
+      <div class="device-mini">
+        <div class="device-mini-head">
+          <span class="device-mini-title"><i class="device-dot mirror"></i><span>Ear Mirror</span></span>
+          <span class="device-pill green" data-i18n="card_mirror_tag">已离线 · 通勤模式</span>
+        </div>
+        <div class="device-mini-body">
+          <span data-i18n="card_mirror_body">纯镜像播放器 · 随时看字幕离线听</span>
+          <span class="device-pill">iOS</span>
+        </div>
+      </div>
     </div>
-    <!-- ── Interactive Desktop App Mockup ── -->
+  </section>
+
+  <section class="bento-section" id="features">
+    <div class="bento-grid">
+      <!-- Featured: Ear Mirror (7 cols) -->
+      <article class="bento-card mirror-featured b-span-7" id="mirror">
+        <span class="bento-eyebrow green" data-i18n="bento_mirror_tag">EAR MIRROR · 手机端</span>
+        <h2 class="bento-title" data-i18n="bento_mirror_title">纯净通勤镜像播放器，打开即听</h2>
+        <p class="bento-desc" data-i18n="bento_mirror_desc">
+          Ear Mirror 不带下载与管理负担，只专注一件事：把电脑上准备好的视频和字幕镜像到手机，让你在通勤路上离线播放、随时对照字幕磨耳朵。
+        </p>
+        <div class="mirror-preview">
+          <div class="mirror-phone-tile">
+            <div class="mirror-row">
+              <span>Stanford Speech 2005</span>
+              <span class="device-pill green" data-i18n="tile_offline">已离线</span>
+            </div>
+            <div class="mirror-sub" data-i18n="tile_src_1">来自 家里 Mac · 15:04 · 双语字幕</div>
+          </div>
+          <div class="mirror-phone-tile">
+            <div class="mirror-row">
+              <span>Lex Fridman #412</span>
+              <span class="device-pill" data-i18n="tile_syncing">镜像中 82%</span>
+            </div>
+            <div class="mirror-sub" data-i18n="tile_src_2">来自 公司电脑 · 断点续传中</div>
+          </div>
+        </div>
+        <div class="mirror-tags">
+          <span class="mirror-tag" data-i18n="mtag_1">无下载负担</span>
+          <span class="mirror-tag" data-i18n="mtag_2">离线字幕播放</span>
+          <span class="mirror-tag" data-i18n="mtag_3">后台静默镜像</span>
+        </div>
+      </article>
+
+      <!-- LAN Sync (5 cols) -->
+      <article class="bento-card b-span-5">
+        <span class="bento-eyebrow amber" data-i18n="bento_lan_tag">LAN MIRROR · 零云端</span>
+        <h2 class="bento-title" data-i18n="bento_lan_title">同 Wi-Fi 自动镜像，多机合一库</h2>
+        <p class="bento-desc" data-i18n="bento_lan_desc">
+          扫码配对一次即可。回到家或公司连上同一 Wi-Fi 自动拉取新素材，多台电脑汇聚进同一个手机媒体库，全程局域网直连。
+        </p>
+        <div class="lan-nodes">
+          <div class="lan-node-row">
+            <span class="lan-node-label" data-i18n="lan_home">家里电脑</span>
+            <span class="lan-node-meta">Wi-Fi LAN ──▶ Ear Mirror</span>
+          </div>
+          <div class="lan-node-row">
+            <span class="lan-node-label" data-i18n="lan_work">公司电脑</span>
+            <span class="lan-node-meta" data-i18n="lan_dedup">自动去重 · 断点续传</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Desktop Import (4 cols) -->
+      <article class="bento-card b-span-4">
+        <span class="bento-eyebrow" data-i18n="bento_import_tag">DESKTOP · 素材入口</span>
+        <h3 class="bento-title" data-i18n="bento_import_title">自由导入，不止于下载</h3>
+        <p class="bento-desc" data-i18n="bento_import_desc">
+          桌面端是你的个人听力素材库：支持导入本地视频/音频与字幕，也支持粘贴链接自动解析切片，统一沉淀到本地硬盘。
+        </p>
+      </article>
+
+      <!-- Blind Practice (4 cols) -->
+      <article class="bento-card b-span-4">
+        <span class="bento-eyebrow" data-i18n="bento_blind_tag">PRACTICE · 可理解输入</span>
+        <h3 class="bento-title" data-i18n="bento_blind_title">遮掉字幕，只练听不懂的</h3>
+        <p class="bento-desc" data-i18n="bento_blind_desc">
+          开着字幕是眼睛在偷懒。Ear 默认遮蔽字幕逼迫耳朵辨音，卡住按需偷看，难句一键无缝 A-B 单句循环。
+        </p>
+      </article>
+
+      <!-- Extensible Mirror Architecture (4 cols) -->
+      <article class="bento-card b-span-4">
+        <span class="bento-eyebrow green" data-i18n="bento_ext_tag">ARCHITECTURE · 可扩展</span>
+        <h3 class="bento-title" data-i18n="bento_ext_title">面向未来的镜像终端</h3>
+        <p class="bento-desc" data-i18n="bento_ext_desc">
+          Ear Mirror 抽象为纯粹的「镜像播放器」——当下镜像 Ear 桌面库，未来可扩展接入更多素材来源，手机端始终保持轻盈。
+        </p>
+      </article>
+
+      <!-- Workflow Ribbon (12 cols) -->
+      <div class="bento-card b-span-12">
+        <div class="workflow-ribbon">
+          <div class="wf-step">
+            <span class="wf-num">01</span>
+            <div class="wf-text">
+              <strong data-i18n="wf_1_t">在桌面端导入素材</strong>
+              <span data-i18n="wf_1_d">本地音视频或链接解析，自动切分为句子单元</span>
+            </div>
+          </div>
+          <div class="wf-step">
+            <span class="wf-num">02</span>
+            <div class="wf-text">
+              <strong data-i18n="wf_2_t">桌面精听 &amp; 局域网镜像</strong>
+              <span data-i18n="wf_2_d">快捷键盲听精炼，同 Wi-Fi 自动镜像至手机</span>
+            </div>
+          </div>
+          <div class="wf-step">
+            <span class="wf-num">03</span>
+            <div class="wf-text">
+              <strong data-i18n="wf_3_t">通勤打开 Ear Mirror 离线听</strong>
+              <span data-i18n="wf_3_d">无网络也能畅听原声，随时对照字幕复习</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="demo-section">
+    <div class="section-header">
+      <div class="section-tag" data-i18n="demo_tag">交互体验</div>
+      <h2 class="section-title" data-i18n="demo_title">看看桌面端如何工作</h2>
+      <p class="section-subtitle" data-i18n="demo_subtitle">
+        点击下方标签或直接操作播放器，体验遮蔽字幕、按需偷看与单句循环。
+      </p>
+    </div>
     <div class="app-window" id="how">
       <!-- Mounted dynamically by /player-mock.js & /player-demo.js -->
     </div>
   </section>
-  <!-- ── Download Section ── -->
-  <section class="section" id="download">
+
+  <section class="bento-section" id="philosophy">
     <div class="section-header">
-      <div class="section-tag" data-i18n="dl_tag">极简交付</div>
-      <h2 class="section-title" data-i18n="dl_title">获取 Ear 桌面客户端</h2>
-      <p class="section-subtitle" data-i18n="dl_subtitle">
-        100% 本地优先，免注册、无云端追踪、完全开源免费。数据和音视频完整存储在你的本地硬盘中。
-      </p>
+      <div class="section-tag" data-i18n="phil_tag">设计理念</div>
+      <h2 class="section-title" data-i18n="phil_title">为什么这样设计</h2>
     </div>
-    <div class="download-grid">
-      <!-- macOS -->
-      <div class="download-card">
-        <div>
-          <div class="download-card-icon" aria-label="macOS">
-            <svg width="26" height="26" fill="currentColor"><use href="#icon-mac"/></svg>
-          </div>
-          <div class="download-card-title">macOS</div>
-          <div class="download-card-desc" data-i18n="dl_mac_desc">
-            Apple Silicon (M1-M4 原生支持)<br />macOS 12+ · 一键解压运行
-          </div>
-        </div>
-        <a class="download-card-btn" id="dl-mac-link" href="/download/mac">
-          <span data-i18n="dl_mac_btn">下载 macOS 版</span>
-          <span>↗</span>
-        </a>
+    <div class="principles-grid">
+      <div class="bento-card">
+        <span class="principle-num">01 / COMPREHENSIBLE INPUT</span>
+        <h3 class="bento-title" data-i18n="p1_title">先听懂声音，再谈表达</h3>
+        <p class="bento-desc" data-i18n="p1_desc">
+          视觉处理速度远快于听觉，开着字幕看视频容易变成「阅读练习」。遮住字幕，耳朵才会被迫建立声音与语义的直接反射。
+        </p>
       </div>
-      <!-- Windows -->
-      <div class="download-card">
-        <div>
-          <div class="download-card-icon" aria-label="Windows">
-            <svg width="26" height="26" fill="currentColor"><use href="#icon-win"/></svg>
-          </div>
-          <div class="download-card-title">Windows</div>
-          <div class="download-card-desc" data-i18n="dl_win_desc">
-            Windows 10 / 11 64 位<br />绿色便携免安装包
-          </div>
-        </div>
-        <a class="download-card-btn" id="dl-win-link" href="/download/windows">
-          <span data-i18n="dl_win_btn">下载 Windows 版</span>
-          <span>↗</span>
-        </a>
+      <div class="bento-card">
+        <span class="principle-num">02 / LOCAL-FIRST</span>
+        <h3 class="bento-title" data-i18n="p2_title">100% 本地优先，无云端锁定</h3>
+        <p class="bento-desc" data-i18n="p2_desc">
+          免注册、无账号、零追踪。所有音视频、字幕与练习记录只存在你自己的电脑与手机里，代码完全开源透明。
+        </p>
       </div>
-      <!-- Linux -->
-      <div class="download-card">
-        <div>
-          <div class="download-card-icon" aria-label="Linux">
-            <svg width="26" height="26" fill="currentColor"><use href="#icon-linux"/></svg>
-          </div>
-          <div class="download-card-title">Linux</div>
-          <div class="download-card-desc" data-i18n="dl_linux_desc">
-            x86_64 GNU/Linux<br />打包便携归档 (.tar.gz)
-          </div>
-        </div>
-        <a class="download-card-btn" id="dl-linux-link" href="/download/linux">
-          <span data-i18n="dl_linux_btn">下载 Linux 版</span>
-          <span>↗</span>
-        </a>
+      <div class="bento-card">
+        <span class="principle-num">03 / RIGHT DEVICE</span>
+        <h3 class="bento-title" data-i18n="p3_title">电脑与手机各司其职</h3>
+        <p class="bento-desc" data-i18n="p3_desc">
+          桌面端承担导入、整理与高频快捷键精听；手机端 Ear Mirror 卸下一切冗余，只做专注通勤的离线镜像播放器。
+        </p>
       </div>
-    </div>
-    <!-- AI Agent 1-Click Install Prompt Box -->
-    <div class="ai-box">
-      <div class="ai-box-header">
-        <div class="ai-box-title">
-          <span class="ai-box-badge">✦ AI 一键安装</span>
-          <span class="ai-box-hint" data-i18n="ai_hint">复制提示词发送给你的 AI 助手（Claude Code / Cursor / Windsurf 等），让它自动为你下载配置：</span>
-        </div>
-        <button class="ai-copy-btn" id="btn-copy-prompt">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          <span id="copy-btn-text">复制提示词</span>
-        </button>
-      </div>
-      <div class="ai-prompt-content" id="ai-prompt-text" title="点击一键复制" data-i18n="ai_prompt">请帮我安装并配置 Ear 听力练习工具（https://github.com/yuler/ear）：检查 GitHub 最新 Release，根据我当前的操作系统（macOS / Windows / Linux）自动下载对应的桌面客户端或 CLI 并安装就绪。</div>
     </div>
   </section>
-  <!-- ── FAQ Section ── -->
+
+  <section class="section" id="download">
+    <div class="section-header">
+      <div class="section-tag" data-i18n="dl_tag">双端获取</div>
+      <h2 class="section-title" data-i18n="dl_title">下载 Ear 与 Ear Mirror</h2>
+      <p class="section-subtitle" data-i18n="dl_subtitle">
+        免费开源、免注册。在电脑上安装 Ear 建立本地媒体库，再用手机 Ear Mirror 随时随地离线收听。
+      </p>
+    </div>
+
+    <div class="dl-dock">
+      <!-- Left: Ear Desktop -->
+      <div class="bento-card">
+        <span class="bento-eyebrow" data-i18n="dl_desk_badge">EAR DESKTOP · 主库与精听</span>
+        <h3 class="bento-title" data-i18n="dl_desk_title">Ear 桌面客户端</h3>
+        <p class="bento-desc" data-i18n="dl_desk_desc">
+          支持 macOS、Windows 与 Linux，所有数据留在本地硬盘，支持增量自动更新。
+        </p>
+        <div class="dl-os-list">
+          <a class="dl-os-item" id="dl-mac-link" href="/download/mac">
+            <div><div class="dl-os-top"><svg width="18" height="18" fill="currentColor"><use href="/icons.svg#icon-mac"/></svg><span>macOS</span></div><div class="dl-os-meta" data-i18n="dl_mac_desc">Apple Silicon (M1-M4)<br />macOS 12+</div></div>
+            <span class="dl-os-action"><span data-i18n="dl_mac_btn">下载 Mac 版</span><span>↗</span></span>
+          </a>
+          <a class="dl-os-item" id="dl-win-link" href="/download/windows">
+            <div><div class="dl-os-top"><svg width="18" height="18" fill="currentColor"><use href="/icons.svg#icon-win"/></svg><span>Windows</span></div><div class="dl-os-meta" data-i18n="dl_win_desc">Windows 10 / 11 64 位<br />便携免安装包</div></div>
+            <span class="dl-os-action"><span data-i18n="dl_win_btn">下载 Win 版</span><span>↗</span></span>
+          </a>
+          <a class="dl-os-item" id="dl-linux-link" href="/download/linux">
+            <div><div class="dl-os-top"><svg width="18" height="18" fill="currentColor"><use href="/icons.svg#icon-linux"/></svg><span>Linux</span></div><div class="dl-os-meta" data-i18n="dl_linux_desc">x86_64 GNU/Linux<br />.tar.gz 便携归档</div></div>
+            <span class="dl-os-action"><span data-i18n="dl_linux_btn">下载 Linux 版</span><span>↗</span></span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Right: Ear Mirror Mobile -->
+      <div class="bento-card mirror-featured">
+        <span class="bento-eyebrow green" data-i18n="dl_mirror_badge">EAR MIRROR · 手机镜像端</span>
+        <h3 class="bento-title" data-i18n="dl_mirror_title">Ear Mirror（iOS）</h3>
+        <p class="bento-desc" data-i18n="dl_mirror_desc">
+          原生 SwiftUI 打造的轻量镜像播放器。扫码配对桌面端后自动同步媒体库与字幕，支持离线播放与后台同步。
+        </p>
+        <div class="mirror-tags">
+          <span class="mirror-tag" data-i18n="dl_m_t1">原生 SwiftUI</span>
+          <span class="mirror-tag" data-i18n="dl_m_t2">局域网直连</span>
+          <span class="mirror-tag" data-i18n="dl_m_t3">离线通勤播放</span>
+        </div>
+        <div class="mirror-dl-actions">
+          <a class="btn-mirror-primary" href="https://testflight.apple.com/join/qCAcBV77" target="_blank" rel="noopener noreferrer" data-i18n="dl_tf_btn">
+            加入 TestFlight ↗
+          </a>
+          <span class="btn-mirror-muted" data-i18n="dl_as_soon">App Store 筹备中</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="faq">
     <div class="section-header">
-      <div class="section-tag" data-i18n="faq_tag">简单 QA</div>
+      <div class="section-tag" data-i18n="faq_tag">常见问题</div>
       <h2 class="section-title" data-i18n="faq_title">常见问题解答</h2>
     </div>
     <div class="faq-list">
       <details class="faq-item" open>
-        <summary class="faq-question">
-          <span data-i18n="faq_1_q">为什么一定要遮住字幕？看字幕不也算英语输入吗？</span>
-          <span class="faq-icon">▼</span>
-        </summary>
-        <div class="faq-answer" data-i18n="faq_1_a">
-          看字幕是“文字输入”，不是“声音输入”。视觉处理速度远快于听觉，只要有字幕，大脑就会偷懒去读字，听觉神经根本得不到刺激。遮住字幕，耳朵才会被迫去分辨连读、弱读与吞音，建立真正的听觉神经反射。
-        </div>
+        <summary class="faq-question"><span data-i18n="faq_1_q">Ear 和 Ear Mirror 是什么关系？为什么手机端叫 Mirror？</span><span class="faq-icon">▼</span></summary>
+        <div class="faq-answer" data-i18n="faq_1_a">Ear 桌面端是媒体库中心与精听工作台，负责导入音视频与字幕；Ear Mirror 是手机端的纯镜像播放器，不带下载和管理负担，只把电脑上（以及未来可扩展来源）的素材镜像到手机，方便通勤离线收听。</div>
       </details>
       <details class="faq-item">
-        <summary class="faq-question">
-          <span data-i18n="faq_2_q">如何导入 YouTube 视频？</span>
-          <span class="faq-icon">▼</span>
-        </summary>
-        <div class="faq-answer" data-i18n="faq_2_a">
-          只需在浏览器中复制任意 YouTube 视频链接，Ear 会自动捕获并弹出确认卡片；也可以直接在软件顶部粘贴。内置的 Rust 引擎会自动下载视频流并提取官方/双语字幕，切片为独立的句子单元。
-        </div>
+        <summary class="faq-question"><span data-i18n="faq_2_q">为什么一定要遮住字幕？看字幕不也算输入吗？</span><span class="faq-icon">▼</span></summary>
+        <div class="faq-answer" data-i18n="faq_2_a">看字幕是文字阅读，不是声音输入。大脑视觉处理速度远快于听觉，有字幕就会偷懒读字；遮住字幕，耳朵才会被迫分辨连读、弱读与吞音，建立真正的听觉反射。</div>
       </details>
       <details class="faq-item">
-        <summary class="faq-question">
-          <span data-i18n="faq_3_q">需要注册账号吗？我的视频和学习记录存放在哪里？</span>
-          <span class="faq-icon">▼</span>
-        </summary>
-        <div class="faq-answer" data-i18n="faq_3_a">
-          完全不需要注册。Ear 遵循“本地优先”（Local-First）原则，所有下载的视频文件、字幕数据以及打标历史均 100% 存储在你的本地硬盘中，没有任何云端追踪，充分保护你的隐私。
-        </div>
+        <summary class="faq-question"><span data-i18n="faq_3_q">支持导入哪些素材？一定要下载视频吗？</span><span class="faq-icon">▼</span></summary>
+        <div class="faq-answer" data-i18n="faq_3_a">不局限于下载。Ear 桌面端既支持粘贴视频链接解析，也面向本地音视频素材导入而设计，让你可以把已有的学习视频、播客与字幕统一收进本地库并同步到 Ear Mirror。</div>
       </details>
       <details class="faq-item">
-        <summary class="faq-question">
-          <span data-i18n="faq_4_q">为什么优先做桌面端？后续会有手机版吗？</span>
-          <span class="faq-icon">▼</span>
-        </summary>
-        <div class="faq-answer" data-i18n="faq_4_a">
-          听力刻意练习需要高频的快捷键操作（Space 播放、R 揭晓、1/2/3 打标）以及单句毫秒级 A-B 无缝循环，桌面端能提供零延迟的沉浸体验。移动端已在后续生态规划中。
-        </div>
+        <summary class="faq-question"><span data-i18n="faq_4_q">没有网络时手机能听吗？需要注册账号或云盘吗？</span><span class="faq-icon">▼</span></summary>
+        <div class="faq-answer" data-i18n="faq_4_a">不需要账号，也不经过任何云端服务器。手机与电脑在同一 Wi-Fi 下配对后自动局域网镜像，文件完整缓存在手机本地，地铁或飞行模式下均可离线播放与看字幕。</div>
       </details>
       <details class="faq-item">
-        <summary class="faq-question">
-          <span data-i18n="faq_5_q">Ear 免费且开源吗？</span>
-          <span class="faq-icon">▼</span>
-        </summary>
-        <div class="faq-answer" data-i18n="faq_5_a">
-          是的，Ear 是一个完全开源、免费的项目，遵循 MIT 开源协议。所有代码均在 GitHub 公开透明。
-        </div>
+        <summary class="faq-question"><span data-i18n="faq_5_q">Ear 免费且开源吗？</span><span class="faq-icon">▼</span></summary>
+        <div class="faq-answer" data-i18n="faq_5_a">是的，Ear 完全开源免费，遵循 MIT 开源协议，所有代码均在 GitHub 公开透明。</div>
       </details>
     </div>
   </section>
 </main>
-<!-- ── Footer ── -->
+
 <footer>
   <div class="container">
-    <p>Ear — 专注可理解输入的听力刻意练习播放器 · 告别字幕拐杖</p>
+    <p data-i18n="footer_tagline">Ear + Ear Mirror — 本地优先的双端听力输入闭环 · 告别字幕拐杖</p>
     <div class="footer-links">
       <a href="https://github.com/yuler/ear" target="_blank" rel="noopener noreferrer">GitHub</a>
       <span>·</span>
       <a href="https://github.com/yuler/ear/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
       <span>·</span>
+      <a href="https://testflight.apple.com/join/qCAcBV77" target="_blank" rel="noopener noreferrer">TestFlight</a>
+      <span>·</span>
       <span>MIT License</span>
     </div>
   </div>
 </footer>
+
 <script src="/i18n.js"></script>
 <script src="/player-mock.js"></script>
 <script src="/player-cursor.js"></script>
