@@ -265,10 +265,10 @@ struct VideoDetailView: View {
             mediaLoadFailed = true
             return
         }
-        mediaURL = url
         let avItem = AVPlayerItem(url: url)
         player.replaceCurrentItem(with: avItem)
         player.isMuted = isMuted
+        mediaURL = url
 
         if let assetDuration = try? await avItem.asset.load(.duration), assetDuration.seconds.isFinite, assetDuration.seconds > 0 {
             durationSec = assetDuration.seconds
