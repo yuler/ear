@@ -1,0 +1,159 @@
+/* Layout structures for Variant A (Linear Narrative), B (Bento Grid), and C (Editorial Storyboard). */
+
+/* ---------- Shared chrome blocks ---------- */
+.wf-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+  padding: 10px 16px;
+}
+.wf-nav-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.wf-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap;
+  padding: 14px 16px;
+}
+
+/* ---------- Mock device placeholders ---------- */
+.device-stage {
+  display: grid; grid-template-columns: 1fr auto 240px;
+  gap: 14px; align-items: stretch;
+}
+.device-desktop { min-height: 210px; justify-content: space-between; }
+.device-phone {
+  min-height: 210px; border-radius: 22px;
+  justify-content: space-between;
+}
+.sync-bridge {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 12px; min-width: 110px; text-align: center;
+}
+.sync-arrow {
+  font-size: 18px; font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ---------- Variant A: Linear Narrative Flow ---------- */
+.a-hero-head { text-align: center; align-items: center; padding: 26px 20px; }
+.a-hero-head .skel { width: 100%; max-width: 520px; align-items: center; }
+
+.a-loop-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+}
+.a-player-shell {
+  display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px;
+}
+.a-mirror-split {
+  display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px;
+}
+.a-theory-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+}
+.a-dl-grid {
+  display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px;
+}
+
+/* ---------- Variant B: Bento Modular Grid ---------- */
+.b-hero-bar {
+  display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; align-items: stretch;
+}
+.b-bento-main {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 14px;
+}
+.span-4 { grid-column: span 4; }
+.span-5 { grid-column: span 5; }
+.span-6 { grid-column: span 6; }
+.span-7 { grid-column: span 7; }
+.span-8 { grid-column: span 8; }
+.span-12 { grid-column: span 12; }
+
+.b-sub-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+}
+.b-dl-strip {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+}
+
+/* ---------- Variant C: Editorial Split Storyboard ---------- */
+.c-hero {
+  display: grid; grid-template-columns: 1fr 1.15fr; gap: 18px;
+  align-items: stretch; padding: 20px;
+}
+.c-chapter {
+  display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px;
+  align-items: stretch;
+}
+.c-chapter.flip {
+  grid-template-columns: 1.25fr 1fr;
+}
+.c-chapter-copy {
+  display: flex; flex-direction: column; justify-content: center; gap: 10px;
+  padding: 20px;
+}
+.c-chapter-visual { min-height: 220px; justify-content: space-between; }
+
+.c-mini-stack { display: flex; flex-direction: column; gap: 10px; }
+.c-dl-band {
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;
+}
+
+/* ---------- Inner wireframe patterns ---------- */
+.mini-list { display: flex; flex-direction: column; gap: 8px; }
+.mini-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  font-size: 12px;
+}
+.blk-player .mini-row {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.video-box {
+  height: 110px; border-radius: 10px;
+  border: 1.5px dashed currentColor;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 600; opacity: 0.85;
+}
+.sub-mask-box {
+  padding: 10px 12px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  font-size: 12px;
+}
+
+/* ---------- Mobile viewport overrides (390px frame) ---------- */
+.viewport-frame[data-viewport="mobile"] .device-stage,
+.viewport-frame[data-viewport="mobile"] .a-loop-grid,
+.viewport-frame[data-viewport="mobile"] .a-player-shell,
+.viewport-frame[data-viewport="mobile"] .a-mirror-split,
+.viewport-frame[data-viewport="mobile"] .a-theory-grid,
+.viewport-frame[data-viewport="mobile"] .a-dl-grid,
+.viewport-frame[data-viewport="mobile"] .b-hero-bar,
+.viewport-frame[data-viewport="mobile"] .b-bento-main,
+.viewport-frame[data-viewport="mobile"] .b-sub-grid,
+.viewport-frame[data-viewport="mobile"] .b-dl-strip,
+.viewport-frame[data-viewport="mobile"] .c-hero,
+.viewport-frame[data-viewport="mobile"] .c-chapter,
+.viewport-frame[data-viewport="mobile"] .c-chapter.flip,
+.viewport-frame[data-viewport="mobile"] .c-dl-band {
+  grid-template-columns: 1fr;
+}
+
+.viewport-frame[data-viewport="mobile"] .span-4,
+.viewport-frame[data-viewport="mobile"] .span-5,
+.viewport-frame[data-viewport="mobile"] .span-6,
+.viewport-frame[data-viewport="mobile"] .span-7,
+.viewport-frame[data-viewport="mobile"] .span-8,
+.viewport-frame[data-viewport="mobile"] .span-12 {
+  grid-column: span 1;
+}
+
+.viewport-frame[data-viewport="mobile"] .sync-bridge {
+  flex-direction: row; min-width: 0; justify-content: center;
+}
+.viewport-frame[data-viewport="mobile"] .sync-arrow { transform: rotate(90deg); }
+.viewport-frame[data-viewport="mobile"] .wf-nav-links { display: none; }
