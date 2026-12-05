@@ -340,19 +340,21 @@ final class SubtitleStudioHelpersTests: XCTestCase {
 
     func testVideoMosaicCropMappingAccountsForOverlayTopInset() {
         // Overlay is 400x200 under a 50pt top bleed; visual stage is 400x250.
-        // 16:9 video aspect-fills the visual stage (scale by width): display 400x225,
-        // vertically centered at y = (250-225)/2 = 12.5.
+        // 16:9 video aspect-fills by height (scale = 250/900): display ~444.44x250,
+        // horizontally centered at x = (400-444.44)/2 ≈ -22.22, y = 0.
         let fill = VideoMosaicMath.aspectFillRect(
             videoSize: CGSize(width: 1600, height: 900),
             in: CGSize(width: 400, height: 250)
         )
-        XCTAssertEqual(fill.minX, 0, accuracy: 0.01)
-        XCTAssertEqual(fill.minY, 12.5, accuracy: 0.01)
-        XCTAssertEqual(fill.width, 400, accuracy: 0.01)
-        XCTAssertEqual(fill.height, 225, accuracy: 0.01)
+        let expectedFillWidth = 1600.0 * (250.0 / 900.0)
+        let expectedFillMinX = (400.0 - expectedFillWidth) * 0.5
+        XCTAssertEqual(fill.minX, expectedFillMinX, accuracy: 0.01)
+        XCTAssertEqual(fill.minY, 0, accuracy: 0.01)
+        XCTAssertEqual(fill.width, expectedFillWidth, accuracy: 0.01)
+        XCTAssertEqual(fill.height, 250, accuracy: 0.01)
 
-        // Blocker at overlay y=0..10% (0..20pt) maps to visual y=50..70 after inset,
-        // which intersects the filled video starting at y=12.5.
+        // Blocker at overlay y=0..10% (0..20pt) maps to visual y=50..70 after inset.
+        // Intersection in visual coords: x=40..360, y=50..70 against display x≈-22.22..422.22, y=0..250.
         let blocker = SubtitleBlockerRect(x: 10, y: 0, width: 80, height: 10)
         let mapping = VideoMosaicMath.cropMapping(
             blockerRect: blocker,
@@ -363,17 +365,14 @@ final class SubtitleStudioHelpersTests: XCTestCase {
         XCTAssertNotNil(mapping)
         guard let mapping else { return }
 
-        // Intersection in visual coords: x=40..360, y=50..70 against display y=12.5..237.5
-        // -> relYTop = (50-12.5)/225 = 37.5/225 = 1/6, relH = 20/225
-        // CI y (bottom-left) = (1 - 1/6 - 20/225) * 900 = (1 - 0.1666 - 0.0888) * 900
-        let expectedRelYTop = (50.0 - 12.5) / 225.0
-        let expectedRelH = 20.0 / 225.0
-        let expectedCiY = (1.0 - expectedRelYTop - expectedRelH) * 900.0
-        let expectedCiH = expectedRelH * 900.0
-        XCTAssertEqual(mapping.ciCropRect.minX, 1600 * 0.1, accuracy: 0.5)
-        XCTAssertEqual(mapping.ciCropRect.width, 1600 * 0.8, accuracy: 0.5)
-        XCTAssertEqual(mapping.ciCropRect.minY, expectedCiY, accuracy: 0.5)
-        XCTAssertEqual(mapping.ciCropRect.height, expectedCiH, accuracy: 0.5)
+        let expectedRelX = (40.0 - expectedFillMinX) / expectedFillWidth
+        let expectedRelYTop = 50.0 / 250.0
+        let expectedRelW = 320.0 / expectedFillWidth
+        let expectedRelH = 20.0 / 250.0
+        XCTAssertEqual(mapping.ciCropRect.minX, expectedRelX * 1600.0, accuracy: 0.5)
+        XCTAssertEqual(mapping.ciCropRect.width, expectedRelW * 1600.0, accuracy: 0.5)
+        XCTAssertEqual(mapping.ciCropRect.minY, (1.0 - expectedRelYTop - expectedRelH) * 900.0, accuracy: 0.5)
+        XCTAssertEqual(mapping.ciCropRect.height, expectedRelH * 900.0, accuracy: 0.5)
         XCTAssertEqual(mapping.normalizedOverlayFrame, CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 }
