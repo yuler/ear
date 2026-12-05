@@ -217,6 +217,36 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case videoId, title, thumbnailUrl, url, site, durationMs
+        case videoWidth, videoHeight, sizeBytes, contentSha256, quality
+        case subtitleLabel, subtitleIsAuto, mediaExt, mimeType
+        case hasCaptions, hasPoster, createdAt, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.videoId = try c.decode(String.self, forKey: .videoId)
+        self.title = try c.decode(String.self, forKey: .title)
+        self.thumbnailUrl = try c.decodeIfPresent(String.self, forKey: .thumbnailUrl) ?? ""
+        self.url = try c.decodeIfPresent(String.self, forKey: .url)
+        self.site = try c.decodeIfPresent(String.self, forKey: .site)
+        self.durationMs = try c.decodeIfPresent(Int.self, forKey: .durationMs)
+        self.videoWidth = try c.decodeIfPresent(Int.self, forKey: .videoWidth)
+        self.videoHeight = try c.decodeIfPresent(Int.self, forKey: .videoHeight)
+        self.sizeBytes = try c.decode(Int64.self, forKey: .sizeBytes)
+        self.contentSha256 = try c.decodeIfPresent(String.self, forKey: .contentSha256)
+        self.quality = try c.decodeIfPresent(String.self, forKey: .quality)
+        self.subtitleLabel = try c.decodeIfPresent(String.self, forKey: .subtitleLabel)
+        self.subtitleIsAuto = try c.decodeIfPresent(Bool.self, forKey: .subtitleIsAuto)
+        self.mediaExt = try c.decodeIfPresent(String.self, forKey: .mediaExt) ?? "mp4"
+        self.mimeType = try c.decodeIfPresent(String.self, forKey: .mimeType) ?? "video/mp4"
+        self.hasCaptions = try c.decodeIfPresent(Bool.self, forKey: .hasCaptions) ?? false
+        self.hasPoster = try c.decodeIfPresent(Bool.self, forKey: .hasPoster) ?? false
+        self.createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt)
+        self.updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? 0
+    }
 }
 
 public enum LocalRecordState: String, Codable, Sendable {

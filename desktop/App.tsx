@@ -162,7 +162,12 @@ function App() {
     savedEntries.set(entries);
     void backfillMissingPosters(entries, async (updated) => {
       if (unmounted) return;
-      await writeEntry(updated).catch(() => {});
+      // Re-read before writing so a mid-backfill delete/update is not overwritten
+      // by the startup snapshot that backfill captured.
+      const current = savedEntries().find((e) => e.videoId === updated.videoId);
+      if (!current) return;
+      const next = { ...current, posterPath: updated.posterPath };
+      await writeEntry(next).catch(() => {});
       savedEntries.update((list) =>
         list.map((e) => (e.videoId === updated.videoId ? { ...e, posterPath: updated.posterPath } : e)),
       );

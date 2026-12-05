@@ -286,8 +286,8 @@ final class SubtitleStudioHelpersTests: XCTestCase {
         XCTAssertEqual(arranged.frames[2].origin, CGPoint(x: 0, y: 34))
     }
 
-    func testVideoMosaicCropMappingMapsAspectFitAndFlipsYForCoreImage() {
-        // 16:9 video (1920x1080) inside 400x225 stage (exact 16:9 fit)
+    func testVideoMosaicCropMappingMapsAspectFillAndFlipsYForCoreImage() {
+        // 16:9 video (1920x1080) inside 400x225 stage (exact 16:9) — fit and fill coincide.
         let blocker = SubtitleBlockerRect(x: 10, y: 80, width: 80, height: 10)
         let mapping = VideoMosaicMath.cropMapping(
             blockerRect: blocker,
@@ -306,8 +306,18 @@ final class SubtitleStudioHelpersTests: XCTestCase {
         XCTAssertGreaterThan(mapping.pixelScale, 20)
     }
 
-    func testVideoMosaicCropMappingHandlesLetterboxBars() {
-        // 16:9 video (1600x900) inside 400x400 square stage -> displayRect is (0, 87.5, 400, 225)
+    func testVideoMosaicAspectFillRectCropsPillarbox() {
+        // 16:9 video (1600x900) inside 400x400 square -> fill scales to height, crops sides.
+        let fill = VideoMosaicMath.aspectFillRect(
+            videoSize: CGSize(width: 1600, height: 900),
+            in: CGSize(width: 400, height: 400)
+        )
+        XCTAssertEqual(fill.minX, (400 - 1600 * (400.0 / 900.0)) * 0.5, accuracy: 0.01)
+        XCTAssertEqual(fill.minY, 0, accuracy: 0.01)
+        XCTAssertEqual(fill.height, 400, accuracy: 0.01)
+        XCTAssertEqual(fill.width, 1600 * (400.0 / 900.0), accuracy: 0.01)
+
+        // Aspect-fit still letterboxes for callers that need it.
         let fit = VideoMosaicMath.aspectFitRect(
             videoSize: CGSize(width: 1600, height: 900),
             in: CGSize(width: 400, height: 400)
@@ -317,14 +327,53 @@ final class SubtitleStudioHelpersTests: XCTestCase {
         XCTAssertEqual(fit.width, 400, accuracy: 0.01)
         XCTAssertEqual(fit.height, 225, accuracy: 0.01)
 
-        // Blocker placed entirely inside top black bar (y: 0..10% = 0..40pt) returns nil
-        let topBarBlocker = SubtitleBlockerRect(x: 10, y: 0, width: 80, height: 10)
-        XCTAssertNil(
+        // With aspect-fill the top strip still intersects the filled video frame.
+        let topBlocker = SubtitleBlockerRect(x: 10, y: 0, width: 80, height: 10)
+        XCTAssertNotNil(
             VideoMosaicMath.cropMapping(
-                blockerRect: topBarBlocker,
+                blockerRect: topBlocker,
                 containerSize: CGSize(width: 400, height: 400),
                 videoExtent: CGRect(x: 0, y: 0, width: 1600, height: 900)
             )
         )
+    }
+
+    func testVideoMosaicCropMappingAccountsForOverlayTopInset() {
+        // Overlay is 400x200 under a 50pt top bleed; visual stage is 400x250.
+        // 16:9 video aspect-fills the visual stage (scale by width): display 400x225,
+        // vertically centered at y = (250-225)/2 = 12.5.
+        let fill = VideoMosaicMath.aspectFillRect(
+            videoSize: CGSize(width: 1600, height: 900),
+            in: CGSize(width: 400, height: 250)
+        )
+        XCTAssertEqual(fill.minX, 0, accuracy: 0.01)
+        XCTAssertEqual(fill.minY, 12.5, accuracy: 0.01)
+        XCTAssertEqual(fill.width, 400, accuracy: 0.01)
+        XCTAssertEqual(fill.height, 225, accuracy: 0.01)
+
+        // Blocker at overlay y=0..10% (0..20pt) maps to visual y=50..70 after inset,
+        // which intersects the filled video starting at y=12.5.
+        let blocker = SubtitleBlockerRect(x: 10, y: 0, width: 80, height: 10)
+        let mapping = VideoMosaicMath.cropMapping(
+            blockerRect: blocker,
+            containerSize: CGSize(width: 400, height: 200),
+            videoExtent: CGRect(x: 0, y: 0, width: 1600, height: 900),
+            overlayTopInset: 50
+        )
+        XCTAssertNotNil(mapping)
+        guard let mapping else { return }
+
+        // Intersection in visual coords: x=40..360, y=50..70 against display y=12.5..237.5
+        // -> relYTop = (50-12.5)/225 = 37.5/225 = 1/6, relH = 20/225
+        // CI y (bottom-left) = (1 - 1/6 - 20/225) * 900 = (1 - 0.1666 - 0.0888) * 900
+        let expectedRelYTop = (50.0 - 12.5) / 225.0
+        let expectedRelH = 20.0 / 225.0
+        let expectedCiY = (1.0 - expectedRelYTop - expectedRelH) * 900.0
+        let expectedCiH = expectedRelH * 900.0
+        XCTAssertEqual(mapping.ciCropRect.minX, 1600 * 0.1, accuracy: 0.5)
+        XCTAssertEqual(mapping.ciCropRect.width, 1600 * 0.8, accuracy: 0.5)
+        XCTAssertEqual(mapping.ciCropRect.minY, expectedCiY, accuracy: 0.5)
+        XCTAssertEqual(mapping.ciCropRect.height, expectedCiH, accuracy: 0.5)
+        XCTAssertEqual(mapping.normalizedOverlayFrame, CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 }

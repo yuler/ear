@@ -92,6 +92,7 @@ struct VideoStageView: View {
                     committedRect: blockerRect,
                     isFocused: $blockerFocused,
                     intensity: $blockerIntensity,
+                    overlayTopInset: bleedTop,
                     brandColor: theme.brand,
                     copy: copy,
                     onCommitRect: onCommitBlockerRect,

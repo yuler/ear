@@ -8,6 +8,9 @@ struct SubtitleBlockerOverlay: View {
     let committedRect: SubtitleBlockerRect
     @Binding var isFocused: Bool
     @Binding var intensity: Double
+    /// Top bleed of the full-bleed visual stage relative to this overlay's frame.
+    /// Mosaic mapping converts blocker coords into the taller aspect-fill video layer.
+    let overlayTopInset: CGFloat
     let brandColor: Color
     let copy: AppCopy
     let onCommitRect: (SubtitleBlockerRect) -> Void
@@ -30,6 +33,7 @@ struct SubtitleBlockerOverlay: View {
         committedRect: SubtitleBlockerRect,
         isFocused: Binding<Bool>,
         intensity: Binding<Double>,
+        overlayTopInset: CGFloat = 0,
         brandColor: Color,
         copy: AppCopy,
         onCommitRect: @escaping (SubtitleBlockerRect) -> Void,
@@ -41,6 +45,7 @@ struct SubtitleBlockerOverlay: View {
         self.committedRect = committedRect
         self._isFocused = isFocused
         self._intensity = intensity
+        self.overlayTopInset = overlayTopInset
         self.brandColor = brandColor
         self.copy = copy
         self.onCommitRect = onCommitRect
@@ -174,7 +179,8 @@ struct SubtitleBlockerOverlay: View {
                 player: player,
                 blockerRect: draftRect,
                 containerSize: stageSize,
-                intensity: intensity
+                intensity: intensity,
+                overlayTopInset: overlayTopInset
             )
             .clipShape(shape)
 

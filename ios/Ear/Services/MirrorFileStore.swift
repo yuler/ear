@@ -69,9 +69,40 @@ private struct PersistedAppState: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.settings = try c.decodeIfPresent(MirrorSettings.self, forKey: .settings) ?? MirrorSettings()
         self.macs = try c.decodeIfPresent([PairedMac].self, forKey: .macs) ?? []
-        self.catalogs = try c.decodeIfPresent([String: [RemoteCatalogItem]].self, forKey: .catalogs) ?? [:]
+        // Lenient: a single bad catalog item must not wipe paired Macs / settings / progress.
+        self.catalogs = Self.decodeCatalogsLeniently(from: c)
         self.removedItems = try c.decodeIfPresent([String: LocalItemRecord].self, forKey: .removedItems) ?? [:]
         self.studyProgress = try c.decodeIfPresent([String: StudyProgressSummary].self, forKey: .studyProgress) ?? [:]
+    }
+
+    private struct FailableCatalogItem: Decodable {
+        let value: RemoteCatalogItem?
+        init(from decoder: Decoder) throws {
+            let single = try decoder.singleValueContainer()
+            self.value = try? single.decode(RemoteCatalogItem.self)
+        }
+    }
+
+    private static func decodeCatalogsLeniently(
+        from container: KeyedDecodingContainer<CodingKeys>
+    ) -> [String: [RemoteCatalogItem]] {
+        let raw: [String: [FailableCatalogItem]]
+        do {
+            raw = try container.decodeIfPresent(
+                [String: [FailableCatalogItem]].self,
+                forKey: .catalogs
+            ) ?? [:]
+        } catch {
+            return [:]
+        }
+        var result: [String: [RemoteCatalogItem]] = [:]
+        for (macId, items) in raw {
+            let kept = items.compactMap(\.value)
+            if !kept.isEmpty {
+                result[macId] = kept
+            }
+        }
+        return result
     }
 }
 
