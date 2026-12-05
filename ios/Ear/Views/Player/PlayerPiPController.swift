@@ -5,53 +5,53 @@ import Observation
 @MainActor
 @Observable
 final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate {
-    private(set) var isSupported: Bool = AVPictureInPictureController.isPictureInPictureSupported()
+    let isSupported: Bool = AVPictureInPictureController.isPictureInPictureSupported()
     private(set) var isPossible: Bool = false
     private(set) var isActive: Bool = false
 
-    var onPlaybackStateChange: ((Bool) -> Void)?
+    @ObservationIgnored var onPlaybackStateChange: ((Bool) -> Void)?
 
-    private var pipController: AVPictureInPictureController?
-    private weak var attachedLayer: AVPlayerLayer?
-    private var possibleObservation: NSKeyValueObservation?
-    private var timeControlObservation: NSKeyValueObservation?
+    @ObservationIgnored private var pipController: AVPictureInPictureController?
+    @ObservationIgnored private weak var attachedLayer: AVPlayerLayer?
+    @ObservationIgnored private weak var observedPlayer: AVPlayer?
+    @ObservationIgnored private var possibleObservation: NSKeyValueObservation?
+    @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
 
     func attach(to layer: AVPlayerLayer, enabled: Bool) {
-        guard AVPictureInPictureController.isPictureInPictureSupported() else {
-            isSupported = false
-            isPossible = false
-            return
-        }
-        isSupported = true
+        guard isSupported else { return }
 
         if attachedLayer === layer, let existing = pipController {
-            existing.canStartPictureInPictureAutomaticallyFromInline = enabled
+            if existing.canStartPictureInPictureAutomaticallyFromInline != enabled {
+                existing.canStartPictureInPictureAutomaticallyFromInline = enabled
+            }
             observePlayer(layer.player)
             return
         }
 
-        detach()
+        tearDownAttachment(updatePublishedState: false)
         attachedLayer = layer
         observePlayer(layer.player)
 
         guard let controller = AVPictureInPictureController(playerLayer: layer) else {
-            isPossible = false
+            scheduleStateSync()
             return
         }
         controller.delegate = self
         controller.canStartPictureInPictureAutomaticallyFromInline = enabled
         pipController = controller
-        isPossible = controller.isPictureInPicturePossible
+        scheduleStateSync()
         possibleObservation = controller.observe(\.isPictureInPicturePossible, options: [.new]) { [weak self] ctrl, _ in
             let possible = ctrl.isPictureInPicturePossible
             Task { @MainActor [weak self] in
-                self?.isPossible = possible
+                self?.setPossible(possible)
             }
         }
     }
 
     func setEnabled(_ enabled: Bool) {
-        pipController?.canStartPictureInPictureAutomaticallyFromInline = enabled
+        if let controller = pipController, controller.canStartPictureInPictureAutomaticallyFromInline != enabled {
+            controller.canStartPictureInPictureAutomaticallyFromInline = enabled
+        }
         if !enabled, isActive {
             pipController?.stopPictureInPicture()
         }
@@ -67,6 +67,10 @@ final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate 
     }
 
     func detach() {
+        tearDownAttachment(updatePublishedState: true)
+    }
+
+    private func tearDownAttachment(updatePublishedState: Bool) {
         if let controller = pipController, controller.isPictureInPictureActive {
             controller.stopPictureInPicture()
         }
@@ -74,16 +78,44 @@ final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate 
         possibleObservation = nil
         timeControlObservation?.invalidate()
         timeControlObservation = nil
+        observedPlayer = nil
         pipController?.delegate = nil
         pipController = nil
         attachedLayer = nil
-        isPossible = false
-        isActive = false
+        if updatePublishedState {
+            setPossible(false)
+            setActive(false)
+        }
+    }
+
+    private func scheduleStateSync() {
+        let targetPossible = pipController?.isPictureInPicturePossible ?? false
+        let targetActive = pipController?.isPictureInPictureActive ?? false
+        guard isPossible != targetPossible || isActive != targetActive else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.setPossible(self.pipController?.isPictureInPicturePossible ?? false)
+            self.setActive(self.pipController?.isPictureInPictureActive ?? false)
+        }
+    }
+
+    private func setPossible(_ value: Bool) {
+        if isPossible != value {
+            isPossible = value
+        }
+    }
+
+    private func setActive(_ value: Bool) {
+        if isActive != value {
+            isActive = value
+        }
     }
 
     private func observePlayer(_ player: AVPlayer?) {
+        guard observedPlayer !== player else { return }
         timeControlObservation?.invalidate()
         timeControlObservation = nil
+        observedPlayer = player
         guard let player else { return }
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] avPlayer, _ in
             let status = avPlayer.timeControlStatus
@@ -105,7 +137,7 @@ final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate 
         _ pictureInPictureController: AVPictureInPictureController
     ) {
         Task { @MainActor in
-            self.isActive = true
+            self.setActive(true)
         }
     }
 
@@ -113,7 +145,7 @@ final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate 
         _ pictureInPictureController: AVPictureInPictureController
     ) {
         Task { @MainActor in
-            self.isActive = true
+            self.setActive(true)
         }
     }
 
@@ -121,7 +153,7 @@ final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate 
         _ pictureInPictureController: AVPictureInPictureController
     ) {
         Task { @MainActor in
-            self.isActive = false
+            self.setActive(false)
         }
     }
 
@@ -129,7 +161,7 @@ final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate 
         _ pictureInPictureController: AVPictureInPictureController
     ) {
         Task { @MainActor in
-            self.isActive = false
+            self.setActive(false)
         }
     }
 
@@ -138,7 +170,7 @@ final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate 
         failedToStartPictureInPictureWithError error: Error
     ) {
         Task { @MainActor in
-            self.isActive = false
+            self.setActive(false)
         }
     }
 
