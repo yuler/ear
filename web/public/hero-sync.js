@@ -1,40 +1,43 @@
-/* web/public/hero-sync.js — Synced Ear Desktop + iPhone Ear Mirror light interaction */
+/* web/public/hero-sync.js — 60fps 5-act interactive storyboard (Mac → LAN Mirror → iPhone Offline) */
 (function () {
   const DURATION = 10;
+  const ACT_DURATIONS = { 1: 4200, 2: 5200, 3: 3400, 4: 3800, 5: 5600 };
   const SENTENCES = [
     {
       index: 0,
       start: 0.0,
-      end: 3.3,
-      range: "00:00 – 00:03",
+      end: 2.3,
+      range: "00:00 – 00:02",
       time: "00:00",
-      wpm: 148,
-      diff: "B1",
-      text: "My second story is about love and loss.",
+      wpm: 142,
+      diff: "A2",
+      text: "...a lawyer and his wife.",
     },
     {
       index: 1,
-      start: 3.3,
-      end: 6.7,
-      range: "00:03 – 00:06",
-      time: "00:03",
+      start: 2.3,
+      end: 7.2,
+      range: "00:02 – 00:07",
+      time: "00:02",
       wpm: 152,
       diff: "B1",
-      text: "I was lucky — I found what I loved to do early in life.",
+      text: "Except that when I popped out, they decided at the last minute that they really wanted a girl.",
     },
     {
       index: 2,
-      start: 6.7,
+      start: 7.2,
       end: 10.0,
-      range: "00:06 – 00:10",
-      time: "00:06",
+      range: "00:07 – 00:10",
+      time: "00:07",
       wpm: 144,
-      diff: "A2",
-      text: "Woz and I started Apple in my parents' garage when I was 20.",
+      diff: "B1",
+      text: "So my parents, who were on a waiting list...",
     },
   ];
 
   const byId = (id) => document.getElementById(id);
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const easeOut = (t) => 1 - Math.pow(1 - clamp01(t), 2.4);
 
   function fmt(sec) {
     const s = Math.max(0, Math.floor(sec));
@@ -50,8 +53,14 @@
     return SENTENCES[0];
   }
 
+  function setScaleX(el, ratio) {
+    if (el) el.style.transform = `scaleX(${clamp01(ratio).toFixed(4)})`;
+  }
+
   function initHeroSync() {
-    const video = byId("hero-video");
+    const stage = byId("hero-stage");
+    const deskVideo = byId("hero-video");
+    const iosVideo = byId("ios-video");
     const deskStream = byId("desk-stream");
     const iosStream = byId("ios-stream");
     const deskWords = byId("desk-words");
@@ -60,19 +69,38 @@
     const iosBlocker = byId("ios-blocker");
     const iosBlockerText = byId("ios-blocker-text");
     const iosInspectorBody = byId("ios-inspector-body");
+    const tabsWrap = byId("story-tabs");
     if (!deskStream || !iosStream || !deskWords) return;
 
+    const tabs = tabsWrap ? Array.from(tabsWrap.querySelectorAll(".story-tab")) : [];
+
     const demo = {
+      act: 1,
+      actElapsed: 0,
+      autoAdvance: true,
       time: 0,
-      activeIdx: 0,
+      activeIdx: -1,
+      lastHidden: null,
+      lastSpokenIdx: -1,
+      lastTimeText: "",
       maskAll: true,
       revealed: new Set(),
-      playing: false,
-      timerId: null,
+      playing: true,
+      wordEls: [],
+      rafId: null,
+      lastFrameTs: 0,
     };
 
-    function isMasked(idx) {
-      return demo.maskAll && !demo.revealed.has(idx);
+    const isEn = () => document.documentElement.lang === "en";
+    const isMasked = (idx) => demo.maskAll && !demo.revealed.has(idx);
+
+    function playSafe(vid) {
+      if (!vid || typeof vid.play !== "function") return;
+      const p = vid.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    }
+    function pauseSafe(vid) {
+      if (vid && typeof vid.pause === "function") vid.pause();
     }
 
     function renderStreams() {
@@ -104,13 +132,11 @@
       }).join("");
     }
 
-    function renderInspector() {
-      const s = SENTENCES[demo.activeIdx];
+    function renderSentenceStructure(force) {
+      const s = SENTENCES[demo.activeIdx < 0 ? 0 : demo.activeIdx];
       const hidden = isMasked(s.index);
-      const tokens = s.text.split(" ");
-      const segDur = Math.max(0.2, s.end - s.start);
-      const ratio = Math.min(1, Math.max(0, (demo.time - s.start) / segDur));
-      const spokenIdx = Math.min(tokens.length - 1, Math.floor(ratio * tokens.length));
+      if (!force && hidden === demo.lastHidden && demo.wordEls.length) return;
+      demo.lastHidden = hidden;
 
       const rangeEl = byId("desk-range");
       if (rangeEl) rangeEl.innerHTML = `<strong>${s.range}</strong> · ${s.wpm} wpm`;
@@ -118,34 +144,25 @@
       if (diffEl) diffEl.textContent = s.diff;
       const counterEl = byId("desk-counter");
       if (counterEl) counterEl.textContent = `${s.index + 1}/${SENTENCES.length} · ${s.wpm} wpm`;
-      const hairline = byId("desk-hairline");
-      if (hairline) hairline.style.width = `${Math.round(ratio * 100)}%`;
 
-      deskWords.innerHTML = tokens.map((tok, i) => {
-        const cls = ["w-chip"];
-        if (hidden) cls.push("hidden");
-        if (demo.playing && i === spokenIdx) cls.push("spoken-now");
-        else if (demo.playing && i > spokenIdx && !hidden) cls.push("upcoming");
-        return `<span class="${cls.join(" ")}">${tok}</span>`;
-      }).join("");
+      const tokens = s.text.split(" ");
+      deskWords.innerHTML = tokens
+        .map((tok) => `<span class="w-chip${hidden ? " hidden" : ""}">${tok}</span>`)
+        .join("");
+      demo.wordEls = deskWords.querySelectorAll ? Array.from(deskWords.querySelectorAll(".w-chip")) : [];
+      demo.lastSpokenIdx = -1;
 
-      const eyeBtn = byId("desk-eye");
-      if (eyeBtn) eyeBtn.classList.toggle("active", !hidden);
-      const maskBtn = byId("hero-mask-btn");
-      if (maskBtn) maskBtn.classList.toggle("active", demo.maskAll);
-      const iosDockMask = byId("ios-dock-mask");
-      if (iosDockMask) iosDockMask.classList.toggle("on", demo.maskAll);
+      byId("desk-eye")?.classList.toggle("active", !hidden);
+      byId("hero-mask-btn")?.classList.toggle("active", demo.maskAll);
+      byId("ios-dock-mask")?.classList.toggle("on", demo.maskAll);
 
-      // Sync video blocker + iPhone blocker
-      if (blocker) blocker.classList.toggle("revealed", !hidden);
+      blocker?.classList.toggle("revealed", !hidden);
       if (blockerCaption) blockerCaption.textContent = s.text;
-      if (iosBlocker) iosBlocker.classList.toggle("revealed", !hidden);
+      iosBlocker?.classList.toggle("revealed", !hidden);
       if (iosBlockerText) {
-        const isEn = document.documentElement.lang === "en";
-        iosBlockerText.textContent = hidden ? (isEn ? "Subtitles hidden" : "字幕已遮挡") : s.text;
+        iosBlockerText.textContent = hidden ? (isEn() ? "Subtitles hidden" : "字幕已遮挡") : s.text;
       }
 
-      // Sync iPhone inspector
       const iosRange = byId("ios-range");
       if (iosRange) iosRange.textContent = s.range;
       const iosCounter = byId("ios-counter");
@@ -157,16 +174,46 @@
       }
     }
 
-    function renderProgress() {
-      const pct = Math.min(100, Math.max(0, (demo.time / DURATION) * 100));
-      const fill = byId("hero-seek-fill");
+    function renderPlaybackFrame() {
+      const next = sentenceForTime(demo.time);
+      const changed = next.index !== demo.activeIdx;
+      if (changed) {
+        demo.activeIdx = next.index;
+        renderStreams();
+        renderSentenceStructure(true);
+      }
+
+      const s = SENTENCES[demo.activeIdx];
+      const hidden = isMasked(s.index);
+      const segDur = Math.max(0.2, s.end - s.start);
+      const segRatio = clamp01((demo.time - s.start) / segDur);
+      setScaleX(byId("desk-hairline"), segRatio);
+
+      // Update word classes in-place (zero innerHTML rebuilds at 60fps)
+      if (demo.wordEls.length) {
+        const spokenIdx = Math.min(demo.wordEls.length - 1, Math.floor(segRatio * demo.wordEls.length));
+        if (spokenIdx !== demo.lastSpokenIdx) {
+          demo.lastSpokenIdx = spokenIdx;
+          for (let i = 0; i < demo.wordEls.length; i++) {
+            const el = demo.wordEls[i];
+            el.classList.toggle("spoken-now", demo.playing && i === spokenIdx);
+            el.classList.toggle("upcoming", demo.playing && i > spokenIdx && !hidden);
+          }
+        }
+      }
+
+      const pctRatio = clamp01(demo.time / DURATION);
+      setScaleX(byId("hero-seek-fill"), pctRatio);
       const knob = byId("hero-seek-knob");
-      const iosFill = byId("ios-progress-fill");
-      const timeEl = byId("hero-time");
-      if (fill) fill.style.width = `${pct}%`;
-      if (knob) knob.style.left = `${pct}%`;
-      if (iosFill) iosFill.style.width = `${pct}%`;
-      if (timeEl) timeEl.innerHTML = `${fmt(demo.time)} <span>/ 00:10</span>`;
+      if (knob) knob.style.left = `${(pctRatio * 100).toFixed(2)}%`;
+      setScaleX(byId("ios-progress-fill"), pctRatio);
+
+      const formatted = fmt(demo.time);
+      if (formatted !== demo.lastTimeText) {
+        demo.lastTimeText = formatted;
+        const timeEl = byId("hero-time");
+        if (timeEl) timeEl.innerHTML = `${formatted} <span>/ 00:10</span>`;
+      }
     }
 
     function syncPlayButtons() {
@@ -177,25 +224,115 @@
       if (iosPlay) iosPlay.innerHTML = symbol;
     }
 
-    function updateAll(forceStreams) {
-      const next = sentenceForTime(demo.time);
-      const changed = next.index !== demo.activeIdx;
-      demo.activeIdx = next.index;
-      if (forceStreams || changed) renderStreams();
-      renderInspector();
-      renderProgress();
+    function renderActLabels() {
+      const en = isEn();
+      const sheetStatus = byId("sheet-status");
+      const macSyncLabel = byId("mac-sync-label");
+      const lanBadgeText = byId("lan-badge-text");
+      const iosNet = byId("ios-net");
+      const iosMirrorBadge = byId("ios-mirror-badge");
+      const iosMirrorSrc = byId("ios-mirror-src");
+
+      if (demo.act === 3) {
+        if (sheetStatus) sheetStatus.textContent = en ? "Waiting for scan" : "等待扫码";
+        if (macSyncLabel) macSyncLabel.textContent = en ? "Ready · 1 video (46 MB)" : "已就绪 · 1 个视频 (46 MB)";
+        if (lanBadgeText) lanBadgeText.textContent = "Wi-Fi";
+        if (iosNet) iosNet.textContent = "Wi-Fi";
+        if (iosMirrorBadge) iosMirrorBadge.textContent = "Mirror";
+        if (iosMirrorSrc) iosMirrorSrc.textContent = en ? "Pairing…" : "正在配对…";
+      } else if (demo.act === 4) {
+        if (sheetStatus) sheetStatus.textContent = en ? "Connected · Mirroring" : "已连接 · 镜像中";
+        if (macSyncLabel) macSyncLabel.textContent = en ? "Mirroring to iPhone · 24 MB/s" : "正在镜像到 iPhone · 24 MB/s";
+        if (lanBadgeText) lanBadgeText.textContent = "24 MB/s";
+        if (iosNet) iosNet.textContent = "Wi-Fi";
+        if (iosMirrorBadge) iosMirrorBadge.textContent = "Mirror";
+        if (iosMirrorSrc) iosMirrorSrc.textContent = en ? "From MacBook" : "来自 MacBook";
+      } else if (demo.act === 5) {
+        if (lanBadgeText) lanBadgeText.textContent = en ? "Offline" : "离线";
+        if (iosNet) iosNet.textContent = en ? "Offline" : "无网络";
+        if (iosMirrorBadge) iosMirrorBadge.textContent = en ? "Offline Ready" : "离线就绪";
+        if (iosMirrorSrc) iosMirrorSrc.textContent = en ? "Mirrored · 46 MB" : "已镜像 · 46 MB";
+      }
+    }
+
+    function renderActProgress(p) {
+      // Tab progress bar
+      tabs.forEach((tab) => {
+        const bar = tab.querySelector?.(".story-tab-bar");
+        const isCurrent = Number(tab.dataset.act) === demo.act;
+        setScaleX(bar, isCurrent ? p : 0);
+      });
+
+      if (demo.act === 1) {
+        const vProg = easeOut(p / 0.82);
+        const sProg = easeOut((p - 0.16) / 0.72);
+        setScaleX(byId("dl-video-bar"), vProg);
+        setScaleX(byId("dl-sub-bar"), sProg);
+        const vp = byId("dl-video-pct");
+        const sp = byId("dl-sub-pct");
+        const pill = byId("dl-status-pill");
+        if (vp) vp.textContent = `${Math.round(vProg * 100)}%`;
+        if (sp) sp.textContent = `${Math.round(sProg * 100)}%`;
+        if (pill) pill.textContent = p >= 0.88 ? (isEn() ? "Ready" : "已入库") : (isEn() ? "Downloading" : "下载中");
+      } else if (demo.act === 3) {
+        setScaleX(byId("mac-sync-bar"), 0);
+        const mp = byId("mac-sync-pct");
+        if (mp) mp.textContent = "0%";
+      } else if (demo.act === 4) {
+        const mProg = easeOut(p / 0.88);
+        setScaleX(byId("mac-sync-bar"), mProg);
+        setScaleX(byId("ios-sync-bar"), mProg);
+        const pct = `${Math.round(mProg * 100)}%`;
+        const mp = byId("mac-sync-pct");
+        const ip = byId("ios-sync-pct");
+        if (mp) mp.textContent = pct;
+        if (ip) ip.textContent = pct;
+      }
+    }
+
+    function setAct(nextAct, { manual = false } = {}) {
+      demo.act = nextAct;
+      demo.actElapsed = 0;
+      if (manual) demo.autoAdvance = true;
+      if (stage) stage.dataset.act = String(nextAct);
+
+      tabs.forEach((tab) => {
+        const on = Number(tab.dataset.act) === nextAct;
+        tab.classList.toggle("active", on);
+        tab.setAttribute?.("aria-selected", on ? "true" : "false");
+      });
+
+      renderActLabels();
+      renderActProgress(0);
+
+      if (nextAct === 2) {
+        pauseSafe(iosVideo);
+        if (demo.playing) playSafe(deskVideo);
+      } else if (nextAct === 5) {
+        pauseSafe(deskVideo);
+        if (iosVideo && Number.isFinite(iosVideo.duration)) {
+          try { iosVideo.currentTime = demo.time; } catch (_) {}
+        }
+        if (demo.playing) playSafe(iosVideo);
+      } else {
+        pauseSafe(deskVideo);
+        pauseSafe(iosVideo);
+      }
     }
 
     function seekTo(sec) {
       demo.time = Math.max(0, Math.min(DURATION - 0.05, sec));
-      if (video && Number.isFinite(video.duration)) {
-        try { video.currentTime = demo.time; } catch (_) {}
+      if (deskVideo && Number.isFinite(deskVideo.duration)) {
+        try { deskVideo.currentTime = demo.time; } catch (_) {}
       }
-      updateAll(true);
+      if (iosVideo && Number.isFinite(iosVideo.duration)) {
+        try { iosVideo.currentTime = demo.time; } catch (_) {}
+      }
+      renderPlaybackFrame();
     }
 
     function toggleRevealCurrent() {
-      const idx = demo.activeIdx;
+      const idx = demo.activeIdx < 0 ? 0 : demo.activeIdx;
       if (!demo.maskAll) {
         demo.maskAll = true;
         demo.revealed.clear();
@@ -204,37 +341,74 @@
       } else {
         demo.revealed.add(idx);
       }
-      updateAll(true);
-    }
-
-    function startFallbackTimer() {
-      if (demo.timerId) return;
-      demo.timerId = setInterval(() => {
-        if (!demo.playing) return;
-        demo.time = (demo.time + 0.12) % DURATION;
-        updateAll(false);
-      }, 120);
+      renderStreams();
+      renderSentenceStructure(true);
     }
 
     function setPlaying(shouldPlay) {
       demo.playing = shouldPlay;
       syncPlayButtons();
-      if (!video) {
-        if (shouldPlay) startFallbackTimer();
-        return;
+      if (demo.act === 2) {
+        if (shouldPlay) playSafe(deskVideo);
+        else pauseSafe(deskVideo);
+      } else if (demo.act === 5) {
+        if (shouldPlay) playSafe(iosVideo);
+        else pauseSafe(iosVideo);
       }
-      if (shouldPlay) {
-        const p = video.play?.();
-        if (p && typeof p.catch === "function") {
-          p.catch(() => startFallbackTimer());
+    }
+
+    function tick(ts) {
+      if (!demo.lastFrameTs) demo.lastFrameTs = ts;
+      const dt = Math.min(80, Math.max(0, ts - demo.lastFrameTs));
+      demo.lastFrameTs = ts;
+
+      if (demo.playing) {
+        if (demo.act === 2) {
+          if (deskVideo && !deskVideo.paused && Number.isFinite(deskVideo.currentTime)) {
+            demo.time = deskVideo.currentTime % DURATION;
+          } else {
+            demo.time = (demo.time + dt / 1000) % DURATION;
+          }
+          renderPlaybackFrame();
+        } else if (demo.act === 5) {
+          if (iosVideo && !iosVideo.paused && Number.isFinite(iosVideo.currentTime)) {
+            demo.time = iosVideo.currentTime % DURATION;
+          } else {
+            demo.time = (demo.time + dt / 1000) % DURATION;
+          }
+          renderPlaybackFrame();
         }
-      } else {
-        video.pause?.();
+
+        if (demo.autoAdvance) {
+          const dur = ACT_DURATIONS[demo.act] || 4000;
+          demo.actElapsed += dt;
+          if (demo.actElapsed >= dur) {
+            setAct(demo.act >= 5 ? 1 : demo.act + 1);
+          } else {
+            renderActProgress(demo.actElapsed / dur);
+          }
+        }
+      }
+
+      if (typeof window.requestAnimationFrame === "function") {
+        demo.rafId = window.requestAnimationFrame(tick);
       }
     }
 
     // Wire events
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const targetAct = Number(tab.dataset.act);
+        if (targetAct >= 1 && targetAct <= 5) {
+          demo.playing = true;
+          syncPlayButtons();
+          setAct(targetAct, { manual: true });
+        }
+      });
+    });
+
     byId("hero-play")?.addEventListener("click", () => setPlaying(!demo.playing));
+    byId("ios-dock-play")?.addEventListener("click", () => setPlaying(!demo.playing));
     byId("hero-prev")?.addEventListener("click", () => {
       const prev = (demo.activeIdx - 1 + SENTENCES.length) % SENTENCES.length;
       seekTo(SENTENCES[prev].start);
@@ -243,15 +417,17 @@
       const next = (demo.activeIdx + 1) % SENTENCES.length;
       seekTo(SENTENCES[next].start);
     });
-    byId("hero-repeat")?.addEventListener("click", () => seekTo(SENTENCES[demo.activeIdx].start));
-    byId("desk-repeat")?.addEventListener("click", () => seekTo(SENTENCES[demo.activeIdx].start));
+    byId("hero-repeat")?.addEventListener("click", () => seekTo(SENTENCES[Math.max(0, demo.activeIdx)].start));
+    byId("desk-repeat")?.addEventListener("click", () => seekTo(SENTENCES[Math.max(0, demo.activeIdx)].start));
     byId("desk-eye")?.addEventListener("click", toggleRevealCurrent);
     blocker?.addEventListener("click", toggleRevealCurrent);
+    iosBlocker?.addEventListener("click", toggleRevealCurrent);
     deskWords.addEventListener("click", toggleRevealCurrent);
     byId("hero-mask-btn")?.addEventListener("click", () => {
       demo.maskAll = !demo.maskAll;
       demo.revealed.clear();
-      updateAll(true);
+      renderStreams();
+      renderSentenceStructure(true);
     });
     deskStream.addEventListener("click", (e) => {
       const row = e.target.closest?.(".s-row");
@@ -268,26 +444,27 @@
       seekTo(((e.clientX - rect.left) / rect.width) * DURATION);
     });
 
-    if (video) {
-      video.addEventListener("timeupdate", () => {
-        if (demo.timerId) {
-          clearInterval(demo.timerId);
-          demo.timerId = null;
-        }
-        demo.time = video.currentTime % DURATION;
-        updateAll(false);
-      });
+    // Initial render
+    renderPlaybackFrame();
+    syncPlayButtons();
+    setAct(1);
+
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (reduced) {
+      demo.playing = false;
+      demo.autoAdvance = false;
+      syncPlayButtons();
+      renderActProgress(1);
+    } else if (typeof window.requestAnimationFrame === "function") {
+      demo.rafId = window.requestAnimationFrame(tick);
     }
 
-    // Initial render
-    updateAll(true);
-    syncPlayButtons();
-
-    // Autoplay gently unless user prefers reduced motion
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (!reduced) setPlaying(true);
-
-    window.refreshHeroSyncLang = () => renderInspector();
+    window.setHeroAct = (act) => setAct(act, { manual: true });
+    window.seekHeroDemo = (sec) => seekTo(sec);
+    window.refreshHeroSyncLang = () => {
+      renderSentenceStructure(true);
+      renderActLabels();
+    };
   }
 
   window.initHeroSync = initHeroSync;

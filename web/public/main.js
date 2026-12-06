@@ -1,4 +1,4 @@
-/* web/public/main.js — i18n, OS-aware CTA, Releases API (dark-only theme) */
+/* web/public/main.js — theme, i18n, OS-aware CTA, Releases API */
 
 const RELEASES_URL = "https://github.com/yuler/ear/releases/latest";
 const RELEASE_API = "https://api.github.com/repos/yuler/ear/releases/latest";
@@ -6,13 +6,43 @@ const RELEASE_API = "https://api.github.com/repos/yuler/ear/releases/latest";
 const $ = (id) => document.getElementById(id);
 
 const savedLang = localStorage.getItem("ear_lang");
+const savedTheme = localStorage.getItem("ear_theme");
+const systemLight = () => window.matchMedia?.("(prefers-color-scheme: light)").matches;
 const state = {
   lang: savedLang === "en" ? "en" : "zh",
+  theme: savedTheme === "light" || savedTheme === "dark" ? savedTheme : (systemLight() ? "light" : "dark"),
   assets: null,
 };
 
+// ── 1. Theme Switcher (follows system by default, persisted in localStorage) ──
+function applyTheme(theme, persist = false) {
+  state.theme = theme === "light" ? "light" : "dark";
+  if (persist) localStorage.setItem("ear_theme", state.theme);
+  document.documentElement.dataset.theme = state.theme;
+  const meta = $("theme-color-meta");
+  if (meta) meta.setAttribute("content", state.theme === "light" ? "#ffffff" : "#0a0a0a");
+  const iconUse = $("theme-icon");
+  if (iconUse) iconUse.setAttribute("href", state.theme === "light" ? "/icons.svg#i-moon" : "/icons.svg#i-sun");
+}
+
+function initTheme() {
+  applyTheme(state.theme, false);
+  $("theme-btn")?.addEventListener("click", () => {
+    applyTheme(state.theme === "dark" ? "light" : "dark", true);
+  });
+  window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change", (e) => {
+    if (!localStorage.getItem("ear_theme")) applyTheme(e.matches ? "light" : "dark", false);
+  });
+}
+
+const TESTFLIGHT_URL = "https://testflight.apple.com/join/qCAcBV77";
 const icon = (id) => `<svg class="i"><use href="/icons.svg#${id}"/></svg>`;
-const OS_ICONS = { mac: icon("icon-mac"), windows: icon("icon-win"), linux: icon("icon-linux") };
+const OS_ICONS = {
+  mac: icon("icon-mac"),
+  windows: icon("icon-win"),
+  linux: icon("icon-linux"),
+  ios: icon("i-phone"),
+};
 
 function assetUrl(os) {
   return (state.assets && state.assets[os]) || RELEASES_URL;
@@ -24,9 +54,26 @@ function initOsDetection() {
   const dlBtn = $("hero-dl-btn");
   const dlIcon = $("hero-dl-icon");
   const dlText = $("hero-dl-text");
+  const ctaLinks = $("hero-cta-links");
   if (!dlBtn || !dlText) return;
 
   const en = state.lang === "en";
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+
+  if (isIOS) {
+    dlBtn.href = TESTFLIGHT_URL;
+    dlBtn.target = "_blank";
+    dlBtn.rel = "noopener noreferrer";
+    if (dlIcon) dlIcon.innerHTML = OS_ICONS.ios;
+    dlText.textContent = en ? "Download for iPhone (TestFlight)" : "下载 iPhone 版 (TestFlight)";
+    if (ctaLinks) {
+      ctaLinks.innerHTML = `<a href="#download">${en ? "Desktop downloads" : "桌面端下载"}</a>`;
+    }
+    return;
+  }
+
+  dlBtn.removeAttribute("target");
+  dlBtn.removeAttribute("rel");
   if (/Windows/i.test(ua)) {
     dlBtn.href = assetUrl("windows");
     if (dlIcon) dlIcon.innerHTML = OS_ICONS.windows;
@@ -39,6 +86,15 @@ function initOsDetection() {
     dlBtn.href = assetUrl("mac");
     if (dlIcon) dlIcon.innerHTML = OS_ICONS.mac;
     dlText.textContent = en ? "Download for macOS" : "下载 macOS 版";
+  }
+
+  if (ctaLinks) {
+    const iosLabel = en ? "iPhone (TestFlight)" : "iPhone 版 (TestFlight)";
+    const otherLabel = en ? "Other platforms" : "其他平台";
+    ctaLinks.innerHTML =
+      `<a href="${TESTFLIGHT_URL}" target="_blank" rel="noopener noreferrer">${iosLabel}</a>` +
+      `<span class="cta-dot" aria-hidden="true">·</span>` +
+      `<a href="#download">${otherLabel}</a>`;
   }
 }
 
@@ -62,6 +118,7 @@ function setLang(lang) {
 
   initOsDetection();
   window.refreshHeroSyncLang?.();
+  window.refreshStatementLang?.();
 }
 
 function initLang() {
@@ -102,7 +159,8 @@ async function syncLatestRelease() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  window.initFeaturesUI?.();
+  initTheme();
+  window.initHeroStageUI?.();
   window.initDecor?.();
   window.initHeroSync?.();
   initLang();

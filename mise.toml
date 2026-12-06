@@ -1,6 +1,5 @@
 [tools]
 "github:longbridge/nsh" = "0.7.1"
-wrangler = "latest"
 xcodegen = { version = "2.48.0", os = ["macos"] }
 
 [env]
@@ -72,7 +71,7 @@ run = "nsh test ios-legacy"
 description = "Preview the static website locally (deployed to GitHub Pages by CI)"
 alias = ["www:dev"]
 dir = "web/public"
-run = "python3 -m http.server 8787"
+run = '''bun -e 'const s = Bun.serve({ port: 8787, async fetch(req) { const p = decodeURIComponent(new URL(req.url).pathname); const f = Bun.file("." + (p === "/" ? "/index.html" : p)); return (await f.exists()) ? new Response(f) : new Response("Not Found", { status: 404 }); } }); console.log("Previewing web/public at " + s.url);' '''
 
 [tasks.test]
 description = "Run all tests across active subprojects (CLI + Desktop)"

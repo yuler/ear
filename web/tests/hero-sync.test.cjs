@@ -22,6 +22,8 @@ function createMockEnv({ reducedMotion = true } = {}) {
           contains: (c) => classes.has(c),
           toggle: (c, v) => (v === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : v ? classes.add(c) : classes.delete(c)),
         },
+        querySelectorAll: () => [],
+        setAttribute() {},
         addEventListener(type, fn) {
           listeners.set(type, fn);
         },
@@ -39,16 +41,28 @@ function createMockEnv({ reducedMotion = true } = {}) {
   const video = el('hero-video');
   video.duration = 10;
   video.currentTime = 0;
+  video.paused = false;
   video.play = () => Promise.resolve();
   video.pause = () => {};
 
+  const iosVideo = el('ios-video');
+  iosVideo.duration = 10;
+  iosVideo.currentTime = 0;
+  iosVideo.paused = false;
+  iosVideo.play = () => Promise.resolve();
+  iosVideo.pause = () => {};
+
   const ids = [
-    'desk-stream', 'ios-stream', 'desk-words', 'hero-blocker', 'hero-blocker-caption',
-    'ios-blocker', 'ios-blocker-text', 'ios-inspector-body', 'desk-range', 'desk-diff',
-    'desk-counter', 'desk-hairline', 'desk-eye', 'hero-mask-btn', 'ios-dock-mask',
-    'ios-range', 'ios-counter', 'hero-seek-fill', 'hero-seek-knob', 'ios-progress-fill',
-    'hero-time', 'hero-play', 'ios-dock-play', 'hero-prev', 'hero-next', 'hero-repeat',
-    'desk-repeat', 'hero-seek',
+    'hero-stage', 'story-tabs', 'desk-stream', 'ios-stream', 'desk-words',
+    'hero-blocker', 'hero-blocker-caption', 'ios-blocker', 'ios-blocker-text',
+    'ios-inspector-body', 'desk-range', 'desk-diff', 'desk-counter', 'desk-hairline',
+    'desk-eye', 'hero-mask-btn', 'ios-dock-mask', 'ios-range', 'ios-counter',
+    'hero-seek-fill', 'hero-seek-knob', 'ios-progress-fill', 'hero-time',
+    'hero-play', 'ios-dock-play', 'hero-prev', 'hero-next', 'hero-repeat',
+    'desk-repeat', 'hero-seek', 'dl-video-bar', 'dl-sub-bar', 'dl-video-pct',
+    'dl-sub-pct', 'dl-status-pill', 'sheet-status', 'mac-sync-label', 'mac-sync-pct',
+    'mac-sync-bar', 'lan-badge-text', 'ios-net', 'ios-mirror-badge', 'ios-mirror-src',
+    'ios-sync-pct', 'ios-sync-bar',
   ];
   ids.forEach(el);
 
@@ -60,14 +74,12 @@ function createMockEnv({ reducedMotion = true } = {}) {
     window: {
       matchMedia: () => ({ matches: reducedMotion }),
     },
-    setInterval: () => 1,
-    clearInterval: () => {},
   };
   ctx.window.document = ctx.document;
   vm.createContext(ctx);
   const src = fs.readFileSync(path.join(__dirname, '../public/hero-sync.js'), 'utf8');
   vm.runInContext(src, ctx);
-  return { ctx, el, video };
+  return { ctx, el, video, iosVideo };
 }
 
 test('hero-sync renders masked streams and syncs desktop + iPhone on click reveal', () => {
@@ -79,29 +91,40 @@ test('hero-sync renders masked streams and syncs desktop + iPhone on click revea
   assert.equal(el('hero-blocker').classList.contains('revealed'), false);
   assert.equal(el('ios-blocker').classList.contains('revealed'), false);
 
-  // Click blocker to reveal current sentence on both Desktop and iPhone
   el('hero-blocker').click();
   assert.equal(el('hero-blocker').classList.contains('revealed'), true);
   assert.equal(el('ios-blocker').classList.contains('revealed'), true);
-  assert.match(el('ios-inspector-body').innerHTML, /My second story/);
+  assert.match(el('ios-inspector-body').innerHTML, /lawyer and his wife/);
 });
 
-test('hero-sync advances sentence when video timeupdate fires', () => {
-  const { ctx, el, video } = createMockEnv({ reducedMotion: true });
+test('hero-sync transitions across 5 acts and seeks smoothly with scaleX', () => {
+  const { ctx, el } = createMockEnv({ reducedMotion: true });
   ctx.window.initHeroSync();
 
-  video.currentTime = 4.5;
-  video.emit('timeupdate');
+  assert.equal(el('hero-stage').dataset.act, '1');
 
+  ctx.window.setHeroAct(3);
+  assert.equal(el('hero-stage').dataset.act, '3');
+  assert.equal(el('sheet-status').textContent, '等待扫码');
+
+  ctx.window.setHeroAct(4);
+  assert.equal(el('hero-stage').dataset.act, '4');
+  assert.equal(el('lan-badge-text').textContent, '24 MB/s');
+
+  ctx.window.setHeroAct(5);
+  assert.equal(el('hero-stage').dataset.act, '5');
+  assert.equal(el('ios-mirror-badge').textContent, '离线就绪');
+
+  ctx.window.seekHeroDemo(4.5);
   assert.equal(el('desk-counter').textContent, '2/3 · 152 wpm');
   assert.equal(el('ios-counter').textContent, '2/3');
-  assert.equal(el('hero-seek-fill').style.width, '45%');
-  assert.equal(el('ios-progress-fill').style.width, '45%');
+  assert.equal(el('hero-seek-fill').style.transform, 'scaleX(0.4500)');
+  assert.equal(el('ios-progress-fill').style.transform, 'scaleX(0.4500)');
 });
 
-test('i18n covers every data-i18n key in index.html and features-ui.js', () => {
+test('i18n covers every data-i18n key in index.html and hero-stage-ui.js', () => {
   const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8')
-    + fs.readFileSync(path.join(__dirname, '../public/features-ui.js'), 'utf8');
+    + fs.readFileSync(path.join(__dirname, '../public/hero-stage-ui.js'), 'utf8');
   const i18nSrc = fs.readFileSync(path.join(__dirname, '../public/i18n.js'), 'utf8');
   const ctx = { window: {} };
   vm.createContext(ctx);

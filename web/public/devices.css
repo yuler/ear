@@ -425,47 +425,89 @@
 .micro-btn:hover { background: var(--well); color: var(--text); }
 .micro-btn.active { background: var(--brand-soft); color: var(--brand); }
 
-/* ── Overlapping iPhone Ear Mirror (VideoDetailView.swift) ── */
+/* ── iPhone Pro Ear Mirror Shell (VideoDetailView.swift) ── */
 .iphone-frame {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 264px;
-  border-radius: 38px;
-  padding: 9px;
-  background: #141416;
-  box-shadow: var(--shadow-phone);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  position: relative;
+  width: 248px;
+  aspect-ratio: 9 / 19.3;
+  border-radius: 42px;
+  padding: 7px;
+  background: linear-gradient(145deg, #3c3c43 0%, #1a1a1e 38%, #111114 70%, #2e2e35 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 3px #09090b,
+    var(--shadow-phone);
   z-index: 12;
+  display: flex;
+}
+.iphone-frame::before,
+.iphone-frame::after {
+  content: "";
+  position: absolute;
+  width: 2.5px;
+  border-radius: 2px;
+  background: #3a3a40;
+}
+.iphone-frame::before {
+  left: -2.5px;
+  top: 22%;
+  height: 11%;
+  box-shadow: 0 38px 0 #3a3a40;
+}
+.iphone-frame::after {
+  right: -2.5px;
+  top: 26%;
+  height: 14%;
 }
 .iphone-screen {
-  border-radius: 30px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 35px;
   overflow: hidden;
   background: var(--ground);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   display: flex;
   flex-direction: column;
 }
+.iphone-screen::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  transform: translateX(-50%);
+  width: 34%;
+  height: 3.5px;
+  border-radius: 999px;
+  background: var(--text);
+  opacity: 0.28;
+  z-index: 10;
+  pointer-events: none;
+}
 .ios-status {
-  height: 26px;
-  padding: 0 16px;
-  background: #000000;
-  color: #ffffff;
+  height: 28px;
+  padding: 2px 16px 0;
+  background: var(--card);
+  color: var(--text);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 9.5px;
+  font-weight: 650;
   position: relative;
+  flex-shrink: 0;
 }
 .ios-island {
   position: absolute;
   left: 50%;
   top: 6px;
   transform: translateX(-50%);
-  width: 64px;
-  height: 15px;
+  width: 66px;
+  height: 17px;
   border-radius: 999px;
-  background: #0a0a0a;
+  background: #000000;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 .ios-stage {
   position: relative;
@@ -565,6 +607,9 @@
 .ios-inspector-mask i:last-child { width: 60%; }
 
 .ios-stream {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   padding: 6px 8px;
   background: var(--well);
   display: flex;
@@ -612,10 +657,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px 12px;
+  padding: 8px 12px 16px;
   background: var(--card);
   border-top: 1px solid var(--line);
   color: var(--faint);
+  flex-shrink: 0;
 }
 .ios-dock-toggle {
   width: 26px;
@@ -669,10 +715,19 @@
 .micro-btn .i { font-size: 14px; }
 .ios-dock .i { font-size: 13px; }
 .ios-dock-play .i { font-size: 12px; }
-.mac-window { border-color: rgba(255, 255, 255, 0.1); background: var(--panel); }
+.mac-window { border-color: var(--line-strong); background: var(--panel); }
 .ctrl-btn.play-primary { background: var(--grad); }
 
 @media (max-width: 640px) {
+  .mac-window { border-radius: 12px; }
+  .mac-player-header { height: 36px; padding: 0 10px; gap: 6px; }
+  .traffic-lights { gap: 4px; margin-right: 2px; }
+  .traffic-lights i { width: 8px; height: 8px; }
+  .video-blocker { left: 8%; width: 84%; bottom: 48px; height: 42px; }
+  .video-blocker-caption { font-size: 11px; }
+  .mac-controls { padding: 0 10px 8px; }
   .ctrl-time span,
   #hero-mask-btn span { display: none; }
+  .studio-body { padding: 10px; gap: 10px; }
+  .iphone-frame { width: min(272px, 100%); margin-top: 18px; }
 }
