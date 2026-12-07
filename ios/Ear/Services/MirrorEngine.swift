@@ -30,6 +30,8 @@ public final class MirrorEngine {
     let tokens: TokenStoring
     var activeTasks: [String: Task<Void, Never>] = [:]
     var activeTransferMacs: [String: String] = [:]
+    var posterTasks: [String: Task<Void, Never>] = [:]
+    var finishedPosterAttempts: Set<String> = []
     var pendingDeleteFileRefs: [String: (localFileName: String?, captionsFileName: String?, thumbnailFileName: String?)] = [:]
     private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
     private var isPolling = false
@@ -291,11 +293,15 @@ public final class MirrorEngine {
 
     func removeMacLocally(id: String, notifyRemovedByPC: Bool) {
         let removedName = macs.first(where: { $0.id == id })?.shortName
+        let posterVideoIds = catalogs[id]?.map(\.videoId) ?? []
         tokens.removeToken(forServerId: id)
         macs.removeAll { $0.id == id }
         onlineMacIds.remove(id)
         catalogs.removeValue(forKey: id)
 
+        for videoId in posterVideoIds {
+            cancelPosterAttempt(videoId: videoId)
+        }
         for (videoId, taskMacId) in activeTransferMacs where taskMacId == id {
             activeTasks[videoId]?.cancel()
             activeTasks.removeValue(forKey: videoId)
@@ -426,5 +432,8 @@ public final class MirrorEngine {
         activeTransferMacs.removeAll()
         activeVideoIds.removeAll()
         transferBytesPerSecond = 0
+        for videoId in posterTasks.keys {
+            cancelPosterAttempt(videoId: videoId)
+        }
     }
 }
