@@ -1,0 +1,733 @@
+/* web/public/devices.css — 1:1 replicas of Ear Desktop & iOS Ear Mirror */
+
+/* ── Hero Dual-Device Stage ── */
+.hero-stage {
+  position: relative;
+  max-width: 1020px;
+  margin: 0 auto;
+  padding-bottom: 36px;
+  text-align: left;
+}
+
+/* ── macOS Desktop Window (VideoDetailView) ── */
+.mac-window {
+  width: 92%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ground);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-device);
+}
+.mac-video-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 410px;
+  background: #000000;
+  overflow: hidden;
+  user-select: none;
+}
+.mac-video-stage video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Floating Player Header (VideoDetailHeader.tsx) */
+.mac-player-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.25), transparent);
+  z-index: 4;
+}
+.traffic-lights {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+}
+.traffic-lights i {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: block;
+  background: rgba(255, 255, 255, 0.28);
+}
+.mac-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mac-video-title {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Subtitle Blocker Overlay (SubtitleBlocker.tsx) */
+.video-blocker {
+  position: absolute;
+  left: 16%;
+  bottom: 58px;
+  width: 68%;
+  height: 52px;
+  border-radius: 8px;
+  background: rgba(10, 10, 10, 0.34);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  border: 1px solid rgba(var(--brand-rgb), 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 5;
+  transition: opacity 180ms ease, background 180ms ease, border-color 180ms ease;
+}
+.video-blocker::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 8px 8px;
+  pointer-events: none;
+}
+.video-blocker-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.9);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.video-blocker.revealed {
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.video-blocker.revealed::before { opacity: 0; }
+.video-blocker-caption {
+  display: none;
+  padding: 0 14px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.3;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+.video-blocker.revealed .video-blocker-pill { display: none; }
+.video-blocker.revealed .video-blocker-caption { display: block; }
+
+/* Bottom Controls Overlay (VideoPlayerControls.tsx) */
+.mac-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18px 12px 8px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0.45), transparent);
+  z-index: 4;
+}
+.seek-track {
+  position: relative;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.seek-fill {
+  height: 100%;
+  width: 24%;
+  border-radius: 999px;
+  background: var(--brand);
+  transition: width 120ms linear;
+}
+.seek-knob {
+  position: absolute;
+  top: 50%;
+  left: 24%;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--brand);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  transform: translate(-50%, -50%);
+  transition: left 120ms linear;
+}
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ctrl-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ctrl-btn {
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.88);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 140ms ease;
+}
+.ctrl-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.ctrl-btn.play-primary {
+  width: 30px;
+  background: var(--brand);
+  color: #ffffff;
+}
+.ctrl-btn.play-primary:hover { background: var(--brand-hover); }
+.ctrl-btn.active {
+  border-color: rgba(var(--brand-rgb), 0.72);
+  background: rgba(var(--brand-rgb), 0.26);
+  color: #ffffff;
+}
+.ctrl-time {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.86);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ctrl-time span { color: rgba(255, 255, 255, 0.45); }
+
+/* Dual-Zone Subtitle Studio (SubtitleStudio.tsx) */
+.studio-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px 14px 14px;
+  background: var(--well);
+}
+
+/* Left: Transcript Stream (SentenceRow.tsx) */
+.transcript-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.s-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 180ms ease;
+}
+.s-row:hover { background: var(--card); }
+.s-row.active { background: var(--brand-soft); }
+.s-bar {
+  width: 3px;
+  height: 14px;
+  margin-top: 3px;
+  border-radius: 999px;
+  background: var(--brand);
+  opacity: 0;
+  transform: scaleY(0.4);
+  flex-shrink: 0;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+.s-row.active .s-bar { opacity: 1; transform: scaleY(1); }
+.s-time {
+  width: 34px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.s-row.active .s-time { color: var(--brand); }
+.s-text-wrap {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.s-text {
+  display: block;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--faint);
+  transition: opacity 180ms ease;
+}
+.s-row.active .s-text { color: var(--text); font-weight: 600; }
+.s-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.s-mask i {
+  display: block;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--line);
+}
+.s-mask i:first-child { width: 84%; }
+.s-mask i:last-child { width: 58%; }
+.s-row.active .s-mask i { background: rgba(var(--brand-rgb), 0.24); }
+.s-row.masked .s-text { opacity: 0; }
+.s-row.masked .s-mask { opacity: 1; }
+
+/* Right: Active Sentence Inspector (ActiveSentenceInspector.tsx) */
+.inspector-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inspector-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--faint);
+}
+.inspector-callout strong { color: var(--text); font-weight: 650; }
+.callout-badge {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 10px;
+  font-weight: 650;
+}
+.inspector-card {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+.speech-hairline {
+  height: 2px;
+  width: 100%;
+  background: var(--well);
+}
+.speech-hairline-fill {
+  height: 100%;
+  width: 38%;
+  background: var(--brand);
+  transition: width 120ms linear;
+}
+.inspector-inner {
+  padding: 12px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.word-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 4px;
+  min-height: 54px;
+  align-content: flex-start;
+  cursor: pointer;
+}
+.w-chip {
+  padding: 2px 6px;
+  border-radius: 7px;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text);
+  border: 1px solid transparent;
+  transition: background 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+.w-chip.spoken-now { background: var(--brand-soft); color: var(--brand); }
+.w-chip.upcoming { opacity: 0.45; }
+.w-chip.hidden {
+  background: var(--well);
+  color: transparent;
+  user-select: none;
+}
+.w-chip.hidden.spoken-now {
+  background: rgba(var(--brand-rgb), 0.25);
+  border-color: rgba(var(--brand-rgb), 0.4);
+}
+.inspector-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--dim);
+}
+.micro-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.micro-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--faint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 140ms ease, color 140ms ease;
+}
+.micro-btn:hover { background: var(--well); color: var(--text); }
+.micro-btn.active { background: var(--brand-soft); color: var(--brand); }
+
+/* ── iPhone Pro Ear Mirror Shell (VideoDetailView.swift) ── */
+.iphone-frame {
+  position: relative;
+  width: 248px;
+  aspect-ratio: 9 / 19.3;
+  border-radius: 42px;
+  padding: 7px;
+  background: linear-gradient(145deg, #3c3c43 0%, #1a1a1e 38%, #111114 70%, #2e2e35 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 3px #09090b,
+    var(--shadow-phone);
+  z-index: 12;
+  display: flex;
+}
+.iphone-frame::before,
+.iphone-frame::after {
+  content: "";
+  position: absolute;
+  width: 2.5px;
+  border-radius: 2px;
+  background: #3a3a40;
+}
+.iphone-frame::before {
+  left: -2.5px;
+  top: 22%;
+  height: 11%;
+  box-shadow: 0 38px 0 #3a3a40;
+}
+.iphone-frame::after {
+  right: -2.5px;
+  top: 26%;
+  height: 14%;
+}
+.iphone-screen {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 35px;
+  overflow: hidden;
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+}
+.iphone-screen::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  transform: translateX(-50%);
+  width: 34%;
+  height: 3.5px;
+  border-radius: 999px;
+  background: var(--text);
+  opacity: 0.28;
+  z-index: 10;
+  pointer-events: none;
+}
+.ios-status {
+  height: 28px;
+  padding: 2px 16px 0;
+  background: var(--card);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9.5px;
+  font-weight: 650;
+  position: relative;
+  flex-shrink: 0;
+}
+.ios-island {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  width: 66px;
+  height: 17px;
+  border-radius: 999px;
+  background: #000000;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.ios-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+  overflow: hidden;
+}
+.ios-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ios-blocker {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 14px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(10, 10, 10, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(var(--brand-rgb), 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ios-blocker.revealed {
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: none;
+  border-color: transparent;
+}
+.ios-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.ios-progress-fill {
+  height: 100%;
+  width: 24%;
+  background: var(--brand);
+  transition: width 120ms linear;
+}
+.ios-inspector {
+  padding: 8px 10px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
+}
+.ios-inspector-card {
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.ios-inspector-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--faint);
+  margin-bottom: 5px;
+}
+.ios-inspector-meta b { color: var(--brand); font-weight: 650; }
+.ios-inspector-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  min-height: 31px;
+}
+.ios-inspector-mask {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px 0;
+}
+.ios-inspector-mask i {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(var(--brand-rgb), 0.24);
+}
+.ios-inspector-mask i:first-child { width: 88%; }
+.ios-inspector-mask i:last-child { width: 60%; }
+
+.ios-stream {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 6px 8px;
+  background: var(--well);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ios-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  color: var(--faint);
+}
+.ios-row.active {
+  background: var(--brand-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.ios-row-bar {
+  width: 2.5px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--brand);
+  opacity: 0;
+  flex-shrink: 0;
+}
+.ios-row.active .ios-row-bar { opacity: 1; }
+.ios-row-time {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--dim);
+  flex-shrink: 0;
+}
+.ios-row.active .ios-row-time { color: var(--brand); }
+.ios-row-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* PlayerBottomDockView.swift */
+.ios-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 16px;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  flex-shrink: 0;
+}
+.ios-dock-toggle {
+  width: 26px;
+  height: 24px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+}
+.ios-dock-toggle.on {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.ios-dock-play {
+  width: 40px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+}
+.ios-dock-rate {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 650;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--text);
+}
+
+/* Feature UI frames moved to /features.css */
+
+/* ── Responsive for devices ── */
+@media (max-width: 920px) {
+  .mac-window { width: 100%; }
+  .iphone-frame {
+    position: relative;
+    margin: 24px auto 0;
+    width: 280px;
+  }
+  .hero-stage { padding-bottom: 0; }
+  .studio-body { grid-template-columns: 1fr; }
+}
+
+/* ── Sprite icon sizing inside device replicas ── */
+.mac-back-btn .i { font-size: 13px; }
+.ctrl-btn .i { font-size: 13px; }
+.ctrl-btn.play-primary .i { font-size: 12px; }
+.video-blocker-pill .i { font-size: 12px; }
+.micro-btn .i { font-size: 14px; }
+.ios-dock .i { font-size: 13px; }
+.ios-dock-play .i { font-size: 12px; }
+.mac-window { border-color: var(--line-strong); background: var(--panel); }
+.ctrl-btn.play-primary { background: var(--grad); }
+
+@media (max-width: 640px) {
+  .mac-window { border-radius: 12px; }
+  .mac-player-header { height: 36px; padding: 0 10px; gap: 6px; }
+  .traffic-lights { gap: 4px; margin-right: 2px; }
+  .traffic-lights i { width: 8px; height: 8px; }
+  .video-blocker { left: 8%; width: 84%; bottom: 48px; height: 42px; }
+  .video-blocker-caption { font-size: 11px; }
+  .mac-controls { padding: 0 10px 8px; }
+  .ctrl-time span,
+  #hero-mask-btn span { display: none; }
+  .studio-body { padding: 10px; gap: 10px; }
+  .iphone-frame { width: min(272px, 100%); margin-top: 18px; }
+}

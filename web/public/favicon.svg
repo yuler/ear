@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <style>
-    .e{stroke:#0a0a0a}.r{stroke:#2563eb}
-    @media (prefers-color-scheme:dark){.e{stroke:#fafafa}.r{stroke:#2f7cf6}}
-  </style>
-  <path class="e" d="M5 12H17A6 6 0 1 0 15.24 16.24"/>
-  <path class="r" d="M19.19 6.26A10 10 0 0 1 19.19 17.74"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="8" fill="#18181b"/>
+  <rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="rgba(255,255,255,0.12)"/>
+  <g transform="translate(4 4)" fill="none" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#ffffff" d="M5 12H17A6 6 0 1 0 15.24 16.24"/>
+    <path stroke="#2f7cf6" d="M19.19 6.26A10 10 0 0 1 19.19 17.74"/>
+  </g>
 </svg>

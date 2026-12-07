@@ -55,9 +55,8 @@ mise run doctor           # checks system dependencies (WebKitGTK, GStreamer, ff
 mise run cli:build        # release-build + install `ear` → ~/.local/bin/ear
 mise run cli:dev          # debug-build + install `ear` (used by desktop:dev)
 mise run desktop:dev      # rebuilds CLI (debug) then starts native desktop app (alias: run)
-mise run web:dev          # local preview for website & Cloudflare Worker (wrangler dev)
+mise run web:dev          # local static preview of web/public (http://localhost:8787)
 mise run dev              # parallel all *:dev (cli + desktop + web)
-mise run web:deploy       # deploy website & Cloudflare Worker (wrangler deploy)
 mise run test             # `cargo test` (cli) + `nsh test desktop`
 mise run check            # runs `nsh check desktop`
 ```
@@ -79,7 +78,7 @@ GitHub writes: Cozilla41.
 ## CI & Release
 
 - **CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)): Runs on pull requests to `main`, installing tools via [mise](https://mise.jdx.dev) (`jdx/mise-action`) and running `mise run check` + `mise run test`.
-- **Website & Worker Deployment** ([.github/workflows/web-deploy.yml](.github/workflows/web-deploy.yml)): Automatically deploys the landing website and Cloudflare Worker (`ear.yuler.dev`) on pushes to `main` touching `web/**` when `CLOUDFLARE_API_TOKEN` is configured.
+- **Website Deployment** ([.github/workflows/web-deploy.yml](.github/workflows/web-deploy.yml)): Publishes the static landing site (`web/public`) to GitHub Pages at `ear.yuler.dev` on pushes to `main` touching `web/public/**`. Download links resolve the latest release client-side via the GitHub API, falling back to the Releases page.
 - **Automated Trunk Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): Every merged PR or direct push to `main` (excluding pure doc changes) triggers an automated release. CI passes quality gates, resolves the next patch version, tags the commit, matrix-builds Linux x86_64, macOS aarch64, and Windows x86_64 packages with the bundled Rust `ear` CLI, outputs signed incremental OTA packages (`dev.yuler.ear-*.nshpkg`, ~200KB) + signed `latest.json` manifest via `nsh update-manifest`, and chains the native iOS TestFlight upload. See [docs/release-design.md](docs/release-design.md) for full architecture details.
 - **iOS TestFlight** ([.github/workflows/ios-release.yml](.github/workflows/ios-release.yml)): Triggered automatically by `release.yml`, by pushing a `v*` tag, or manually via `workflow_dispatch`. Generates `ios/Ear.xcodeproj` via XcodeGen, archives and exports the signed native SwiftUI IPA with `xcodebuild` on `macos-latest`, uploads to App Store Connect (`dev.yuler.ear`, App ID `6839099514`), and exits immediately (0 polling). External TestFlight distribution is handled by Flightdeck ([Join TestFlight](https://testflight.apple.com/join/qCAcBV77)). Use `mise run ios:testflight:check` to verify local TestFlight prerequisites.
 - **Auto Update**: Ear uses `nsh/updater` to check and install updates. UI and logic changes are applied incrementally via signed packages without touching macOS code signatures or requiring Linux root permissions, restarting instantly with `restartToPackage()`; major engine updates prompt full installer downloads.
