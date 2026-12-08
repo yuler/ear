@@ -1,0 +1,543 @@
+import AVFoundation
+import Foundation
+import Observation
+import UIKit
+
+@MainActor
+@Observable
+final class PlayerSession {
+    let player = AVPlayer()
+    let audioController = AudioSessionController()
+    let pipController = PlayerPiPController()
+
+    private(set) var videoId: String?
+    private(set) var mediaURL: URL?
+    private(set) var thumbURL: URL?
+    private(set) var mediaLoadFailed = false
+
+    private(set) var isPlaying = false
+    private(set) var isMuted = false
+    private(set) var rate: PlaybackRate = .x1_0
+    private(set) var isBoosted2x = false
+    private(set) var currentTimeSec: Double = 0
+    private(set) var durationSec: Double = 0
+
+    var studyState = VideoStudyState()
+    private(set) var captionTrack: CaptionTrackInfo?
+    private(set) var rawCues: [CaptionCue] = []
+    private(set) var rawSentences: [Sentence] = []
+    private(set) var sentences: [Sentence] = []
+    private(set) var activeIndex: Int = 0
+    private(set) var clipEndMs: Int?
+    private(set) var sentencePause = false
+    var maskAll = true
+    var revealedIndices: Set<Int> = []
+    var revealedWords: Set<String> = []
+    var selectedWord: SelectedWord?
+
+    var isDetailPresented = false
+
+    @ObservationIgnored private weak var engine: MirrorEngine?
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var endObserver: NSObjectProtocol?
+    @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
+    @ObservationIgnored private var loadGeneration: Int = 0
+
+    var showMiniPlayer: Bool {
+        videoId != nil && mediaURL != nil && !isDetailPresented
+    }
+
+    var activeItem: MirrorItemView? {
+        guard let videoId, let engine else { return nil }
+        return engine.library.first { $0.videoId == videoId }
+    }
+
+    var currentSentence: Sentence? {
+        guard !sentences.isEmpty else { return nil }
+        let idx = max(0, min(sentences.count - 1, activeIndex))
+        return sentences[idx]
+    }
+
+    var effectivePlaybackRate: Float {
+        isBoosted2x ? max(2.0, Float(rate.rawValue)) : Float(rate.rawValue)
+    }
+
+    init() {
+        installTimeControlObserver()
+    }
+
+    // MARK: - Lifecycle
+
+    func open(videoId targetId: String, engine: MirrorEngine) async {
+        self.engine = engine
+        isDetailPresented = true
+
+        // Re-expanding the already-loaded session from the miniplayer: zero reload/stutter.
+        if videoId == targetId, mediaURL != nil, player.currentItem != nil {
+            mediaLoadFailed = false
+            updateNowPlaying()
+            return
+        }
+
+        // Switching to a different video: save previous progress and reset playback observers.
+        if videoId != nil {
+            saveLastPosition()
+        }
+        teardownActiveItem(deactivateAudio: false)
+
+        loadGeneration += 1
+        let gen = loadGeneration
+        videoId = targetId
+        mediaURL = nil
+        thumbURL = nil
+        mediaLoadFailed = false
+        currentTimeSec = 0
+        durationSec = 0
+        isBoosted2x = false
+        clipEndMs = nil
+        activeIndex = 0
+        revealedIndices = []
+        revealedWords = []
+        selectedWord = nil
+
+        guard let item = engine.library.first(where: { $0.videoId == targetId }) else {
+            mediaLoadFailed = true
+            return
+        }
+        if let durationMs = item.durationMs {
+            durationSec = Double(durationMs) / 1000.0
+        }
+
+        let loadedStudy = await engine.loadStudyState(for: targetId)
+        guard loadGeneration == gen, !Task.isCancelled else { return }
+        studyState = loadedStudy
+        thumbURL = await engine.thumbnailURL(for: item)
+
+        let loadedCaptions = await engine.loadCaptions(for: targetId, mode: loadedStudy.sentenceLength)
+        guard loadGeneration == gen, !Task.isCancelled else { return }
+        captionTrack = loadedCaptions.track
+        rawCues = loadedCaptions.cues
+        rawSentences = loadedCaptions.rawSentences
+        sentences = loadedCaptions.sentences
+
+        guard let url = await engine.playableURL(for: item) else {
+            mediaLoadFailed = true
+            return
+        }
+        guard loadGeneration == gen, !Task.isCancelled else { return }
+
+        let avItem = AVPlayerItem(url: url)
+        player.replaceCurrentItem(with: avItem)
+        player.isMuted = isMuted
+        mediaURL = url
+
+        if let assetDuration = try? await avItem.asset.load(.duration),
+           assetDuration.seconds.isFinite, assetDuration.seconds > 0 {
+            durationSec = assetDuration.seconds
+        }
+        guard loadGeneration == gen, !Task.isCancelled else { return }
+
+        if let savedPos = loadedStudy.lastPositionSec,
+           savedPos > 0,
+           durationSec == 0 || savedPos < max(0, durationSec - 1) {
+            seek(to: savedPos)
+        }
+        studyState.lastOpenedAt = Int64(Date().timeIntervalSince1970 * 1000)
+        studyState.totalSentences = sentences.isEmpty ? nil : sentences.count
+        studyState.lastSentenceIndex = sentences.isEmpty ? nil : activeIndex
+        persistStudyState()
+
+        configureAudioAndObservers(for: avItem)
+        updateNowPlaying()
+
+        if !Task.isCancelled, loadGeneration == gen {
+            clipEndMs = sentencePause ? currentSentence?.endMs : nil
+            isPlaying = true
+            player.playImmediately(atRate: effectivePlaybackRate)
+            updateNowPlaying()
+        }
+    }
+
+    func handleDetailDismissed(for dismissedVideoId: String) {
+        guard videoId == dismissedVideoId else { return }
+        isDetailPresented = false
+        setTempSpeedBoost(false)
+        saveLastPosition()
+
+        // Keep playing as a bottom miniplayer only if actively playing; otherwise close cleanly.
+        if !isPlaying {
+            close()
+        }
+    }
+
+    func close() {
+        loadGeneration += 1
+        setTempSpeedBoost(false)
+        if videoId != nil {
+            saveLastPosition()
+        }
+        teardownActiveItem(deactivateAudio: true)
+        videoId = nil
+        mediaURL = nil
+        thumbURL = nil
+        mediaLoadFailed = false
+        isPlaying = false
+        currentTimeSec = 0
+        durationSec = 0
+        captionTrack = nil
+        rawCues = []
+        rawSentences = []
+        sentences = []
+        activeIndex = 0
+        clipEndMs = nil
+        selectedWord = nil
+        isDetailPresented = false
+    }
+
+    // MARK: - Playback Controls
+
+    func togglePlay() {
+        if isPlaying {
+            pausePlayback()
+        } else {
+            if durationSec > 0, currentTimeSec >= durationSec - 0.15 {
+                seek(to: 0)
+            }
+            if sentencePause, let cur = currentSentence {
+                clipEndMs = cur.endMs
+            } else {
+                clipEndMs = nil
+            }
+            isPlaying = true
+            player.playImmediately(atRate: effectivePlaybackRate)
+            updateNowPlaying()
+        }
+    }
+
+    func pausePlayback() {
+        isBoosted2x = false
+        isPlaying = false
+        player.pause()
+        saveLastPosition()
+        updateNowPlaying()
+    }
+
+    func toggleMute() {
+        isMuted.toggle()
+        player.isMuted = isMuted
+    }
+
+    func cycleRate() {
+        rate = rate.next()
+        if isPlaying {
+            player.rate = effectivePlaybackRate
+        }
+        updateNowPlaying()
+    }
+
+    func setTempSpeedBoost(_ active: Bool) {
+        if active {
+            guard isPlaying, !isBoosted2x else { return }
+            isBoosted2x = true
+            player.rate = effectivePlaybackRate
+            updateNowPlaying()
+        } else {
+            guard isBoosted2x else { return }
+            isBoosted2x = false
+            if isPlaying {
+                player.rate = effectivePlaybackRate
+            }
+            updateNowPlaying()
+        }
+    }
+
+    func seek(to seconds: Double) {
+        let clamped = max(0, durationSec > 0 ? min(durationSec, seconds) : seconds)
+        currentTimeSec = clamped
+        let cm = CMTime(seconds: clamped, preferredTimescale: 600)
+        player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
+        activeIndex = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: clamped)
+        clipEndMs = nil
+        updateNowPlaying()
+    }
+
+    func seek(by deltaSec: Double) {
+        let target = PlayerGestureMath.clampedSeekTarget(
+            current: currentTimeSec,
+            delta: deltaSec,
+            duration: durationSec
+        )
+        seek(to: target)
+    }
+
+    func playSentence(_ sentence: Sentence) {
+        activeIndex = sentence.index
+        selectedWord = nil
+        clipEndMs = sentencePause ? sentence.endMs : nil
+        let targetSec = Double(max(0, sentence.startMs)) / 1000.0
+        currentTimeSec = targetSec
+        let cm = CMTime(seconds: targetSec, preferredTimescale: 600)
+        player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
+        isPlaying = true
+        player.playImmediately(atRate: effectivePlaybackRate)
+        updateNowPlaying()
+    }
+
+    func repeatCurrent() {
+        if let cur = currentSentence {
+            playSentence(cur)
+        } else {
+            seek(to: 0)
+            isPlaying = true
+            player.playImmediately(atRate: effectivePlaybackRate)
+            updateNowPlaying()
+        }
+    }
+
+    func prevSentence() {
+        let idx = activeIndex - 1
+        if idx >= 0, idx < sentences.count {
+            playSentence(sentences[idx])
+        } else {
+            repeatCurrent()
+        }
+    }
+
+    func nextSentence() {
+        let idx = activeIndex + 1
+        if idx < sentences.count {
+            playSentence(sentences[idx])
+        } else {
+            repeatCurrent()
+        }
+    }
+
+    // MARK: - Study Actions
+
+    func toggleMaskAll() {
+        maskAll.toggle()
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    func toggleSentencePause() {
+        sentencePause.toggle()
+        clipEndMs = sentencePause ? currentSentence?.endMs : nil
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    func updateNote(for index: Int, text: String) {
+        if studyState.setNote(text, for: index) {
+            persistStudyState()
+        }
+    }
+
+    func changeSentenceLength(_ mode: SentenceLengthMode) {
+        guard mode != studyState.sentenceLength else { return }
+        studyState.sentenceLength = mode
+        persistStudyState()
+        sentences = CaptionSegmentation.resegmentSentences(
+            cues: rawCues,
+            fallbackSentences: rawSentences,
+            mode: mode
+        )
+        revealedIndices = []
+        revealedWords = []
+        selectedWord = nil
+        activeIndex = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: currentTimeSec)
+        clipEndMs = sentencePause ? currentSentence?.endMs : nil
+    }
+
+    func setBlockerEnabled(_ enabled: Bool) {
+        studyState.blockerEnabled = enabled
+        persistStudyState()
+    }
+
+    func commitBlockerRect(_ rect: SubtitleBlockerRect) {
+        studyState.blockerRect = rect
+        persistStudyState()
+    }
+
+    func handleWordPress(sentence: Sentence, tokenIdx: Int, raw: String, sentenceMasked: Bool) {
+        let key = "\(sentence.index):\(tokenIdx)"
+        if sentenceMasked && !revealedWords.contains(key) {
+            revealedWords.insert(key)
+            selectedWord = SelectedWord(sentenceIdx: sentence.index, tokenIdx: tokenIdx, raw: raw)
+            UISelectionFeedbackGenerator().selectionChanged()
+            return
+        }
+        if let sel = selectedWord, sel.sentenceIdx == sentence.index, sel.tokenIdx == tokenIdx {
+            selectedWord = nil
+        } else {
+            selectedWord = SelectedWord(sentenceIdx: sentence.index, tokenIdx: tokenIdx, raw: raw)
+        }
+    }
+
+    func toggleRevealSentence(_ idx: Int) {
+        if maskAll {
+            if revealedIndices.contains(idx) {
+                revealedIndices.remove(idx)
+            } else {
+                revealedIndices.insert(idx)
+            }
+        } else {
+            maskAll = true
+            revealedIndices.remove(idx)
+        }
+    }
+
+    func toggleBookmark(_ idx: Int) {
+        studyState.toggleBookmark(idx)
+        persistStudyState()
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    func toggleStarWord(_ raw: String) {
+        if studyState.toggleStarWord(raw) {
+            persistStudyState()
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
+    }
+
+    func saveLastPosition() {
+        guard videoId != nil else { return }
+        studyState.lastOpenedAt = Int64(Date().timeIntervalSince1970 * 1000)
+        if currentTimeSec > 0 {
+            studyState.lastPositionSec = currentTimeSec
+        }
+        if !sentences.isEmpty {
+            studyState.lastSentenceIndex = activeIndex
+            studyState.totalSentences = sentences.count
+        }
+        persistStudyState()
+    }
+
+    func persistStudyState() {
+        guard let videoId, let engine else { return }
+        engine.saveStudyState(studyState, for: videoId, durationSec: durationSec)
+    }
+
+    func updateNowPlaying() {
+        audioController.updateNowPlaying(
+            title: activeItem?.title ?? "Ear",
+            subtitle: currentSentence?.text,
+            currentTimeSec: currentTimeSec,
+            durationSec: durationSec,
+            isPlaying: isPlaying,
+            rate: Double(effectivePlaybackRate)
+        )
+    }
+
+    // MARK: - Private Observers
+
+    private func installTimeControlObserver() {
+        timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] avPlayer, _ in
+            let status = avPlayer.timeControlStatus
+            Task { @MainActor [weak self] in
+                guard let self, self.mediaURL != nil else { return }
+                switch status {
+                case .playing:
+                    if !self.isPlaying {
+                        self.isPlaying = true
+                        self.updateNowPlaying()
+                    }
+                case .paused:
+                    if self.isPlaying {
+                        self.isPlaying = false
+                        self.isBoosted2x = false
+                        self.saveLastPosition()
+                        self.updateNowPlaying()
+                    }
+                case .waitingToPlayAtSpecifiedRate:
+                    break
+                @unknown default:
+                    break
+                }
+            }
+        }
+    }
+
+    private func configureAudioAndObservers(for avItem: AVPlayerItem) {
+        audioController.onPlay = { [weak self] in
+            guard let self, !self.isPlaying else { return }
+            self.togglePlay()
+        }
+        audioController.onPause = { [weak self] in
+            guard let self, self.isPlaying else { return }
+            self.togglePlay()
+        }
+        audioController.onTogglePlayPause = { [weak self] in
+            self?.togglePlay()
+        }
+        audioController.onPreviousSentence = { [weak self] in
+            self?.prevSentence()
+        }
+        audioController.onNextSentence = { [weak self] in
+            self?.nextSentence()
+        }
+        audioController.activate()
+
+        let interval = CMTime(seconds: 0.08, preferredTimescale: 600)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let sec = time.seconds.isFinite ? max(0, time.seconds) : 0
+                self.currentTimeSec = sec
+                let eval = CaptionSegmentation.evaluatePlaybackProgress(
+                    currentTimeSec: sec,
+                    sentences: self.sentences,
+                    paused: !self.isPlaying,
+                    sentencePause: self.sentencePause,
+                    clipEndMs: self.clipEndMs,
+                    activeIndex: self.activeIndex
+                )
+                switch eval {
+                case .pause(let clearClip):
+                    self.pausePlayback()
+                    if clearClip { self.clipEndMs = nil }
+                case .advance(let nextIdx, let newEnd, let shouldUpdate):
+                    self.activeIndex = nextIdx
+                    self.selectedWord = nil
+                    if shouldUpdate { self.clipEndMs = newEnd }
+                    self.updateNowPlaying()
+                case .none(let newEnd, let shouldUpdate):
+                    if shouldUpdate { self.clipEndMs = newEnd }
+                }
+            }
+        }
+
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: avItem,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.durationSec > 0 {
+                    self.currentTimeSec = self.durationSec
+                }
+                if !self.sentences.isEmpty {
+                    self.activeIndex = self.sentences.count - 1
+                }
+                self.pausePlayback()
+                self.clipEndMs = nil
+            }
+        }
+    }
+
+    private func teardownActiveItem(deactivateAudio: Bool) {
+        pipController.detach()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+            self.timeObserver = nil
+        }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+        if deactivateAudio {
+            audioController.deactivate()
+        }
+    }
+}

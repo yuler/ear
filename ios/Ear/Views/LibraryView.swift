@@ -3,6 +3,7 @@ import SwiftUI
 
 struct LibraryView: View {
     @Bindable var engine: MirrorEngine
+    let playerSession: PlayerSession
     @Binding var incomingPairPayload: PairPayload?
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -81,6 +82,7 @@ struct LibraryView: View {
                 VideoDetailView(
                     videoId: videoId,
                     engine: engine,
+                    session: playerSession,
                     onToast: { showToast($0) }
                 )
             }
@@ -126,22 +128,52 @@ struct LibraryView: View {
                 Text(copy.batchDeleteAlertMessage(selectedIds.count))
             }
             .overlay(alignment: .bottom) {
-                if let toast {
-                    LibraryToastBanner(
-                        message: toast,
-                        undoLabel: copy.undo,
-                        onUndo: {
-                            self.toast = nil
-                            toast.undo?()
-                        }
-                    )
-                    .frame(maxWidth: isRegularWidth ? 440 : .infinity)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                VStack(spacing: 8) {
+                    if let toast {
+                        LibraryToastBanner(
+                            message: toast,
+                            undoLabel: copy.undo,
+                            onUndo: {
+                                self.toast = nil
+                                toast.undo?()
+                            }
+                        )
+                        .frame(maxWidth: isRegularWidth ? 440 : .infinity)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+
+                    if playerSession.showMiniPlayer {
+                        MiniPlayerBarView(
+                            session: playerSession,
+                            theme: theme,
+                            copy: copy,
+                            onExpand: {
+                                if let activeId = playerSession.videoId {
+                                    selectedVideoId = activeId
+                                }
+                            },
+                            onClose: {
+                                withAnimation(.snappy(duration: 0.24)) {
+                                    playerSession.close()
+                                }
+                            }
+                        )
+                        .frame(maxWidth: isRegularWidth ? 460 : .infinity)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 10)
             }
             .animation(.snappy, value: toast)
+            .animation(.snappy(duration: 0.28), value: playerSession.showMiniPlayer)
+            .onAppear {
+                playerSession.pipController.onRestoreUserInterface = { [weak playerSession] in
+                    if let activeId = playerSession?.videoId {
+                        selectedVideoId = activeId
+                    }
+                }
+            }
             .onChange(of: incomingPairPayload) { _, payload in
                 guard let payload else { return }
                 incomingPairPayload = nil
@@ -259,7 +291,7 @@ struct LibraryView: View {
                 .frame(maxWidth: metrics.contentMaxWidth ?? .infinity, alignment: .leading)
                 .padding(.horizontal, metrics.horizontalPadding)
                 .padding(.top, metrics.topPadding)
-                .padding(.bottom, 34)
+                .padding(.bottom, playerSession.showMiniPlayer ? 96 : 34)
                 .frame(maxWidth: .infinity)
             }
             .background(theme.groupedGround)
@@ -385,6 +417,9 @@ struct LibraryView: View {
     }
 
     private func handleDelete(_ item: MirrorItemView) {
+        if playerSession.videoId == item.videoId {
+            playerSession.close()
+        }
         pendingDeleteTasks[item.videoId]?.cancel()
         let previous = engine.deleteLocal(videoId: item.videoId)
         let videoId = item.videoId
@@ -407,6 +442,9 @@ struct LibraryView: View {
 
         var previousById: [String: LocalItemRecord?] = [:]
         for item in targets {
+            if playerSession.videoId == item.videoId {
+                playerSession.close()
+            }
             pendingDeleteTasks[item.videoId]?.cancel()
             previousById[item.videoId] = engine.deleteLocal(videoId: item.videoId)
             let videoId = item.videoId

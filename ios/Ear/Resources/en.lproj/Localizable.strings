@@ -172,3 +172,6 @@
 "video_info" = "Video Info";
 "view_action" = "View";
 "wpm_label" = "%lld wpm";
+"exit_fullscreen" = "Exit Fullscreen";
+"speed_boost_2x" = "2x Speed";
+"resize_video_handle" = "Resize Video Height";

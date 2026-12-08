@@ -10,6 +10,7 @@ final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate 
     private(set) var isActive: Bool = false
 
     @ObservationIgnored var onPlaybackStateChange: ((Bool) -> Void)?
+    @ObservationIgnored var onRestoreUserInterface: (() -> Void)?
 
     @ObservationIgnored private var pipController: AVPictureInPictureController?
     @ObservationIgnored private weak var attachedLayer: AVPlayerLayer?
@@ -179,6 +180,7 @@ final class PlayerPiPController: NSObject, AVPictureInPictureControllerDelegate 
         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
     ) {
         Task { @MainActor in
+            self.onRestoreUserInterface?()
             completionHandler(true)
         }
     }

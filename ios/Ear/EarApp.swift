@@ -3,12 +3,14 @@ import SwiftUI
 @main
 struct EarApp: App {
     @State private var engine = MirrorEngine()
+    @State private var playerSession = PlayerSession()
     @State private var sceneCoordinator = AppSceneCoordinator()
 
     var body: some Scene {
         WindowGroup {
             EarSceneRootView(
                 engine: engine,
+                playerSession: playerSession,
                 coordinator: sceneCoordinator
             )
             .preferredColorScheme(engine.settings.appearance.colorScheme)
@@ -68,6 +70,7 @@ final class AppSceneCoordinator {
 private struct EarSceneRootView: View {
     @Environment(\.scenePhase) private var scenePhase
     let engine: MirrorEngine
+    let playerSession: PlayerSession
     let coordinator: AppSceneCoordinator
 
     @State private var sceneId = UUID()
@@ -76,6 +79,7 @@ private struct EarSceneRootView: View {
     var body: some View {
         LibraryView(
             engine: engine,
+            playerSession: playerSession,
             incomingPairPayload: $incomingPairPayload
         )
         .task {

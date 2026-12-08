@@ -1,0 +1,109 @@
+import XCTest
+@testable import Ear
+
+final class PlayerGestureMathTests: XCTestCase {
+    func testDoubleTapZonesSplitStageIntoThirds() {
+        XCTAssertEqual(PlayerGestureMath.doubleTapZone(locationX: 0, width: 300), .backward)
+        XCTAssertEqual(PlayerGestureMath.doubleTapZone(locationX: 99, width: 300), .backward)
+        XCTAssertEqual(PlayerGestureMath.doubleTapZone(locationX: 150, width: 300), .center)
+        XCTAssertEqual(PlayerGestureMath.doubleTapZone(locationX: 201, width: 300), .forward)
+        XCTAssertEqual(PlayerGestureMath.doubleTapZone(locationX: 300, width: 300), .forward)
+        XCTAssertEqual(PlayerGestureMath.doubleTapZone(locationX: 10, width: 0), .center)
+    }
+
+    func testClampedSeekTargetBoundsToZeroAndDuration() {
+        XCTAssertEqual(PlayerGestureMath.clampedSeekTarget(current: 5, delta: -10, duration: 120), 0)
+        XCTAssertEqual(PlayerGestureMath.clampedSeekTarget(current: 115, delta: 10, duration: 120), 120)
+        XCTAssertEqual(PlayerGestureMath.clampedSeekTarget(current: 40, delta: 10, duration: 120), 50)
+        XCTAssertEqual(PlayerGestureMath.clampedSeekTarget(current: 40, delta: -10, duration: 0), 30)
+    }
+
+    func testFullscreenVerticalSideSplitsAtMidpoint() {
+        XCTAssertEqual(PlayerGestureMath.fullscreenVerticalSide(locationX: 100, width: 400), .brightness)
+        XCTAssertEqual(PlayerGestureMath.fullscreenVerticalSide(locationX: 199, width: 400), .brightness)
+        XCTAssertEqual(PlayerGestureMath.fullscreenVerticalSide(locationX: 200, width: 400), .volume)
+        XCTAssertEqual(PlayerGestureMath.fullscreenVerticalSide(locationX: 380, width: 400), .volume)
+    }
+
+    func testAdjustedLevelDragUpIncreasesAndClamps() {
+        let up = PlayerGestureMath.adjustedLevel(startLevel: 0.5, translationY: -110, travelDistance: 220)
+        XCTAssertEqual(up, 1.0, accuracy: 0.001)
+
+        let down = PlayerGestureMath.adjustedLevel(startLevel: 0.5, translationY: 110, travelDistance: 220)
+        XCTAssertEqual(down, 0.0, accuracy: 0.001)
+
+        let clampedHigh = PlayerGestureMath.adjustedLevel(startLevel: 0.8, translationY: -200, travelDistance: 220)
+        XCTAssertEqual(clampedHigh, 1.0, accuracy: 0.001)
+
+        let clampedLow = PlayerGestureMath.adjustedLevel(startLevel: 0.2, translationY: 200, travelDistance: 220)
+        XCTAssertEqual(clampedLow, 0.0, accuracy: 0.001)
+    }
+
+    func testStageHeightClampsBetweenMinAnd55Percent() {
+        let containerH: CGFloat = 800 // 55% = 440
+        XCTAssertEqual(PlayerStageHeightMath.maxVideoHeight(for: containerH), 440)
+        XCTAssertEqual(PlayerStageHeightMath.clampHeight(60, containerHeight: containerH), 110)
+        XCTAssertEqual(PlayerStageHeightMath.clampHeight(240, containerHeight: containerH), 240)
+        XCTAssertEqual(PlayerStageHeightMath.clampHeight(520, containerHeight: containerH), 440)
+        XCTAssertTrue(PlayerStageHeightMath.isCompactControls(videoHeight: 110))
+        XCTAssertFalse(PlayerStageHeightMath.isCompactControls(videoHeight: 180))
+    }
+
+    func testStageHeightPersistenceSeparatesLandscapeAndPortrait() {
+        let suiteName = "PlayerGestureMathTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertNil(PlayerStageHeightMath.loadPreferredHeight(isPortraitVideo: false, defaults: defaults))
+        XCTAssertNil(PlayerStageHeightMath.loadPreferredHeight(isPortraitVideo: true, defaults: defaults))
+
+        PlayerStageHeightMath.savePreferredHeight(160, isPortraitVideo: false, defaults: defaults)
+        PlayerStageHeightMath.savePreferredHeight(340, isPortraitVideo: true, defaults: defaults)
+
+        XCTAssertEqual(PlayerStageHeightMath.loadPreferredHeight(isPortraitVideo: false, defaults: defaults), 160)
+        XCTAssertEqual(PlayerStageHeightMath.loadPreferredHeight(isPortraitVideo: true, defaults: defaults), 340)
+
+        PlayerStageHeightMath.clearPreferredHeight(isPortraitVideo: false, defaults: defaults)
+        XCTAssertNil(PlayerStageHeightMath.loadPreferredHeight(isPortraitVideo: false, defaults: defaults))
+        XCTAssertEqual(PlayerStageHeightMath.loadPreferredHeight(isPortraitVideo: true, defaults: defaults), 340)
+    }
+
+    func testCustomVideoHeightAppliesToCompactPhoneLayoutAndClamps() {
+        let layout = PlayerLayoutMath.computeLayout(
+            width: 393,
+            height: 760,
+            topSafeArea: 59,
+            bottomSafeArea: 34,
+            isRegularHorizontal: false,
+            isCompactVertical: false,
+            mediaAspect: 16.0 / 9.0,
+            customVideoHeight: 135
+        )
+        XCTAssertFalse(layout.isDualStudio)
+        XCTAssertEqual(layout.videoHeight, 135)
+
+        let clampedLow = PlayerLayoutMath.computeLayout(
+            width: 393,
+            height: 760,
+            topSafeArea: 59,
+            bottomSafeArea: 34,
+            isRegularHorizontal: false,
+            isCompactVertical: false,
+            mediaAspect: 16.0 / 9.0,
+            customVideoHeight: 40
+        )
+        XCTAssertEqual(clampedLow.videoHeight, PlayerStageHeightMath.minVideoHeight)
+
+        let clampedHigh = PlayerLayoutMath.computeLayout(
+            width: 393,
+            height: 760,
+            topSafeArea: 59,
+            bottomSafeArea: 34,
+            isRegularHorizontal: false,
+            isCompactVertical: false,
+            mediaAspect: 9.0 / 16.0,
+            customVideoHeight: 600
+        )
+        XCTAssertEqual(clampedHigh.videoHeight, PlayerStageHeightMath.maxVideoHeight(for: 760))
+    }
+}
