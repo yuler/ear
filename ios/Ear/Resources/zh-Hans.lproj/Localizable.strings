@@ -172,3 +172,6 @@
 "video_info" = "视频信息";
 "view_action" = "查看";
 "wpm_label" = "%lld wpm";
+"exit_fullscreen" = "退出全屏";
+"speed_boost_2x" = "2x 快进中";
+"resize_video_handle" = "调节视频高度";

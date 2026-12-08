@@ -1,3 +1,4 @@
+// Top bar and audio-only artwork chrome: ios/Ear/Views/Player/VideoStageChromeViews.swift
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -10,6 +11,8 @@ struct VideoStageView: View {
     let mediaLoadFailed: Bool
     let isPlaying: Bool
     let isMuted: Bool
+    let isBoosted2x: Bool
+    let maskAll: Bool
     let currentTimeSec: Double
     let durationSec: Double
     let sentences: [Sentence]
@@ -27,6 +30,8 @@ struct VideoStageView: View {
     let onBack: () -> Void
     let onTogglePlay: () -> Void
     let onSeek: (Double) -> Void
+    let onSeekBy: (Double) -> Void
+    let onSetSpeedBoost: (Bool) -> Void
     let onToggleMute: () -> Void
     let onTogglePiP: () -> Void
     let onFullscreen: () -> Void
@@ -40,6 +45,8 @@ struct VideoStageView: View {
 
     @State private var controlsVisible = true
     @State private var hideTask: Task<Void, Never>?
+    @State private var seekBurst: SeekBurstFeedback?
+    @State private var seekBurstTask: Task<Void, Never>?
     @State private var blockerFocused = false
     @State private var blockerIntensity = SubtitleBlockerIntensity.load()
     @State private var pullDownActive = false
@@ -47,7 +54,8 @@ struct VideoStageView: View {
     @State private var seekBarFrame: CGRect = .zero
 
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
-    private var showOverlay: Bool { !blockerFocused && (!isPlaying || controlsVisible) }
+    private var isCompactStage: Bool { PlayerStageHeightMath.isCompactControls(videoHeight: stageSize.height) }
+    private var showOverlay: Bool { !blockerFocused && !isBoosted2x && controlsVisible }
 
     var body: some View {
         let width = max(1, stageSize.width)
@@ -61,10 +69,11 @@ struct VideoStageView: View {
             if mediaURL != nil {
                 InlineAVPlayerLayerView(
                     player: player,
-                    videoGravity: .resizeAspectFill,
+                    videoGravity: .resizeAspect,
                     allowsPiP: !isAudioOnly,
                     pipController: pipController
                 )
+                .padding(.top, bleedTop)
             } else if mediaLoadFailed {
                 ContentUnavailableView(copy.mediaUnavailable, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.white)
@@ -76,15 +85,20 @@ struct VideoStageView: View {
             }
 
             if isAudioOnly {
-                audioArtworkLayer
-                    .allowsHitTesting(false)
+                VideoStageAudioArtworkView(
+                    thumbURL: thumbURL,
+                    remoteThumbnailURL: item?.thumbnailUrl,
+                    audioBadgeText: copy.audioBadge
+                )
+                .allowsHitTesting(false)
             }
 
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    handleStageTap()
-                }
+            VideoStageGestureLayer(
+                enabled: !blockerFocused && mediaURL != nil,
+                onSingleTap: handleStageTap,
+                onDoubleTap: handleDoubleTap,
+                onLongPressChanged: handleLongPressChanged
+            )
 
             if !isAudioOnly && blockerEnabled {
                 SubtitleBlockerOverlay(
@@ -112,15 +126,25 @@ struct VideoStageView: View {
                 .zIndex(blockerFocused ? 20 : 0)
             }
 
+            VideoStageFeedbackOverlay(
+                seekBurst: seekBurst,
+                isBoosted2x: isBoosted2x,
+                hudFeedback: nil,
+                topInset: bleedTop,
+                brandColor: theme.brand,
+                speedBoostLabel: copy.speedBoost2x
+            )
+
             if showOverlay && mediaURL != nil {
+                let buttonSize: CGFloat = isCompactStage ? 42 : 54
                 Button {
                     onTogglePlay()
                     bumpAutoHide()
                 } label: {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.title2.weight(.semibold))
+                        .font((isCompactStage ? Font.headline : Font.title2).weight(.semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 54, height: 54)
+                        .frame(width: buttonSize, height: buttonSize)
                         .background(theme.brand, in: Circle())
                         .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
                 }
@@ -131,8 +155,24 @@ struct VideoStageView: View {
 
             VStack(spacing: 0) {
                 if showOverlay {
-                    topBar(topInset: bleedTop)
-                        .transition(.opacity)
+                    VideoStageTopBar(
+                        title: item?.title ?? copy.videoInfo,
+                        topInset: bleedTop,
+                        isCompactStage: isCompactStage,
+                        showLayoutToggle: showLayoutToggle,
+                        layoutMode: layoutMode,
+                        sentenceLength: sentenceLength,
+                        copy: copy,
+                        onBack: onBack,
+                        onToggleLayout: {
+                            onToggleLayout()
+                            bumpAutoHide()
+                        },
+                        onChangeSentenceLength: onChangeSentenceLength,
+                        onOpenRawSubtitles: onOpenRawSubtitles,
+                        onOpenVideoInfo: onOpenVideoInfo
+                    )
+                    .transition(.opacity)
                 }
 
                 Spacer(minLength: 0)
@@ -169,171 +209,20 @@ struct VideoStageView: View {
         }
         .onDisappear {
             hideTask?.cancel()
-        }
-    }
-
-    @ViewBuilder
-    private var audioArtworkLayer: some View {
-        ZStack(alignment: .bottomLeading) {
-            if let thumbURL, let uiImage = UIImage(contentsOfFile: thumbURL.path) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-            } else if let raw = item?.thumbnailUrl, let remote = URL(string: raw), !raw.isEmpty {
-                AsyncImage(url: remote) { phase in
-                    if case .success(let image) = phase {
-                        image
-                            .resizable()
-                            .scaledToFill()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .clipped()
-                    } else {
-                        audioPlaceholder
-                    }
-                }
-            } else {
-                audioPlaceholder
+            seekBurstTask?.cancel()
+            if isBoosted2x {
+                onSetSpeedBoost(false)
             }
-
-            HStack(spacing: 5) {
-                Image(systemName: "headphones")
-                    .font(.caption2.weight(.semibold))
-                Text(copy.audioBadge)
-                    .font(.caption2.weight(.semibold))
-            }
-            .foregroundStyle(.white.opacity(0.9))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(.black.opacity(0.55), in: Capsule())
-            .padding(10)
-        }
-    }
-
-    private var audioPlaceholder: some View {
-        Image(systemName: "headphones")
-            .font(.system(size: 40, weight: .light))
-            .foregroundStyle(.white.opacity(0.35))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func topBar(topInset: CGFloat) -> some View {
-        HStack(spacing: 10) {
-            Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 0.75))
-                    .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
-                    .environment(\.colorScheme, .dark)
-            }
-            .accessibilityLabel(copy.back)
-
-            Text(item?.title ?? copy.videoInfo)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            trailingNavControls
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, topInset + 8)
-        .padding(.bottom, 16)
-        .background {
-            LinearGradient(
-                colors: [.black.opacity(0.72), .black.opacity(0.28), .clear],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .allowsHitTesting(false)
-        }
-    }
-
-    @ViewBuilder
-    private var trailingNavControls: some View {
-        if showLayoutToggle {
-            HStack(spacing: 2) {
-                Button {
-                    onToggleLayout()
-                    bumpAutoHide()
-                } label: {
-                    Image(systemName: layoutMode == .side ? "rectangle.split.1x2" : "rectangle.split.2x1")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Circle())
-                }
-                .accessibilityLabel(layoutMode == .side ? copy.switchToStackedLayout : copy.switchToSideLayout)
-
-                Rectangle()
-                    .fill(.white.opacity(0.2))
-                    .frame(width: 0.5, height: 16)
-
-                moreOptionsMenu(size: 32, chrome: false)
-            }
-            .padding(.horizontal, 4)
-            .frame(height: 36)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.75))
-            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
-            .environment(\.colorScheme, .dark)
-        } else {
-            moreOptionsMenu(size: 36, chrome: true)
-        }
-    }
-
-    private func moreOptionsMenu(size: CGFloat, chrome: Bool) -> some View {
-        Menu {
-            Picker(copy.sentenceLength, selection: Binding(
-                get: { sentenceLength },
-                set: { onChangeSentenceLength($0) }
-            )) {
-                ForEach(SentenceLengthMode.allCases) { mode in
-                    Text(copy.sentenceLengthName(mode)).tag(mode)
-                }
-            }
-
-            Divider()
-
-            Button(action: onOpenRawSubtitles) {
-                Label(copy.rawSubtitles, systemImage: "captions.bubble")
-            }
-
-            Button(action: onOpenVideoInfo) {
-                Label(copy.videoInfo, systemImage: "info.circle")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: size, height: size)
-                .background {
-                    if chrome {
-                        Circle().fill(.ultraThinMaterial)
-                    }
-                }
-                .overlay {
-                    if chrome {
-                        Circle().stroke(.white.opacity(0.18), lineWidth: 0.75)
-                    }
-                }
-                .shadow(color: chrome ? .black.opacity(0.28) : .clear, radius: chrome ? 6 : 0, y: chrome ? 2 : 0)
-                .contentShape(Circle())
-                .environment(\.colorScheme, .dark)
         }
     }
 
     private var bottomControlsBar: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: isCompactStage ? 3 : 6) {
             VideoSeekBar(
                 currentTimeSec: currentTimeSec,
                 durationSec: durationSec,
                 sentences: sentences,
+                showSentencePreview: !maskAll,
                 brandColor: theme.brand,
                 onSeek: { sec in
                     onSeek(sec)
@@ -366,7 +255,7 @@ struct VideoStageView: View {
 
                 Spacer(minLength: 0)
 
-                if !isAudioOnly {
+                if !isAudioOnly && !isCompactStage {
                     Button {
                         if blockerEnabled {
                             blockerFocused = false
@@ -400,7 +289,7 @@ struct VideoStageView: View {
                 }
                 .accessibilityLabel(isMuted ? copy.unmute : copy.mute)
 
-                if !isAudioOnly && mediaURL != nil && pipController.isSupported {
+                if !isAudioOnly && !isCompactStage && mediaURL != nil && pipController.isSupported {
                     Button {
                         onTogglePiP()
                         bumpAutoHide()
@@ -431,8 +320,8 @@ struct VideoStageView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.top, 20)
-        .padding(.bottom, 8)
+        .padding(.top, isCompactStage ? 10 : 18)
+        .padding(.bottom, isCompactStage ? 5 : 8)
         .background {
             LinearGradient(
                 colors: [.clear, .black.opacity(0.5), .black.opacity(0.84)],
@@ -448,17 +337,10 @@ struct VideoStageView: View {
             let dur = max(0.1, durationSec)
             let ratio = min(1, max(0, currentTimeSec / dur))
             ZStack(alignment: .leading) {
-                Rectangle().fill(.white.opacity(0.22))
+                Rectangle().fill(.white.opacity(0.24))
                 Rectangle()
                     .fill(theme.brand)
-                    .frame(width: geo.size.width * ratio)
-                ForEach(sentences) { s in
-                    let frac = min(1, max(0, (Double(s.startMs) / 1000.0) / dur))
-                    Rectangle()
-                        .fill(.black.opacity(0.45))
-                        .frame(width: 1)
-                        .offset(x: geo.size.width * frac)
-                }
+                    .frame(width: max(0, geo.size.width * ratio))
             }
         }
         .frame(height: 3)
@@ -497,16 +379,57 @@ struct VideoStageView: View {
     }
 
     private func handleStageTap() {
-        if isPlaying {
-            controlsVisible.toggle()
-            if controlsVisible {
-                scheduleAutoHide()
-            } else {
-                hideTask?.cancel()
-            }
+        controlsVisible.toggle()
+        if controlsVisible && isPlaying {
+            scheduleAutoHide()
         } else {
-            onTogglePlay()
+            hideTask?.cancel()
         }
+    }
+
+    private func handleDoubleTap(_ zone: DoubleTapSeekZone) {
+        switch zone {
+        case .backward:
+            triggerSeekBurst(isForward: false)
+        case .forward:
+            triggerSeekBurst(isForward: true)
+        case .center:
+            onTogglePlay()
+            bumpAutoHide()
+        }
+    }
+
+    private func triggerSeekBurst(isForward: Bool) {
+        let delta = isForward ? PlayerGestureMath.seekDeltaSeconds : -PlayerGestureMath.seekDeltaSeconds
+        onSeekBy(delta)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+
+        let step = Int(PlayerGestureMath.seekDeltaSeconds)
+        if let existing = seekBurst, existing.isForward == isForward {
+            seekBurst = SeekBurstFeedback(
+                isForward: isForward,
+                totalSeconds: existing.totalSeconds + step,
+                pulseId: existing.pulseId + 1
+            )
+        } else {
+            seekBurst = SeekBurstFeedback(isForward: isForward, totalSeconds: step, pulseId: 1)
+        }
+
+        seekBurstTask?.cancel()
+        seekBurstTask = Task {
+            try? await Task.sleep(for: .milliseconds(720))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                seekBurst = nil
+            }
+        }
+    }
+
+    private func handleLongPressChanged(_ active: Bool) {
+        if active {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        onSetSpeedBoost(active)
     }
 
     private func bumpAutoHide() {
@@ -527,67 +450,5 @@ struct VideoStageView: View {
                 }
             }
         }
-    }
-}
-
-private struct VideoSeekBar: View {
-    let currentTimeSec: Double
-    let durationSec: Double
-    let sentences: [Sentence]
-    let brandColor: Color
-    let onSeek: (Double) -> Void
-
-    @State private var isDragging = false
-    @State private var dragRatio: Double = 0
-
-    var body: some View {
-        GeometryReader { geo in
-            let dur = max(0.1, durationSec)
-            let liveRatio = min(1, max(0, currentTimeSec / dur))
-            let ratio = isDragging ? dragRatio : liveRatio
-            let width = max(1, geo.size.width)
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(.white.opacity(0.28))
-                    .frame(height: isDragging ? 5 : 3)
-
-                Capsule()
-                    .fill(brandColor)
-                    .frame(width: width * ratio, height: isDragging ? 5 : 3)
-
-                ForEach(sentences) { s in
-                    let frac = min(1, max(0, (Double(s.startMs) / 1000.0) / dur))
-                    Rectangle()
-                        .fill(.black.opacity(0.55))
-                        .frame(width: 1, height: isDragging ? 5 : 3)
-                        .offset(x: width * frac)
-                }
-
-                Circle()
-                    .fill(brandColor)
-                    .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 1.5))
-                    .frame(width: isDragging ? 14 : 11, height: isDragging ? 14 : 11)
-                    .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
-                    .offset(x: max(0, min(width - 11, width * ratio - 5.5)))
-            }
-            .frame(height: 18)
-            .contentShape(Rectangle())
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        isDragging = true
-                        let r = min(1, max(0, Double(value.location.x / width)))
-                        dragRatio = r
-                        onSeek(r * dur)
-                    }
-                    .onEnded { value in
-                        let r = min(1, max(0, Double(value.location.x / width)))
-                        isDragging = false
-                        onSeek(r * dur)
-                    }
-            )
-        }
-        .frame(height: 18)
     }
 }

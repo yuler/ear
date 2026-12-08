@@ -7,12 +7,18 @@ struct InlineAVPlayerLayerView: UIViewRepresentable {
     var videoGravity: AVLayerVideoGravity = .resizeAspectFill
     var allowsPiP: Bool = true
     var pipController: PlayerPiPController? = nil
+    var pipSurface: PlayerPiPSurface = .inlineStage
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
 
     func makeUIView(context: Context) -> PlayerContainerView {
         let view = PlayerContainerView()
         view.playerLayer.player = player
         view.playerLayer.videoGravity = videoGravity
-        pipController?.attach(to: view.playerLayer, enabled: allowsPiP)
+        context.coordinator.pipController = pipController
+        pipController?.attach(to: view.playerLayer, enabled: allowsPiP, surface: pipSurface)
         return view
     }
 
@@ -23,27 +29,23 @@ struct InlineAVPlayerLayerView: UIViewRepresentable {
         if uiView.playerLayer.videoGravity != videoGravity {
             uiView.playerLayer.videoGravity = videoGravity
         }
-        pipController?.attach(to: uiView.playerLayer, enabled: allowsPiP)
+        context.coordinator.pipController = pipController
+        pipController?.attach(to: uiView.playerLayer, enabled: allowsPiP, surface: pipSurface)
+    }
+
+    static func dismantleUIView(_ uiView: PlayerContainerView, coordinator: Coordinator) {
+        // Hand the shared PiP attachment back to the next live surface (e.g. fullscreen -> inline stage)
+        // directly from UIKit teardown, so it does not depend on another SwiftUI update pass.
+        coordinator.pipController?.detach(from: uiView.playerLayer)
+    }
+
+    final class Coordinator {
+        weak var pipController: PlayerPiPController?
     }
 
     final class PlayerContainerView: UIView {
         override static var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-    }
-}
-
-struct FullscreenAVPlayerSheet: UIViewControllerRepresentable {
-    let player: AVPlayer
-
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let controller = AVPlayerViewController()
-        controller.player = player
-        controller.allowsPictureInPicturePlayback = true
-        return controller
-    }
-
-    func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
-        uiViewController.player = player
     }
 }
 

@@ -96,7 +96,8 @@ public enum PlayerLayoutMath {
         isRegularHorizontal: Bool,
         isCompactVertical: Bool,
         mediaAspect: Double?,
-        modeOverride: PlayerLayoutMode? = nil
+        modeOverride: PlayerLayoutMode? = nil,
+        customVideoHeight: CGFloat? = nil
     ) -> PlayerLayout {
         let w = max(0, width)
         let h = max(0, height)
@@ -113,7 +114,8 @@ public enum PlayerLayoutMath {
             topSafeArea: topSafeArea,
             bottomSafeArea: bottomSafeArea,
             mediaAspect: mediaAspect,
-            modeOverride: modeOverride
+            modeOverride: modeOverride,
+            customVideoHeight: customVideoHeight
         )
     }
 
@@ -124,7 +126,8 @@ public enum PlayerLayoutMath {
         topSafeArea: CGFloat = 0,
         bottomSafeArea: CGFloat = 0,
         mediaAspect: Double?,
-        modeOverride: PlayerLayoutMode? = nil
+        modeOverride: PlayerLayoutMode? = nil,
+        customVideoHeight: CGFloat? = nil
     ) -> PlayerLayout {
         let w = max(0, width)
         let h = max(0, height)
@@ -156,7 +159,8 @@ public enum PlayerLayoutMath {
             canToggleLayout: canToggle,
             isPortraitVideo: portraitVideo,
             mediaAspect: mediaAspect,
-            isCompactHeight: isCompactH
+            isCompactHeight: isCompactH,
+            customVideoHeight: customVideoHeight
         )
     }
 
@@ -234,7 +238,8 @@ public enum PlayerLayoutMath {
         canToggleLayout: Bool,
         isPortraitVideo: Bool,
         mediaAspect: Double?,
-        isCompactHeight: Bool
+        isCompactHeight: Bool,
+        customVideoHeight: CGFloat? = nil
     ) -> PlayerLayout {
         let contentH = max(0, height - dockHeight)
 
@@ -311,7 +316,13 @@ public enum PlayerLayoutMath {
             }
             return (width * 9.0 / 16.0).rounded()
         }()
-        let videoH = min(naturalH, maxVideoH)
+        let defaultVideoH = min(naturalH, maxVideoH)
+        let videoH: CGFloat = {
+            guard let customVideoHeight, customVideoHeight.isFinite else {
+                return defaultVideoH
+            }
+            return PlayerStageHeightMath.clampHeight(customVideoHeight, containerHeight: height)
+        }()
 
         return PlayerLayout(
             posture: posture,

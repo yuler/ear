@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import UIKit
 
 struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
     let layout: PlayerLayout
@@ -30,9 +31,14 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
     let onNoteChange: (Int, String) -> Void
     let onNoteFocusChange: (Bool) -> Void
     let onOpenRawSubtitles: () -> Void
+    let onResizeStageChanged: (CGFloat) -> Void
+    let onResizeStageEnded: (CGFloat) -> Void
+    let onResizeStageReset: () -> Void
 
     @ViewBuilder let stage: () -> Stage
     @ViewBuilder let dock: () -> Dock
+
+    @State private var resizeStartHeight: CGFloat?
 
     var body: some View {
         switch layout.inspectorPlacement {
@@ -151,6 +157,10 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
         VStack(spacing: 0) {
             stage()
 
+            if !layout.isDualStudio {
+                videoResizeHandle
+            }
+
             if let cur = currentSentence {
                 inspectorView(sentence: cur, isDualStudio: layout.isDualStudio)
                     .background(layout.isDualStudio ? theme.well : Color.clear)
@@ -171,6 +181,51 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
             dock()
         }
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
+    }
+
+    private var videoResizeHandle: some View {
+        ZStack {
+            Rectangle()
+                .fill(theme.ground)
+                .frame(height: 18)
+
+            Capsule()
+                .fill(theme.dim.opacity(0.48))
+                .frame(width: 38, height: 4)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(theme.line).frame(height: 0.5)
+        }
+        .contentShape(Rectangle())
+        .accessibilityLabel(copy.resizeVideoHandle)
+        .onTapGesture(count: 2) {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onResizeStageReset()
+        }
+        .gesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { value in
+                    if resizeStartHeight == nil {
+                        resizeStartHeight = layout.videoHeight
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                    let base = resizeStartHeight ?? layout.videoHeight
+                    let proposed = PlayerStageHeightMath.clampHeight(
+                        base + value.translation.height,
+                        containerHeight: containerSize.height
+                    )
+                    onResizeStageChanged(proposed)
+                }
+                .onEnded { value in
+                    let base = resizeStartHeight ?? layout.videoHeight
+                    let finalHeight = PlayerStageHeightMath.clampHeight(
+                        base + value.translation.height,
+                        containerHeight: containerSize.height
+                    )
+                    resizeStartHeight = nil
+                    onResizeStageEnded(finalHeight)
+                }
+        )
     }
 
     @ViewBuilder
@@ -272,13 +327,14 @@ struct PlayerKeyboardShortcutTriggers: View {
 }
 
 struct VideoDetailSheetsModifier: ViewModifier {
-    let player: AVPlayer
+    let session: PlayerSession
     let item: MirrorItemView?
     let captionTrack: CaptionTrackInfo?
     let mediaURL: URL?
     let rawCues: [CaptionCue]
     let sentences: [Sentence]
     let notes: [Int: String]
+    let theme: EarTheme
     let copy: AppCopy
     @Binding var infoPresented: Bool
     @Binding var rawSubsPresented: Bool
@@ -306,8 +362,12 @@ struct VideoDetailSheetsModifier: ViewModifier {
                 }
             }
             .fullScreenCover(isPresented: $fullscreenPresented) {
-                FullscreenAVPlayerSheet(player: player)
-                    .ignoresSafeArea()
+                FullscreenPlayerView(
+                    session: session,
+                    item: item,
+                    theme: theme,
+                    copy: copy
+                )
             }
     }
 }
