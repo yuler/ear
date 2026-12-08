@@ -50,7 +50,8 @@ struct FullscreenPlayerView: View {
                     player: session.player,
                     videoGravity: .resizeAspect,
                     allowsPiP: !isAudioOnly,
-                    pipController: session.pipController
+                    pipController: session.pipController,
+                    pipSurface: .fullscreen
                 )
                 .ignoresSafeArea()
 
@@ -128,7 +129,7 @@ struct FullscreenPlayerView: View {
                 .ignoresSafeArea()
             }
             .gesture(
-                verticalBrightnessVolumeGesture(containerWidth: geo.size.width),
+                verticalBrightnessVolumeGesture(containerFrame: geo.frame(in: .global)),
                 including: blockerFocused ? .subviews : .all
             )
             .animation(.easeOut(duration: 0.2), value: showOverlay)
@@ -327,7 +328,9 @@ struct FullscreenPlayerView: View {
 
     // MARK: - Gestures
 
-    private func verticalBrightnessVolumeGesture(containerWidth: CGFloat) -> some Gesture {
+    /// `containerFrame` is the fullscreen container in global coordinates, matching the drag's
+    /// `.global` start locations (also used by the global `seekBarFrame` exclusion check).
+    private func verticalBrightnessVolumeGesture(containerFrame: CGRect) -> some Gesture {
         DragGesture(minimumDistance: 14, coordinateSpace: .global)
             .onChanged { value in
                 if verticalControlSide == nil && !verticalControlRejected {
@@ -341,9 +344,12 @@ struct FullscreenPlayerView: View {
                         verticalControlRejected = true
                         return
                     }
+                    // Convert the global start x into the container's local x so landscape
+                    // safe-area insets do not skew the brightness/volume midpoint.
                     let side = PlayerGestureMath.fullscreenVerticalSide(
-                        locationX: value.startLocation.x,
-                        width: max(1, containerWidth)
+                        globalLocationX: value.startLocation.x,
+                        containerGlobalMinX: containerFrame.minX,
+                        containerWidth: max(1, containerFrame.width)
                     )
                     verticalControlSide = side
                     switch side {

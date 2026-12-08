@@ -44,6 +44,17 @@ public enum PlayerGestureMath {
         return locationX < (width * 0.5) ? .brightness : .volume
     }
 
+    /// Same left (brightness) / right (volume) split, for a start location captured in global
+    /// coordinates. `containerGlobalMinX` is the container's global origin x, so landscape
+    /// safe-area insets are removed before comparing against the container midpoint.
+    public static func fullscreenVerticalSide(
+        globalLocationX: CGFloat,
+        containerGlobalMinX: CGFloat,
+        containerWidth: CGFloat
+    ) -> FullscreenVerticalControlSide {
+        fullscreenVerticalSide(locationX: globalLocationX - containerGlobalMinX, width: containerWidth)
+    }
+
     /// Dragging up (`translationY < 0`) increases level; dragging down decreases it.
     public static func adjustedLevel(
         startLevel: Float,

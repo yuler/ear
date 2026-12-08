@@ -128,7 +128,8 @@ struct MiniPlayerBarView: View {
                     player: session.player,
                     videoGravity: .resizeAspectFill,
                     allowsPiP: true,
-                    pipController: session.pipController
+                    pipController: session.pipController,
+                    pipSurface: .miniplayer
                 )
                 .allowsHitTesting(false)
             }

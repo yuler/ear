@@ -25,6 +25,34 @@ final class PlayerGestureMathTests: XCTestCase {
         XCTAssertEqual(PlayerGestureMath.fullscreenVerticalSide(locationX: 380, width: 400), .volume)
     }
 
+    func testFullscreenVerticalSideConvertsGlobalStartXToContainerLocalX() {
+        // Landscape iPhone: container inset by 59pt safe areas on each side, width 726.
+        // Local midpoint is x = 363, which is global x = 422.
+        let origin: CGFloat = 59
+        let width: CGFloat = 726
+
+        // Just left of the visual midpoint: brightness (raw global x 419 > width / 2 = 363 would be wrong).
+        XCTAssertEqual(
+            PlayerGestureMath.fullscreenVerticalSide(globalLocationX: 419, containerGlobalMinX: origin, containerWidth: width),
+            .brightness
+        )
+        // Just right of the visual midpoint: volume.
+        XCTAssertEqual(
+            PlayerGestureMath.fullscreenVerticalSide(globalLocationX: 425, containerGlobalMinX: origin, containerWidth: width),
+            .volume
+        )
+        // Exact visual midpoint belongs to volume, matching the local-coordinate rule.
+        XCTAssertEqual(
+            PlayerGestureMath.fullscreenVerticalSide(globalLocationX: origin + width / 2, containerGlobalMinX: origin, containerWidth: width),
+            .volume
+        )
+        // No inset: identical to the local-coordinate overload.
+        XCTAssertEqual(
+            PlayerGestureMath.fullscreenVerticalSide(globalLocationX: 100, containerGlobalMinX: 0, containerWidth: 400),
+            PlayerGestureMath.fullscreenVerticalSide(locationX: 100, width: 400)
+        )
+    }
+
     func testAdjustedLevelDragUpIncreasesAndClamps() {
         let up = PlayerGestureMath.adjustedLevel(startLevel: 0.5, translationY: -110, travelDistance: 220)
         XCTAssertEqual(up, 1.0, accuracy: 0.001)
