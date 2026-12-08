@@ -34,6 +34,7 @@ extension MirrorEngine {
         activeTasks.removeValue(forKey: videoId)
         activeTransferMacs.removeValue(forKey: videoId)
         activeVideoIds.remove(videoId)
+        cancelPosterAttempt(videoId: videoId)
         if activeVideoIds.isEmpty { transferBytesPerSecond = 0 }
         priorityQueue.removeAll { $0 == videoId }
 

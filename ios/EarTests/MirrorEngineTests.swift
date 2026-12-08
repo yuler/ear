@@ -2,6 +2,36 @@ import CryptoKit
 import XCTest
 @testable import Ear
 
+final class TransferTrace: @unchecked Sendable {
+    private let lock = NSLock()
+    private var posterCounts: [String: Int] = [:]
+    private var mediaCounts: [String: Int] = [:]
+
+    func addPoster(_ videoId: String) {
+        lock.lock()
+        posterCounts[videoId, default: 0] += 1
+        lock.unlock()
+    }
+
+    func addMedia(_ videoId: String) {
+        lock.lock()
+        mediaCounts[videoId, default: 0] += 1
+        lock.unlock()
+    }
+
+    func posterCount(_ videoId: String) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return posterCounts[videoId, default: 0]
+    }
+
+    func mediaCount(_ videoId: String) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return mediaCounts[videoId, default: 0]
+    }
+}
+
 private actor MockMirrorAPI: MirrorAPIClientProtocol {
     var shouldReturnUnpaired = false
     var catalogItems: [RemoteCatalogItem] = []
@@ -9,6 +39,31 @@ private actor MockMirrorAPI: MirrorAPIClientProtocol {
     var captionsByVideoId: [String: Data] = [:]
     var postersByVideoId: [String: Data] = [:]
     var thumbnailsByUrl: [String: Data] = [:]
+    let trace: TransferTrace
+    private var heldPosterIds: Set<String> = []
+    private var posterWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+    private var posterFailures: Set<String> = []
+    private var mediaHeld = false
+    private var mediaWaiters: [CheckedContinuation<Void, Never>] = []
+
+    init(trace: TransferTrace = TransferTrace()) {
+        self.trace = trace
+    }
+
+    func holdPoster(for videoId: String) { heldPosterIds.insert(videoId) }
+    func releasePoster(for videoId: String) {
+        heldPosterIds.remove(videoId)
+        let waiters = posterWaiters.removeValue(forKey: videoId) ?? []
+        waiters.forEach { $0.resume() }
+    }
+    func holdMedia() { mediaHeld = true }
+    func releaseMedia() {
+        mediaHeld = false
+        let waiters = mediaWaiters
+        mediaWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+    }
+    func failPoster(for videoId: String) { posterFailures.insert(videoId) }
 
     func setCatalog(_ items: [RemoteCatalogItem]) { catalogItems = items }
     func setMedia(_ data: Data, for videoId: String) { mediaByVideoId[videoId] = data }
@@ -43,6 +98,10 @@ private actor MockMirrorAPI: MirrorAPIClientProtocol {
         options: MediaRangeOptions
     ) async throws -> Data {
         if shouldReturnUnpaired { throw MirrorAPIError.unpaired }
+        trace.addMedia(videoId)
+        if mediaHeld {
+            await withCheckedContinuation { mediaWaiters.append($0) }
+        }
         guard let full = mediaByVideoId[videoId] else { throw MirrorAPIError.httpError(status: 404, detail: nil) }
         return full.subdata(in: Int(start)..<Int(end + 1))
     }
@@ -52,7 +111,16 @@ private actor MockMirrorAPI: MirrorAPIClientProtocol {
     }
 
     func fetchPoster(mac: PairedMac, token: String, videoId: String) async throws -> Data? {
-        postersByVideoId[videoId]
+        trace.addPoster(videoId)
+        if posterFailures.contains(videoId) {
+            throw MirrorAPIError.httpError(status: 500, detail: nil)
+        }
+        if heldPosterIds.contains(videoId) {
+            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                posterWaiters[videoId, default: []].append(cont)
+            }
+        }
+        return postersByVideoId[videoId]
     }
 
     func fetchThumbnail(urlString: String) async -> Data? {
@@ -362,4 +430,175 @@ final class MirrorEngineTests: XCTestCase {
         XCTAssertEqual(engine.library.first(where: { $0.videoId == "v2" })?.status, .queued)
         XCTAssertEqual(engine.macs.count, 1)
     }
+
+    func testQueuedPosterIsOnTheCardBeforeMediaBytes() async throws {
+        let trace = TransferTrace()
+        let api = MockMirrorAPI(trace: trace)
+        await api.holdMedia()
+        let poster = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        var items: [RemoteCatalogItem] = []
+        for idx in 1...4 {
+            let videoId = "v\(idx)"
+            let payload = Data("video-\(idx)".utf8)
+            items.append(RemoteCatalogItem(
+                videoId: videoId,
+                title: "Lesson \(idx)",
+                sizeBytes: Int64(payload.count),
+                contentSha256: sha256Hex(payload),
+                hasPoster: true,
+                updatedAt: Int64(idx)
+            ))
+            await api.setMedia(payload, for: videoId)
+            await api.setPoster(poster, for: videoId)
+        }
+        await api.setCatalog(items)
+
+        let files = DiskMirrorFileStore(rootURL: tempRoot)
+        let engine = MirrorEngine(api: api, files: files, tokens: InMemoryTokenStore())
+        await engine.hydrate()
+        _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
+        engine.scheduleTransfers()
+
+        var sawEveryPoster = false
+        for _ in 0..<80 {
+            let readyPosters = (1...4).filter { engine.localItems["v\($0)"]?.thumbnailFileName != nil }
+            if readyPosters.count == 4 {
+                sawEveryPoster = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        let idleWithPoster = (1...4).map { "v\($0)" }.filter { videoId in
+            engine.localItems[videoId]?.thumbnailFileName != nil && !engine.activeVideoIds.contains(videoId)
+        }
+        XCTAssertTrue(sawEveryPoster)
+        XCTAssertFalse(idleWithPoster.isEmpty)
+        for videoId in idleWithPoster {
+            XCTAssertEqual(trace.mediaCount(videoId), 0)
+            let card = try XCTUnwrap(engine.library.first(where: { $0.videoId == videoId }))
+            XCTAssertNotNil(card.thumbnailFileName)
+            XCTAssertNotEqual(card.status, .ready)
+        }
+
+        await api.releaseMedia()
+        for _ in 0..<80 {
+            let done = (1...4).allSatisfy { engine.localItems["v\($0)"]?.state == .ready }
+            if done { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        for idx in 1...4 {
+            XCTAssertEqual(engine.localItems["v\(idx)"]?.state, .ready)
+            XCTAssertEqual(trace.posterCount("v\(idx)"), 1)
+        }
+    }
+
+    func testSlowPostersDoNotOccupyVideoSlots() async throws {
+        let trace = TransferTrace()
+        let api = MockMirrorAPI(trace: trace)
+        for videoId in ["v1", "v2", "v3"] {
+            await api.holdPoster(for: videoId)
+        }
+        let poster = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        var items: [RemoteCatalogItem] = []
+        for idx in 1...4 {
+            let videoId = "v\(idx)"
+            let payload = Data("slot-\(idx)".utf8)
+            items.append(RemoteCatalogItem(
+                videoId: videoId,
+                title: "Slot \(idx)",
+                sizeBytes: Int64(payload.count),
+                contentSha256: sha256Hex(payload),
+                hasPoster: true,
+                updatedAt: Int64((5 - idx) * 100)
+            ))
+            await api.setMedia(payload, for: videoId)
+            if videoId != "v4" {
+                await api.setPoster(poster, for: videoId)
+            }
+        }
+        let fastPoster = Data([0xFF, 0xD8, 0xFF, 0xDB])
+        await api.setPoster(fastPoster, for: "v4")
+        await api.setCatalog(items)
+
+        let files = DiskMirrorFileStore(rootURL: tempRoot)
+        let engine = MirrorEngine(api: api, files: files, tokens: InMemoryTokenStore())
+        await engine.hydrate()
+        _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
+        engine.scheduleTransfers()
+
+        var fastReady = false
+        for _ in 0..<80 {
+            if engine.localItems["v4"]?.state == .ready {
+                fastReady = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(fastReady)
+        XCTAssertEqual(trace.mediaCount("v1"), 0)
+        XCTAssertEqual(trace.mediaCount("v2"), 0)
+        XCTAssertEqual(trace.mediaCount("v3"), 0)
+        XCTAssertEqual(trace.posterCount("v4"), 1)
+
+        for videoId in ["v1", "v2", "v3"] {
+            await api.releasePoster(for: videoId)
+        }
+        for _ in 0..<80 {
+            let done = ["v1", "v2", "v3"].allSatisfy { engine.localItems[$0]?.state == .ready }
+            if done { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        for videoId in ["v1", "v2", "v3", "v4"] {
+            XCTAssertEqual(engine.localItems[videoId]?.state, .ready)
+            XCTAssertEqual(trace.posterCount(videoId), 1)
+        }
+    }
+
+    func testPosterFailureStillDownloadsVideoOnce() async throws {
+        let trace = TransferTrace()
+        let api = MockMirrorAPI(trace: trace)
+        await api.failPoster(for: "v1")
+        let payload1 = Data("no-poster-video".utf8)
+        let payload2 = Data("nil-poster-video".utf8)
+        await api.setCatalog([
+            RemoteCatalogItem(
+                videoId: "v1",
+                title: "Broken Poster",
+                sizeBytes: Int64(payload1.count),
+                contentSha256: sha256Hex(payload1),
+                hasPoster: true,
+                updatedAt: 20
+            ),
+            RemoteCatalogItem(
+                videoId: "v2",
+                title: "Missing Poster",
+                sizeBytes: Int64(payload2.count),
+                contentSha256: sha256Hex(payload2),
+                hasPoster: true,
+                updatedAt: 10
+            ),
+        ])
+        await api.setMedia(payload1, for: "v1")
+        await api.setMedia(payload2, for: "v2")
+
+        let files = DiskMirrorFileStore(rootURL: tempRoot)
+        let engine = MirrorEngine(api: api, files: files, tokens: InMemoryTokenStore())
+        await engine.hydrate()
+        _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
+        engine.scheduleTransfers()
+
+        for _ in 0..<80 {
+            if engine.localItems["v1"]?.state == .ready && engine.localItems["v2"]?.state == .ready { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(engine.localItems["v1"]?.state, .ready)
+        XCTAssertEqual(engine.localItems["v2"]?.state, .ready)
+        XCTAssertEqual(trace.posterCount("v1"), 1)
+        XCTAssertEqual(trace.posterCount("v2"), 1)
+    }
+}
+
+private func sha256Hex(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }

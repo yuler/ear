@@ -17,7 +17,12 @@ extension MirrorEngine {
         }
 
         for item in ordered {
+            beginPosterAttempt(for: item)
+        }
+
+        for item in ordered {
             if activeVideoIds.count >= MirrorConstants.maxConcurrentTransfers { break }
+            guard finishedPosterAttempts.contains(item.videoId) else { continue }
             guard let source = item.sources.first(where: \.online),
                   let mac = macs.first(where: { $0.id == source.id }),
                   let token = tokens.token(forServerId: mac.id),
@@ -68,7 +73,13 @@ extension MirrorEngine {
                     thumbnailFileName: existing.thumbnailFileName,
                     preserveStudyState: true
                 )
+                finishedPosterAttempts.remove(videoId)
+                if var cleared = localItems[videoId] {
+                    cleared.thumbnailFileName = nil
+                    localItems[videoId] = cleared
+                }
                 offset = 0
+                await refreshPosterAttempt(remote: remote, mac: mac, token: token)
             }
 
             upsertPartialRecord(remote: remote, mac: mac, downloadedBytes: offset)
@@ -129,16 +140,18 @@ extension MirrorEngine {
                 captionsFileName = try await files.writeCaptions(videoId: videoId, title: remote.title, data: capData)
             }
 
-            var thumbnailFileName: String?
-            var posterData: Data? = try? await api.fetchPoster(mac: mac, token: token, videoId: videoId)
-            if posterData == nil, !remote.thumbnailUrl.isEmpty {
-                posterData = await api.fetchThumbnail(urlString: remote.thumbnailUrl)
-            }
-            if posterData == nil, let localMediaURL = await files.mediaURL(videoId: videoId, fileName: finalFileName) {
-                posterData = await PosterFrameExtractor.extractJPEG(from: localMediaURL)
-            }
-            if let posterData {
-                thumbnailFileName = try? await files.writeThumbnail(videoId: videoId, title: remote.title, data: posterData)
+            var thumbnailFileName = localItems[videoId]?.thumbnailFileName
+            if thumbnailFileName == nil {
+                var posterData: Data?
+                if !remote.thumbnailUrl.isEmpty {
+                    posterData = await api.fetchThumbnail(urlString: remote.thumbnailUrl)
+                }
+                if posterData == nil, let localMediaURL = await files.mediaURL(videoId: videoId, fileName: finalFileName) {
+                    posterData = await PosterFrameExtractor.extractJPEG(from: localMediaURL)
+                }
+                if let posterData {
+                    thumbnailFileName = try? await files.writeThumbnail(videoId: videoId, title: remote.title, data: posterData)
+                }
             }
 
             let readyRecord = LocalItemRecord(
@@ -225,7 +238,7 @@ extension MirrorEngine {
             hasCaptions: remote.hasCaptions,
             localFileName: nil,
             captionsFileName: nil,
-            thumbnailFileName: nil,
+            thumbnailFileName: localItems[remote.videoId]?.thumbnailFileName,
             sourceMacId: mac.id,
             sourceShortName: mac.shortName,
             createdAt: remote.createdAt,
