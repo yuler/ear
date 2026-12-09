@@ -42,6 +42,12 @@ struct HiddenSystemVolumeView: UIViewRepresentable {
 
 @MainActor
 enum FullscreenDeviceController {
+    static var supportedOrientationMask: UIInterfaceOrientationMask = defaultOrientationMask
+
+    private static var defaultOrientationMask: UIInterfaceOrientationMask {
+        UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+    }
+
     static func activeWindowScene() -> UIWindowScene? {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
@@ -60,13 +66,28 @@ enum FullscreenDeviceController {
     static func requestOrientation(enteringFullscreen: Bool, isPortraitVideo: Bool) {
         guard let scene = activeWindowScene() else { return }
         if enteringFullscreen {
-            if !isPortraitVideo {
-                let prefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: .landscapeRight)
+            guard !isPortraitVideo else { return }
+            supportedOrientationMask = .landscape
+            notifyOrientationUpdate(in: scene)
+            let target: UIInterfaceOrientationMask = scene.interfaceOrientation == .landscapeLeft
+                ? .landscapeLeft
+                : .landscapeRight
+            let prefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: target)
+            scene.requestGeometryUpdate(prefs) { _ in }
+        } else {
+            supportedOrientationMask = defaultOrientationMask
+            notifyOrientationUpdate(in: scene)
+            if UIDevice.current.userInterfaceIdiom == .phone && !isPortraitVideo {
+                let prefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: .portrait)
                 scene.requestGeometryUpdate(prefs) { _ in }
             }
-        } else if UIDevice.current.userInterfaceIdiom == .phone && !isPortraitVideo {
-            let prefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: .portrait)
-            scene.requestGeometryUpdate(prefs) { _ in }
+        }
+    }
+
+    private static func notifyOrientationUpdate(in scene: UIWindowScene) {
+        for window in scene.windows {
+            window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            window.rootViewController?.presentedViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
     }
 }

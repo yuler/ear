@@ -44,6 +44,13 @@ public final class MirrorEngine {
         self.api = api
         self.files = files
         self.tokens = tokens
+        if let initial = files.loadStateSync() {
+            self.settings = initial.settings
+            self.macs = initial.macs
+            self.catalogs = initial.catalogs
+            self.localItems = initial.localItems
+            self.studyProgress = initial.studyProgress
+        }
     }
 
     public var documentsDirectoryURL: URL {

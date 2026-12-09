@@ -414,4 +414,44 @@ final class MirrorFileStoreTests: XCTestCase {
         XCTAssertEqual(catalogItem.hasPoster, false)
     }
 
+    @MainActor
+    func testMirrorEnginePreloadsPersistedStateSynchronouslyOnInit() async throws {
+        let store = DiskMirrorFileStore(rootURL: tempRoot)
+        let mac = PairedMac(
+            id: "mac-sync-1",
+            name: "Yule Mac",
+            shortName: "Mac",
+            host: "192.168.1.10",
+            port: 39812,
+            deviceId: "dev-1",
+            pairedAt: 100
+        )
+        let rec = LocalItemRecord(
+            videoId: "vid_sync",
+            state: .ready,
+            title: "Preloaded Video",
+            sizeBytes: 1024,
+            downloadedBytes: 1024,
+            mediaExt: "mp4",
+            hasCaptions: false,
+            localFileName: "Preloaded Video [vid_sync].mp4",
+            updatedAt: 200
+        )
+        var settings = MirrorSettings()
+        settings.appearance = .dark
+        await store.saveState(PersistedMobileData(
+            settings: settings,
+            macs: [mac],
+            localItems: ["vid_sync": rec],
+            catalogs: [:],
+            studyProgress: [:]
+        ))
+
+        let engine = MirrorEngine(files: store)
+        XCTAssertEqual(engine.settings.appearance, .dark)
+        XCTAssertEqual(engine.macs.count, 1)
+        XCTAssertEqual(engine.macs.first?.id, "mac-sync-1")
+        XCTAssertEqual(engine.localItems["vid_sync"]?.title, "Preloaded Video")
+    }
+
 }

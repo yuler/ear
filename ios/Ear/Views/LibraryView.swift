@@ -1,4 +1,4 @@
-// Section grid/list: LibrarySectionView.swift. Toast/selection chrome: LibraryToastBanner.swift
+// Section grid/list: LibrarySectionView.swift. Toast/selection chrome: LibraryToastBanner.swift. Player overlay: Player/PlayerDismissGestures.swift
 import SwiftUI
 
 struct LibraryView: View {
@@ -12,7 +12,7 @@ struct LibraryView: View {
 
     @State private var settingsPresented = false
     @State private var pairSheetMode: PairSheetMode?
-    @State private var selectedVideoId: String?
+    @State private var playerPresentation = PlayerPresentationCoordinator()
     @State private var removedSheetPresented = false
     @State private var toast: LibraryToastMessage?
     @State private var toastTask: Task<Void, Never>?
@@ -53,40 +53,33 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if isUnpairedEmpty {
-                    UnpairedEmptyView(
-                        theme: theme,
-                        copy: copy,
-                        onScanPair: { pairSheetMode = .scanner },
-                        onManualPair: { pairSheetMode = .manual }
-                    )
-                } else if activeItems.isEmpty && removedItems.isEmpty {
-                    NoVideosEmptyView(
-                        engine: engine,
-                        theme: theme,
-                        copy: copy,
-                        onRefresh: { Task { await engine.pollAllMacs() } }
-                    )
-                    .refreshable {
-                        await engine.pollAllMacs()
+        ZStack {
+            NavigationStack {
+                Group {
+                    if isUnpairedEmpty {
+                        UnpairedEmptyView(
+                            theme: theme,
+                            copy: copy,
+                            onScanPair: { pairSheetMode = .scanner },
+                            onManualPair: { pairSheetMode = .manual }
+                        )
+                    } else if activeItems.isEmpty && removedItems.isEmpty {
+                        NoVideosEmptyView(
+                            engine: engine,
+                            theme: theme,
+                            copy: copy,
+                            onRefresh: { Task { await engine.pollAllMacs() } }
+                        )
+                        .refreshable {
+                            await engine.pollAllMacs()
+                        }
+                    } else {
+                        homeScrollView
                     }
-                } else {
-                    homeScrollView
                 }
-            }
-            .navigationTitle(copy.recentlyTitle)
-            .toolbar { libraryToolbar }
-            .navigationDestination(item: $selectedVideoId) { videoId in
-                VideoDetailView(
-                    videoId: videoId,
-                    engine: engine,
-                    session: playerSession,
-                    onToast: { showToast($0) }
-                )
-            }
-            .sheet(isPresented: $settingsPresented) {
+                .navigationTitle(copy.recentlyTitle)
+                .toolbar { libraryToolbar }
+                .sheet(isPresented: $settingsPresented) {
                 SettingsSheetView(
                     engine: engine,
                     onPairNew: {
@@ -149,7 +142,7 @@ struct LibraryView: View {
                             copy: copy,
                             onExpand: {
                                 if let activeId = playerSession.videoId {
-                                    selectedVideoId = activeId
+                                    playerPresentation.present(videoId: activeId, fromMiniPlayer: true, session: playerSession)
                                 }
                             },
                             onClose: {
@@ -169,9 +162,8 @@ struct LibraryView: View {
             .animation(.snappy(duration: 0.28), value: playerSession.showMiniPlayer)
             .onAppear {
                 playerSession.pipController.onRestoreUserInterface = { [weak playerSession] in
-                    if let activeId = playerSession?.videoId {
-                        selectedVideoId = activeId
-                    }
+                    guard let session = playerSession, let activeId = session.videoId else { return }
+                    playerPresentation.present(videoId: activeId, fromMiniPlayer: true, session: session)
                 }
             }
             .onChange(of: incomingPairPayload) { _, payload in
@@ -191,6 +183,25 @@ struct LibraryView: View {
                 if selectionMode && libraryItems.isEmpty {
                     exitSelectionMode()
                 }
+            }
+            }
+
+            if let videoId = playerPresentation.selectedVideoId {
+                PlayerOverlayContainer(
+                    collapseProgress: playerPresentation.collapseProgress,
+                    pullDown: playerPresentation.pullDown,
+                    isRegularWidth: isRegularWidth
+                ) {
+                    VideoDetailView(
+                        videoId: videoId,
+                        engine: engine,
+                        session: playerSession,
+                        pullDown: playerPresentation.pullDown,
+                        onDismiss: { playerPresentation.dismissToMiniPlayer(session: playerSession) },
+                        onToast: { showToast($0) }
+                    )
+                }
+                .zIndex(50)
             }
         }
     }
@@ -322,7 +333,7 @@ struct LibraryView: View {
                     style: metrics.heroStyle,
                     theme: theme,
                     copy: copy,
-                    onResume: { selectedVideoId = candidate.item.videoId }
+                    onResume: { playerPresentation.present(videoId: candidate.item.videoId, fromMiniPlayer: false, session: playerSession) }
                 )
                 .frame(width: heroWidth)
 
@@ -346,7 +357,7 @@ struct LibraryView: View {
                     style: metrics.heroStyle,
                     theme: theme,
                     copy: copy,
-                    onResume: { selectedVideoId = candidate.item.videoId }
+                    onResume: { playerPresentation.present(videoId: candidate.item.videoId, fromMiniPlayer: false, session: playerSession) }
                 )
                 .frame(maxWidth: metrics.soloHeroMaxWidth ?? .infinity, alignment: .leading)
             }
@@ -402,7 +413,11 @@ struct LibraryView: View {
 
     private func handleTap(_ item: MirrorItemView) {
         if item.status == .ready {
-            selectedVideoId = item.videoId
+            playerPresentation.present(
+                videoId: item.videoId,
+                fromMiniPlayer: playerSession.videoId == item.videoId && playerSession.showMiniPlayer,
+                session: playerSession
+            )
             return
         }
         engine.prioritize(videoId: item.videoId)

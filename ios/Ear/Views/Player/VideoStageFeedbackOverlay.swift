@@ -42,7 +42,7 @@ struct VideoStageFeedbackOverlay: View {
                     .padding(.vertical, 6)
                     .background(.black.opacity(0.72), in: Capsule())
                     .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.75))
-                    .padding(.top, topInset + 10)
+                    .padding(.top, max(12, topInset) + 10)
 
                     Spacer(minLength: 0)
                 }
@@ -61,35 +61,30 @@ struct VideoStageFeedbackOverlay: View {
     }
 
     private func seekBurstView(_ burst: SeekBurstFeedback) -> some View {
-        HStack(spacing: 0) {
-            if burst.isForward {
-                Spacer(minLength: 0)
-            }
+        GeometryReader { geo in
+            let safeTop = max(0, topInset)
+            let visibleHeight = max(1, geo.size.height - safeTop)
+            let diameter = min(96, max(68, visibleHeight * 0.48))
+            let centerX = burst.isForward ? geo.size.width * 0.78 : geo.size.width * 0.22
+            let centerY = safeTop + visibleHeight * 0.5
 
             ZStack {
                 Circle()
-                    .fill(.white.opacity(0.16))
-                    .frame(width: 130, height: 130)
-                    .scaleEffect(1.15)
-                    .offset(x: burst.isForward ? 26 : -26)
+                    .fill(.black.opacity(0.45))
+                    .overlay(Circle().stroke(.white.opacity(0.2), lineWidth: 0.75))
+                    .frame(width: diameter, height: diameter)
 
                 VStack(spacing: 4) {
                     Image(systemName: burst.isForward ? "goforward.10" : "gobackward.10")
-                        .font(.title2.weight(.semibold))
+                        .font((diameter < 80 ? Font.headline : Font.title3).weight(.semibold))
                         .foregroundStyle(.white)
                     Text(burst.isForward ? "+\(burst.totalSeconds)s" : "-\(burst.totalSeconds)s")
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .font(.system(size: diameter < 80 ? 11 : 13, weight: .bold, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(.white)
                 }
-                .padding(.top, topInset * 0.5)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .frame(width: 140)
-
-            if !burst.isForward {
-                Spacer(minLength: 0)
-            }
+            .position(x: centerX, y: centerY)
         }
     }
 
