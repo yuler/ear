@@ -92,7 +92,7 @@ struct FullscreenPlayerView: View {
                     seekBurst: seekBurst,
                     isBoosted2x: session.isBoosted2x,
                     hudFeedback: hudFeedback,
-                    topInset: max(12, safeTop),
+                    topInset: safeTop,
                     brandColor: theme.brand,
                     speedBoostLabel: copy.speedBoost2x
                 )
@@ -128,8 +128,9 @@ struct FullscreenPlayerView: View {
                 }
                 .ignoresSafeArea()
             }
+            .coordinateSpace(name: "fullscreenStage")
             .gesture(
-                verticalBrightnessVolumeGesture(containerFrame: geo.frame(in: .global)),
+                verticalBrightnessVolumeGesture(containerWidth: geo.size.width),
                 including: blockerFocused ? .subviews : .all
             )
             .animation(.easeOut(duration: 0.2), value: showOverlay)
@@ -226,7 +227,7 @@ struct FullscreenPlayerView: View {
             )
             .background {
                 GeometryReader { geo in
-                    let frame = geo.frame(in: .global)
+                    let frame = geo.frame(in: .named("fullscreenStage"))
                     Color.clear
                         .onAppear { seekBarFrame = frame }
                         .onChange(of: frame) { _, newFrame in
@@ -328,10 +329,10 @@ struct FullscreenPlayerView: View {
 
     // MARK: - Gestures
 
-    /// `containerFrame` is the fullscreen container in global coordinates, matching the drag's
-    /// `.global` start locations (also used by the global `seekBarFrame` exclusion check).
-    private func verticalBrightnessVolumeGesture(containerFrame: CGRect) -> some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .global)
+    /// Operates in the fullscreen stage's local coordinate space so orientation flips
+    /// keep left-half brightness, right-half volume, and vertical up/down strictly aligned.
+    private func verticalBrightnessVolumeGesture(containerWidth: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 14, coordinateSpace: .named("fullscreenStage"))
             .onChanged { value in
                 if verticalControlSide == nil && !verticalControlRejected {
                     if seekBarFrame.contains(value.startLocation) {
@@ -344,12 +345,9 @@ struct FullscreenPlayerView: View {
                         verticalControlRejected = true
                         return
                     }
-                    // Convert the global start x into the container's local x so landscape
-                    // safe-area insets do not skew the brightness/volume midpoint.
                     let side = PlayerGestureMath.fullscreenVerticalSide(
-                        globalLocationX: value.startLocation.x,
-                        containerGlobalMinX: containerFrame.minX,
-                        containerWidth: max(1, containerFrame.width)
+                        locationX: value.startLocation.x,
+                        width: max(1, containerWidth)
                     )
                     verticalControlSide = side
                     switch side {

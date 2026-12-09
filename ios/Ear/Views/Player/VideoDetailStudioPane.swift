@@ -39,6 +39,8 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
     @ViewBuilder let dock: () -> Dock
 
     @State private var resizeStartHeight: CGFloat?
+    @State private var isResizeActive = false
+    @GestureState private var resizeGestureAlive = false
 
     var body: some View {
         switch layout.inspectorPlacement {
@@ -184,17 +186,62 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
     }
 
     private var videoResizeHandle: some View {
-        ZStack {
+        let active = isResizeActive
+        let longPressThenDrag = LongPressGesture(minimumDuration: 0.5, maximumDistance: 12)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($resizeGestureAlive) { value, state, _ in
+                if case .second(true, _) = value {
+                    state = true
+                }
+            }
+            .onChanged { value in
+                guard case .second(true, let drag) = value else { return }
+                if !isResizeActive {
+                    resizeStartHeight = layout.videoHeight
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                        isResizeActive = true
+                    }
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                }
+                if let drag {
+                    let base = resizeStartHeight ?? layout.videoHeight
+                    let proposed = PlayerStageHeightMath.clampHeight(
+                        base + drag.translation.height,
+                        containerHeight: containerSize.height
+                    )
+                    onResizeStageChanged(proposed)
+                }
+            }
+            .onEnded { value in
+                if case .second(true, let drag) = value, let drag {
+                    let base = resizeStartHeight ?? layout.videoHeight
+                    let finalHeight = PlayerStageHeightMath.clampHeight(
+                        base + drag.translation.height,
+                        containerHeight: containerSize.height
+                    )
+                    onResizeStageEnded(finalHeight)
+                }
+                resizeStartHeight = nil
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+                    isResizeActive = false
+                }
+            }
+
+        return ZStack {
             Rectangle()
-                .fill(theme.ground)
-                .frame(height: 18)
+                .fill(active ? theme.brand.opacity(0.16) : theme.ground)
+                .frame(height: active ? 22 : 18)
 
             Capsule()
-                .fill(theme.dim.opacity(0.48))
-                .frame(width: 38, height: 4)
+                .fill(active ? theme.brand : theme.dim.opacity(0.48))
+                .frame(width: active ? 56 : 38, height: active ? 5.5 : 4)
+                .scaleEffect(active ? 1.06 : 1.0)
+                .shadow(color: active ? theme.brand.opacity(0.42) : .clear, radius: 5, y: 0)
         }
         .overlay(alignment: .bottom) {
-            Rectangle().fill(theme.line).frame(height: 0.5)
+            Rectangle()
+                .fill(active ? theme.brand.opacity(0.45) : theme.line)
+                .frame(height: active ? 1 : 0.5)
         }
         .contentShape(Rectangle())
         .accessibilityLabel(copy.resizeVideoHandle)
@@ -202,30 +249,15 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onResizeStageReset()
         }
-        .gesture(
-            DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                .onChanged { value in
-                    if resizeStartHeight == nil {
-                        resizeStartHeight = layout.videoHeight
-                        UISelectionFeedbackGenerator().selectionChanged()
-                    }
-                    let base = resizeStartHeight ?? layout.videoHeight
-                    let proposed = PlayerStageHeightMath.clampHeight(
-                        base + value.translation.height,
-                        containerHeight: containerSize.height
-                    )
-                    onResizeStageChanged(proposed)
+        .gesture(longPressThenDrag)
+        .onChange(of: resizeGestureAlive) { _, alive in
+            if !alive && isResizeActive {
+                resizeStartHeight = nil
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+                    isResizeActive = false
                 }
-                .onEnded { value in
-                    let base = resizeStartHeight ?? layout.videoHeight
-                    let finalHeight = PlayerStageHeightMath.clampHeight(
-                        base + value.translation.height,
-                        containerHeight: containerSize.height
-                    )
-                    resizeStartHeight = nil
-                    onResizeStageEnded(finalHeight)
-                }
-        )
+            }
+        }
     }
 
     @ViewBuilder

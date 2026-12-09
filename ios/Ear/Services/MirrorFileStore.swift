@@ -10,6 +10,7 @@ public enum MirrorFileStoreError: Error, Equatable, Sendable {
 
 public protocol MirrorFileStoring: Sendable {
     var documentsDirectoryURL: URL { get }
+    func loadStateSync() -> PersistedMobileData?
     func loadState() async -> PersistedMobileData
     func saveState(_ data: PersistedMobileData) async
     func saveLocalItem(_ record: LocalItemRecord) async
@@ -34,6 +35,10 @@ public protocol MirrorFileStoring: Sendable {
     func cleanupOrphanedPublicFiles(forRemovedItems localItems: [String: LocalItemRecord]) async
     func reconcileExternalDeletions(localItems: [String: LocalItemRecord]) async -> Set<String>
     func availableDeviceBytes() async -> Int64?
+}
+
+public extension MirrorFileStoring {
+    func loadStateSync() -> PersistedMobileData? { nil }
 }
 
 private struct PersistedAppState: Codable {
@@ -236,9 +241,11 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         return documentsDirectoryURL.appendingPathComponent(relativePath)
     }
 
-    public func loadState() async -> PersistedMobileData {
+    public nonisolated func loadStateSync() -> PersistedMobileData? {
+        let stateFileURL = rootURL.appendingPathComponent("state.json")
+        let libraryDirURL = rootURL.appendingPathComponent("library", isDirectory: true)
         let appState: PersistedAppState
-        if let data = try? Data(contentsOf: stateURL),
+        if let data = try? Data(contentsOf: stateFileURL),
            let decoded = try? JSONDecoder().decode(PersistedAppState.self, from: data) {
             appState = decoded
         } else {
@@ -246,7 +253,7 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         }
 
         var localItems = appState.removedItems
-        if let entries = try? fm.contentsOfDirectory(at: libraryRootURL, includingPropertiesForKeys: nil) {
+        if let entries = try? FileManager.default.contentsOfDirectory(at: libraryDirURL, includingPropertiesForKeys: nil) {
             let decoder = JSONDecoder()
             for url in entries where url.pathExtension == "json" {
                 let stem = url.deletingPathExtension().lastPathComponent
@@ -267,6 +274,10 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
             catalogs: appState.catalogs,
             studyProgress: appState.studyProgress
         )
+    }
+
+    public func loadState() async -> PersistedMobileData {
+        loadStateSync() ?? PersistedMobileData()
     }
 
     public func saveState(_ data: PersistedMobileData) async {

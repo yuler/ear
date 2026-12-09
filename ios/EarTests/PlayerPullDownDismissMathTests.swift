@@ -61,4 +61,25 @@ final class PlayerPullDownDismissMathTests: XCTestCase {
         XCTAssertTrue(PlayerPullDownDismissMath.shouldDismiss(translationY: 84, predictedEndTranslationY: 90))
         XCTAssertTrue(PlayerPullDownDismissMath.shouldDismiss(translationY: 30, predictedEndTranslationY: 150))
     }
+
+    func testLeftEdgeSwipeStartAndDirection() {
+        XCTAssertTrue(PlayerPullDownDismissMath.isLeftEdgeSwipeStart(locationX: 0))
+        XCTAssertTrue(PlayerPullDownDismissMath.isLeftEdgeSwipeStart(locationX: 28))
+        XCTAssertFalse(PlayerPullDownDismissMath.isLeftEdgeSwipeStart(locationX: 28.5))
+        XCTAssertFalse(PlayerPullDownDismissMath.isLeftEdgeSwipeStart(locationX: -1))
+
+        XCTAssertTrue(PlayerPullDownDismissMath.isHorizontalRightSwipe(translation: CGSize(width: 30, height: 10)))
+        XCTAssertFalse(PlayerPullDownDismissMath.isHorizontalRightSwipe(translation: CGSize(width: -30, height: 0)))
+        XCTAssertFalse(PlayerPullDownDismissMath.isHorizontalRightSwipe(translation: CGSize(width: 20, height: 30)))
+    }
+
+    func testEdgeSwipeDismissThresholdAndInteractiveProgress() {
+        XCTAssertFalse(PlayerPullDownDismissMath.shouldDismissEdgeSwipe(translationX: 40, predictedEndTranslationX: 80))
+        XCTAssertTrue(PlayerPullDownDismissMath.shouldDismissEdgeSwipe(translationX: 84, predictedEndTranslationX: 84))
+        XCTAssertTrue(PlayerPullDownDismissMath.shouldDismissEdgeSwipe(translationX: 30, predictedEndTranslationX: 150))
+
+        XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: -10), 0, accuracy: 0.001)
+        XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: 160, travelDistance: 320), 0.5, accuracy: 0.001)
+        XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: 500, travelDistance: 320), 0.55, accuracy: 0.001)
+    }
 }

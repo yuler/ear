@@ -1,7 +1,18 @@
 import SwiftUI
+import UIKit
+
+final class EarAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        FullscreenDeviceController.supportedOrientationMask
+    }
+}
 
 @main
 struct EarApp: App {
+    @UIApplicationDelegateAdaptor(EarAppDelegate.self) private var appDelegate
     @State private var engine = MirrorEngine()
     @State private var playerSession = PlayerSession()
     @State private var sceneCoordinator = AppSceneCoordinator()

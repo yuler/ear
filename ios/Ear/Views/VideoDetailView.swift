@@ -7,9 +7,10 @@ struct VideoDetailView: View {
     let videoId: String
     let engine: MirrorEngine
     let session: PlayerSession
+    let pullDown: PlayerPullDownState
+    let onDismiss: () -> Void
     let onToast: (String) -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -23,7 +24,6 @@ struct VideoDetailView: View {
     @State private var infoPresented = false
     @State private var rawSubsPresented = false
     @State private var noteSheetSentence: Sentence?
-    @State private var pullDown = PlayerPullDownState()
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: colorScheme) }
@@ -116,7 +116,7 @@ struct VideoDetailView: View {
                         layoutMode: layout.mode,
                         theme: theme,
                         copy: copy,
-                        onBack: { dismiss() },
+                        onBack: { onDismiss() },
                         onTogglePlay: { session.togglePlay() },
                         onSeek: { session.seek(to: $0) },
                         onSeekBy: { session.seek(by: $0) },
@@ -157,7 +157,7 @@ struct VideoDetailView: View {
             )
         }
         .background(theme.well)
-        .modifier(PlayerDismissModifier(pullDown: pullDown))
+        .modifier(PlayerDismissModifier(pullDown: pullDown, onDismiss: onDismiss))
         .background {
             if !shortcutsDisabled {
                 PlayerKeyboardShortcutTriggers(
@@ -192,7 +192,9 @@ struct VideoDetailView: View {
             await session.open(videoId: videoId, engine: engine)
         }
         .onDisappear {
-            session.handleDetailDismissed(for: videoId)
+            if session.isDetailPresented {
+                session.handleDetailDismissed(for: videoId)
+            }
         }
     }
 
