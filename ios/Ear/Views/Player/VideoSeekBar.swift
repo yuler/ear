@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct VideoSeekBar: View {
-    let currentTimeSec: Double
+    let playbackTime: PlaybackTimeState
     let durationSec: Double
     let sentences: [Sentence]
     let showSentencePreview: Bool
@@ -16,7 +16,7 @@ struct VideoSeekBar: View {
     var body: some View {
         GeometryReader { geo in
             let dur = max(0.1, durationSec)
-            let liveRatio = min(1, max(0, currentTimeSec / dur))
+            let liveRatio = min(1, max(0, playbackTime.currentTimeSec / dur))
             let ratio = isDragging ? dragRatio : liveRatio
             let width = max(1, geo.size.width)
             let thumbSize: CGFloat = isDragging ? 15 : 11

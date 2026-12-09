@@ -42,6 +42,9 @@ export interface I18nMessages {
   seekProgress: string;
   subtitleBlocker: string;
   toggleSubtitleBlocker: string;
+  subtitlesPanel: string;
+  showSubtitlesPanel: string;
+  hideSubtitlesPanel: string;
   switchToSideLayout: string;
   switchToStackedLayout: string;
   resetBlocker: string;
@@ -163,6 +166,9 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     seekProgress: "Seek video progress",
     subtitleBlocker: "Blocker",
     toggleSubtitleBlocker: "Toggle subtitle blocker (B)",
+    subtitlesPanel: "Subtitles",
+    showSubtitlesPanel: "Show subtitles (C)",
+    hideSubtitlesPanel: "Hide subtitles (C)",
     switchToSideLayout: "Switch to side-by-side layout",
     switchToStackedLayout: "Switch to top-bottom layout",
     resetBlocker: "Reset position",
@@ -277,6 +283,9 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     seekProgress: "拖动调整进度",
     subtitleBlocker: "拦截字幕条",
     toggleSubtitleBlocker: "切换拦截字幕条 (B)",
+    subtitlesPanel: "字幕区",
+    showSubtitlesPanel: "显示字幕区 (C)",
+    hideSubtitlesPanel: "隐藏字幕区 (C)",
     switchToSideLayout: "切换左右布局",
     switchToStackedLayout: "切换上下布局",
     resetBlocker: "重置位置",

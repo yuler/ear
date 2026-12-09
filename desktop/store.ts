@@ -38,6 +38,8 @@ export type EarSettings = {
   subtitleBlockerDefault: SubtitleBlockerRect;
   /** Per-video customized blocker positions. */
   subtitleBlockerVideos: Record<string, SubtitleBlockerRect>;
+  /** Show or hide the subtitle studio panel on the player page. */
+  showSubtitles: boolean;
   /** Start the LAN mirror service again the next time the app opens. */
   mirrorEnabled: boolean;
 };
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: EarSettings = {
   subtitleBlockerEnabled: false,
   subtitleBlockerDefault: { ...DEFAULT_BLOCKER_RECT },
   subtitleBlockerVideos: {},
+  showSubtitles: true,
   mirrorEnabled: false,
 };
 
@@ -114,6 +117,10 @@ export function normalizeSettings(parsed: Partial<EarSettings>): EarSettings {
       typeof parsed.subtitleBlockerVideos === "object"
         ? normalizeBlockerVideos(parsed.subtitleBlockerVideos)
         : {},
+    showSubtitles:
+      typeof parsed.showSubtitles === "boolean"
+        ? parsed.showSubtitles
+        : d.showSubtitles,
     mirrorEnabled: parsed.mirrorEnabled === true,
   };
 }

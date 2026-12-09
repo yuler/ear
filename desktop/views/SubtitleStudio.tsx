@@ -60,6 +60,8 @@ export function SubtitleStudio(props: SubtitleStudioProps) {
   const bookmarked = signal<Set<number>>(new Set());
   const starredWords = signal<Set<string>>(new Set());
   const notes = signal<Record<number, string>>({});
+  const streamScrollY = signal(0);
+  const streamViewportH = signal(420);
 
   const activeSentence = (): Sentence | null => {
     const list = props.sentences();
@@ -121,8 +123,21 @@ export function SubtitleStudio(props: SubtitleStudioProps) {
     <Scroll
       ref={props.scrollRef}
       scrollEventThrottle={50}
-      onScroll={(e) => props.onStreamScroll(e.offset.y, e.size.height)}
-      onLayout={(e) => props.onStreamLayout(e.bounds.size.height)}
+      onScroll={(e) => {
+        props.onStreamScroll(e.offset.y, e.size.height);
+        if (Math.abs(e.offset.y - streamScrollY()) >= 40) {
+          streamScrollY.set(e.offset.y);
+        }
+        if (e.size.height > 0 && Math.abs(e.size.height - streamViewportH()) >= 20) {
+          streamViewportH.set(e.size.height);
+        }
+      }}
+      onLayout={(e) => {
+        props.onStreamLayout(e.bounds.size.height);
+        if (e.bounds.size.height > 0) {
+          streamViewportH.set(e.bounds.size.height);
+        }
+      }}
       class="min-h-0 flex-1"
     >
       <View class="pr-1">
@@ -141,6 +156,8 @@ export function SubtitleStudio(props: SubtitleStudioProps) {
           language={props.language}
           textSize={props.textSize}
           rowRef={props.rowRef}
+          scrollOffsetY={streamScrollY}
+          viewportHeight={streamViewportH}
         />
       </View>
     </Scroll>

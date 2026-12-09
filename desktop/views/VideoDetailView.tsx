@@ -30,6 +30,7 @@ import {
   type PlayerLayoutMode,
 } from "./playerLayout";
 import { RawSubtitlesModal } from "./RawSubtitlesModal";
+import { computeSentenceWindow } from "./sentenceWindow";
 import { SubtitleStudio } from "./SubtitleStudio";
 import { VideoDetailHeader } from "./VideoDetailHeader";
 import { shouldShowPlayerControls, VideoPlayerControls } from "./VideoPlayerControls";
@@ -88,7 +89,13 @@ export function VideoDetailView(props: VideoDetailViewProps) {
   const layoutOverride = signal<PlayerLayoutMode | null>(null);
   const effectiveMode = (): PlayerLayoutMode => layoutOverride() ?? autoMode();
   const layout = () =>
-    computePlayerLayout(effectiveMode(), size().width, size().height, mediaAspect());
+    computePlayerLayout(
+      effectiveMode(),
+      size().width,
+      size().height,
+      mediaAspect(),
+      ctl.showSubtitles(),
+    );
   const textSize = () => subtitleTextSize(layout().subtitleWidth);
   const side = () => layout().mode === "side";
   const compactStudio = () => isCompactStudio(size().width, size().height);
@@ -178,10 +185,23 @@ export function VideoDetailView(props: VideoDetailViewProps) {
 
   effect(() => {
     const idx = ctl.activeIndex();
-    if (ctl.sentences().length === 0) return;
-    const row = rowNodes.get(idx);
-    if (!row || !scrollNode) return;
+    if (!ctl.showSubtitles()) return;
+    const list = ctl.sentences();
+    if (list.length === 0 || !scrollNode) return;
     const scroll = scrollNode;
+    const row = rowNodes.get(idx);
+    if (!row) {
+      const win = computeSentenceWindow({
+        sentences: list,
+        scrollOffsetY,
+        viewportHeight: scrollViewportH || 420,
+      });
+      const viewH = scrollViewportH || 420;
+      const targetY = Math.max(0, win.offsetForIndex(idx) - viewH * 0.35);
+      scrollOffsetY = targetY;
+      scroll.scrollTo({ y: targetY, animated: true });
+      return;
+    }
     void Promise.all([row.measure(), scroll.measure()]).then(([r, sc]) => {
       if (!r || !sc) return;
       const rowTop = r.pagePosition.y - sc.pagePosition.y;
@@ -328,6 +348,8 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         layoutMode={effectiveMode}
         layoutManual={() => layoutOverride() !== null}
         onToggleLayout={toggleLayout}
+        showSubtitles={ctl.showSubtitles}
+        onToggleSubtitles={ctl.toggleSubtitles}
         onControlsMouseEnter={() => {
           clearControlsTimer();
           controlsHovered.set(true);
@@ -473,7 +495,7 @@ export function VideoDetailView(props: VideoDetailViewProps) {
           >
             {videoBox}
           </View>
-          {subtitles}
+          <If when={ctl.showSubtitles()}>{subtitles}</If>
         </View>
         <VideoDetailHeader
           title={() => entry().title}

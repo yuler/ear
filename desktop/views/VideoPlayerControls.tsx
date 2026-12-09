@@ -8,6 +8,7 @@ import type { SentenceLengthMode } from "../youtube/captions";
 import type { Sentence } from "../youtube/types";
 import type { PlayerLayoutMode } from "./playerLayout";
 import { formatSentenceTime } from "./sentencePlayer";
+import { sampleSeekBarTicks } from "./sentenceWindow";
 
 export type VideoPlayerControlsProps = {
   paused: () => boolean;
@@ -43,6 +44,9 @@ export type VideoPlayerControlsProps = {
   layoutMode?: () => PlayerLayoutMode;
   layoutManual?: () => boolean;
   onToggleLayout?: () => void;
+  /** Show/hide the subtitle studio panel (C). */
+  showSubtitles?: () => boolean;
+  onToggleSubtitles?: () => void;
   onControlsMouseEnter?: () => void;
   onControlsMouseLeave?: () => void;
 };
@@ -138,6 +142,7 @@ function SeekBar(props: {
   const dur = () => Math.max(0.1, props.durationSec());
   const percent = () =>
     Math.min(100, Math.max(0, (Math.max(0, props.currentTimeSec()) / dur()) * 100));
+  const ticks = () => sampleSeekBarTicks(props.sentences(), dur());
 
   return (
     <View
@@ -155,10 +160,10 @@ function SeekBar(props: {
     >
       <View class="relative h-[3px] w-full overflow-hidden rounded-full bg-white/25 transition-all group-hover:h-[5px]">
         <View style={{ width: `${percent()}%` }} class="h-full bg-brand" />
-        <Each of={props.sentences()} key={(s) => `${s.startMs}-${s.endMs}-${s.index}`}>
-          {(s) => (
+        <Each of={ticks()} key={(pct, idx) => `${idx}-${Math.round(pct * 10)}`}>
+          {(pct) => (
             <View
-              style={{ left: `${(s().startMs / 1000 / dur()) * 100}%` }}
+              style={{ left: `${pct()}%` }}
               class="pointer-events-none absolute inset-y-0 w-px bg-black/50"
             />
           )}
@@ -432,7 +437,26 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
               </View>
             </If>
 
-            <If when={Boolean(props.onToggleLayout && props.layoutMode)}>
+            <If when={Boolean(props.onToggleSubtitles)}>
+              <OverlayIconButton
+                icon="subtitles"
+                label={
+                  props.showSubtitles?.() !== false
+                    ? m().hideSubtitlesPanel
+                    : m().showSubtitlesPanel
+                }
+                onPress={() => props.onToggleSubtitles?.()}
+                active={props.showSubtitles?.() !== false}
+              />
+            </If>
+
+            <If
+              when={Boolean(
+                props.onToggleLayout &&
+                  props.layoutMode &&
+                  props.showSubtitles?.() !== false,
+              )}
+            >
               <OverlayIconButton
                 icon={props.layoutMode?.() === "side" ? "layout-stacked" : "layout-side"}
                 label={

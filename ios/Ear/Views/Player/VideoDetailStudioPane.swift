@@ -6,9 +6,10 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
     let layout: PlayerLayout
     let containerSize: CGSize
     let currentSentence: Sentence?
+    let currentTokens: [String]
     let sentences: [Sentence]
     let activeIndex: Int
-    let currentTimeSec: Double
+    let playbackTime: PlaybackTimeState
     let isPlaying: Bool
     let maskAll: Bool
     let revealedIndices: Set<Int>
@@ -43,16 +44,30 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
     @GestureState private var resizeGestureAlive = false
 
     var body: some View {
-        switch layout.inspectorPlacement {
-        case .leftBelowVideo:
-            side169Layout
-        case .rightAboveTranscript:
-            side916Layout
-        case .besideVideoTopBand:
-            stacked916TopBandLayout
-        case .belowVideo:
-            stackedVerticalLayout
+        if !layout.showSubtitles {
+            videoOnlyLayout
+        } else {
+            switch layout.inspectorPlacement {
+            case .leftBelowVideo:
+                side169Layout
+            case .rightAboveTranscript:
+                side916Layout
+            case .besideVideoTopBand:
+                stacked916TopBandLayout
+            case .belowVideo:
+                stackedVerticalLayout
+            }
         }
+    }
+
+    /// Video-only mode when subtitles are hidden: full-bleed stage + bottom dock,
+    /// unmounting both the active sentence card and transcript stream for zero rendering cost.
+    private var videoOnlyLayout: some View {
+        VStack(spacing: 0) {
+            stage()
+            dock()
+        }
+        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
     }
 
     /// Landscape 2-column split (16:9 video):
@@ -273,8 +288,9 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
         let isMasked = maskAll && !revealedIndices.contains(cur.index)
         return ActiveSentenceInspectorView(
             sentence: cur,
+            tokens: currentTokens,
             totalCount: sentences.count,
-            currentTimeSec: currentTimeSec,
+            playbackTime: playbackTime,
             isPlaying: isPlaying,
             masked: isMasked,
             selectedWord: selectedWord,
@@ -334,6 +350,7 @@ struct PlayerKeyboardShortcutTriggers: View {
     let onRepeatCurrent: () -> Void
     let onToggleMask: () -> Void
     let onToggleSentencePause: () -> Void
+    let onToggleSubtitles: () -> Void
 
     var body: some View {
         Group {
@@ -349,6 +366,8 @@ struct PlayerKeyboardShortcutTriggers: View {
                 .keyboardShortcut("m", modifiers: [])
             Button("") { onToggleSentencePause() }
                 .keyboardShortcut("p", modifiers: [])
+            Button("") { onToggleSubtitles() }
+                .keyboardShortcut("c", modifiers: [])
         }
         .labelsHidden()
         .frame(width: 0, height: 0)

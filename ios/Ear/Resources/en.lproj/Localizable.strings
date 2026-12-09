@@ -157,6 +157,8 @@
 "toast_prioritized" = "Prioritized \"%@\"";
 "toast_removed_by_pc" = "Unpaired by %@";
 "toast_syncing_tap" = "Syncing %lld%% — playable when finished";
+"hide_subtitles" = "Hide Subtitles";
+"show_subtitles" = "Show Subtitles";
 "unbookmark" = "Remove Bookmark";
 "undo" = "Undo";
 "unmute" = "Unmute";

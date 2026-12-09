@@ -101,10 +101,21 @@ export function computePlayerLayout(
   width: number,
   height: number,
   mediaAspect?: number | null,
+  showSubtitles = true,
 ): PlayerLayout {
   const w = Math.max(0, width);
   // Header and bottom controls are overlays inside the video stage, so full height is available.
   const availH = Math.max(0, height);
+
+  if (!showSubtitles) {
+    return {
+      mode: "stacked",
+      mainWidth: w,
+      subtitleWidth: 0,
+      videoWidth: w,
+      videoHeight: availH,
+    };
+  }
 
   if (mode === "side") {
     const subtitleWidth = isPortraitMedia(mediaAspect)

@@ -284,4 +284,49 @@ final class PlayerLayoutMathTests: XCTestCase {
         XCTAssertFalse(layout.isDualStudio)
         XCTAssertTrue(layout.isCompactHeight)
     }
+
+    func testHiddenSubtitlesExpandsVideoStageAndHidesLayoutToggle() {
+        let ipadLand = PlayerLayoutMath.computeLayout(
+            width: 1194,
+            height: 786,
+            topSafeArea: 24,
+            bottomSafeArea: 24,
+            isRegularHorizontal: true,
+            isCompactVertical: false,
+            mediaAspect: 16.0 / 9.0,
+            showSubtitles: false
+        )
+        XCTAssertFalse(ipadLand.showSubtitles)
+        XCTAssertFalse(ipadLand.canToggleLayout)
+        XCTAssertEqual(ipadLand.subtitleWidth, 0)
+        XCTAssertEqual(ipadLand.mainWidth, 1194)
+        XCTAssertEqual(ipadLand.videoWidth, 1194)
+        XCTAssertEqual(ipadLand.videoHeight, 786 - PlayerLayoutMath.standardDockHeight)
+
+        let iphone = PlayerLayoutMath.computeLayout(
+            width: 393,
+            height: 759,
+            topSafeArea: 59,
+            bottomSafeArea: 34,
+            isRegularHorizontal: false,
+            isCompactVertical: false,
+            mediaAspect: 16.0 / 9.0,
+            showSubtitles: false
+        )
+        XCTAssertFalse(iphone.showSubtitles)
+        XCTAssertEqual(iphone.subtitleWidth, 0)
+        XCTAssertEqual(iphone.videoWidth, 393)
+        XCTAssertEqual(iphone.videoHeight, 759 - PlayerLayoutMath.standardDockHeight)
+    }
+
+    func testMirrorSettingsShowSubtitlesDefaultsTrueWhenOmitted() throws {
+        let legacyJSON = #"{"appearance":"dark","language":"en","backgroundSync":true,"libraryViewMode":"grid"}"#
+        let decoded = try JSONDecoder().decode(MirrorSettings.self, from: Data(legacyJSON.utf8))
+        XCTAssertTrue(decoded.showSubtitles)
+
+        var updated = decoded
+        updated.showSubtitles = false
+        let roundTrip = try JSONDecoder().decode(MirrorSettings.self, from: JSONEncoder().encode(updated))
+        XCTAssertFalse(roundTrip.showSubtitles)
+    }
 }

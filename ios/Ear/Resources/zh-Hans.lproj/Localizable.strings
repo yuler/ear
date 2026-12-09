@@ -157,6 +157,8 @@
 "toast_prioritized" = "已优先镜像「%@」";
 "toast_removed_by_pc" = "已被 %@ 移除配对";
 "toast_syncing_tap" = "正在镜像 %lld%%，完成后即可播放";
+"hide_subtitles" = "隐藏字幕";
+"show_subtitles" = "显示字幕";
 "unbookmark" = "取消收藏";
 "undo" = "撤销";
 "unmute" = "取消静音";

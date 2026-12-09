@@ -39,6 +39,7 @@ public struct PlayerLayout: Equatable, Sendable {
     public let topBandHeight: CGFloat
     public let rightInspectorMaxHeight: CGFloat
     public let isCompactHeight: Bool
+    public let showSubtitles: Bool
 
     public init(
         posture: AdaptiveDevicePosture,
@@ -54,7 +55,8 @@ public struct PlayerLayout: Equatable, Sendable {
         videoHeight: CGFloat,
         topBandHeight: CGFloat,
         rightInspectorMaxHeight: CGFloat,
-        isCompactHeight: Bool
+        isCompactHeight: Bool,
+        showSubtitles: Bool = true
     ) {
         self.posture = posture
         self.mode = mode
@@ -70,6 +72,7 @@ public struct PlayerLayout: Equatable, Sendable {
         self.topBandHeight = topBandHeight
         self.rightInspectorMaxHeight = rightInspectorMaxHeight
         self.isCompactHeight = isCompactHeight
+        self.showSubtitles = showSubtitles
     }
 }
 
@@ -97,7 +100,8 @@ public enum PlayerLayoutMath {
         isCompactVertical: Bool,
         mediaAspect: Double?,
         modeOverride: PlayerLayoutMode? = nil,
-        customVideoHeight: CGFloat? = nil
+        customVideoHeight: CGFloat? = nil,
+        showSubtitles: Bool = true
     ) -> PlayerLayout {
         let w = max(0, width)
         let h = max(0, height)
@@ -115,7 +119,8 @@ public enum PlayerLayoutMath {
             bottomSafeArea: bottomSafeArea,
             mediaAspect: mediaAspect,
             modeOverride: modeOverride,
-            customVideoHeight: customVideoHeight
+            customVideoHeight: customVideoHeight,
+            showSubtitles: showSubtitles
         )
     }
 
@@ -127,16 +132,38 @@ public enum PlayerLayoutMath {
         bottomSafeArea: CGFloat = 0,
         mediaAspect: Double?,
         modeOverride: PlayerLayoutMode? = nil,
-        customVideoHeight: CGFloat? = nil
+        customVideoHeight: CGFloat? = nil,
+        showSubtitles: Bool = true
     ) -> PlayerLayout {
         let w = max(0, width)
         let h = max(0, height)
         let portraitVideo = isPortraitMedia(mediaAspect)
+        let isCompactH = posture == .duoOuterCompact || h < 540
+        let dockH = isCompactH ? compactDockHeight : standardDockHeight
+
+        if !showSubtitles {
+            return PlayerLayout(
+                posture: posture,
+                mode: .stacked,
+                isDualStudio: false,
+                canToggleLayout: false,
+                isPortraitVideo: portraitVideo,
+                inspectorPlacement: .belowVideo,
+                dockPlacement: .fullWidthBottom,
+                mainWidth: w,
+                subtitleWidth: 0,
+                videoWidth: w,
+                videoHeight: max(0, h - dockH),
+                topBandHeight: 0,
+                rightInspectorMaxHeight: 0,
+                isCompactHeight: isCompactH,
+                showSubtitles: false
+            )
+        }
+
         let canToggle = posture.isWideLandscape
         let effectiveMode: PlayerLayoutMode = canToggle ? (modeOverride ?? .side) : .stacked
         let isDual = posture.isLargeScreen
-        let isCompactH = posture == .duoOuterCompact || h < 540
-        let dockH = isCompactH ? compactDockHeight : standardDockHeight
 
         if canToggle && effectiveMode == .side {
             return computeSideLayout(

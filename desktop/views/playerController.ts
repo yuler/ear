@@ -61,6 +61,9 @@ export function createPlayerController(opts: {
   const blockerEnabled = signal(
     untracked(() => settings().subtitleBlockerEnabled) ?? false,
   );
+  const showSubtitles = signal(
+    untracked(() => settings().showSubtitles) ?? true,
+  );
 
   const currentSentence = (): Sentence | null => {
     const list = sentences();
@@ -197,6 +200,12 @@ export function createPlayerController(opts: {
     setBlockerEnabled(next);
   };
 
+  const toggleSubtitles = () => {
+    const next = !showSubtitles();
+    showSubtitles.set(next);
+    updateSettings({ showSubtitles: next });
+  };
+
   const onProgress = (e: { currentTime: number; duration?: number }) => {
     currentTimeSec.set(e.currentTime);
     if (e.duration) durationSec.set(e.duration);
@@ -232,6 +241,7 @@ export function createPlayerController(opts: {
       space: guard(spaceKey),
       m: guard(toggleMask),
       b: guard(toggleBlocker),
+      c: guard(toggleSubtitles),
       "[": guard(() => rate.set(stepRate(rate(), -1))),
       "]": guard(() => rate.set(stepRate(rate(), 1))),
       "0": guard(() => rate.set(1)),
@@ -261,6 +271,7 @@ export function createPlayerController(opts: {
     maskAll,
     revealedMap,
     blockerEnabled,
+    showSubtitles,
     setVideoNode,
     togglePlay,
     toggleMute,
@@ -274,6 +285,7 @@ export function createPlayerController(opts: {
     toggleReveal,
     toggleMask,
     toggleBlocker,
+    toggleSubtitles,
     cycleRate: () => rate.set(cycleRate(rate())),
     onProgress,
     onEnd,
