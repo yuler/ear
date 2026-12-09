@@ -40,17 +40,20 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
     public var language: AppLanguage = .zh
     public var backgroundSync: Bool = true
     public var libraryViewMode: LibraryViewMode = .grid
+    public var showSubtitles: Bool = true
 
     public init(
         appearance: AppAppearance = .system,
         language: AppLanguage = .zh,
         backgroundSync: Bool = true,
-        libraryViewMode: LibraryViewMode = .grid
+        libraryViewMode: LibraryViewMode = .grid,
+        showSubtitles: Bool = true
     ) {
         self.appearance = appearance
         self.language = language
         self.backgroundSync = backgroundSync
         self.libraryViewMode = libraryViewMode
+        self.showSubtitles = showSubtitles
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -58,6 +61,7 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
         case language
         case backgroundSync
         case libraryViewMode
+        case showSubtitles
     }
 
     public init(from decoder: Decoder) throws {
@@ -66,6 +70,7 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
         self.language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .zh
         self.backgroundSync = try c.decodeIfPresent(Bool.self, forKey: .backgroundSync) ?? true
         self.libraryViewMode = try c.decodeIfPresent(LibraryViewMode.self, forKey: .libraryViewMode) ?? .grid
+        self.showSubtitles = try c.decodeIfPresent(Bool.self, forKey: .showSubtitles) ?? true
     }
 }
 

@@ -8,8 +8,9 @@ struct SelectedWord: Equatable, Sendable {
 
 struct ActiveSentenceInspectorView: View {
     let sentence: Sentence
+    let tokens: [String]
     let totalCount: Int
-    let currentTimeSec: Double
+    let playbackTime: PlaybackTimeState
     let isPlaying: Bool
     let masked: Bool
     let selectedWord: SelectedWord?
@@ -38,22 +39,6 @@ struct ActiveSentenceInspectorView: View {
 
     @State private var draftNote: String = ""
     @FocusState private var noteFieldFocused: Bool
-
-    private var tokens: [String] {
-        SubtitleStudioHelpers.splitSentenceTokens(sentence.text)
-    }
-
-    private var spoken: SpokenWordProgress {
-        SubtitleStudioHelpers.computeSpokenWordProgress(
-            sentence: sentence,
-            currentTimeSec: currentTimeSec,
-            tokens: tokens
-        )
-    }
-
-    private var isSweeping: Bool {
-        isPlaying && spoken.spokenIndex >= 0 && spoken.spokenIndex < tokens.count
-    }
 
     private var activeSelectedWord: SelectedWord? {
         guard let sel = selectedWord, sel.sentenceIdx == sentence.index else { return nil }
@@ -229,24 +214,22 @@ struct ActiveSentenceInspectorView: View {
 
     private var studyCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(theme.well)
-                    Rectangle()
-                        .fill(theme.brand)
-                        .frame(width: geo.size.width * min(1, max(0, spoken.progress)))
-                        .animation(.linear(duration: 0.1), value: spoken.progress)
-                }
-            }
-            .frame(height: 2)
+            SentenceProgressHairline(playbackTime: playbackTime, theme: theme)
 
             VStack(alignment: .leading, spacing: isCompactHeight ? 7 : 10) {
-                WordFlowLayout(horizontalSpacing: 4, verticalSpacing: isCompactHeight ? 4 : 6) {
-                    ForEach(Array(tokens.enumerated()), id: \.offset) { idx, tok in
-                        wordChip(idx: idx, token: tok)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                WordChipsFlowSection(
+                    sentence: sentence,
+                    tokens: tokens,
+                    playbackTime: playbackTime,
+                    isPlaying: isPlaying,
+                    masked: masked,
+                    activeSelectedWord: activeSelectedWord,
+                    revealedWords: revealedWords,
+                    isCompactHeight: isCompactHeight,
+                    theme: theme,
+                    copy: copy,
+                    onWordPress: onWordPress
+                )
 
                 if inlineNoteEditing {
                     inlineNoteBox
@@ -285,52 +268,6 @@ struct ActiveSentenceInspectorView: View {
                 .stroke(theme.line, lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private func wordChip(idx: Int, token: String) -> some View {
-        let wordHidden = masked && !revealedWords.contains("\(sentence.index):\(idx)")
-        let isSelected = !wordHidden && activeSelectedWord?.tokenIdx == idx
-        let isSpokenNow = isSweeping && spoken.spokenIndex == idx
-        let isSpokenPast = isSweeping && idx < spoken.spokenIndex
-        let isUpcoming = isSweeping && idx > spoken.spokenIndex
-
-        let bg: Color = {
-            if wordHidden {
-                if isSpokenNow { return theme.brand.opacity(0.25) }
-                if isSpokenPast { return theme.brand.opacity(0.12) }
-                return theme.well
-            }
-            if isSelected { return theme.brandSoft }
-            if isSpokenNow { return theme.brandSoft.opacity(0.9) }
-            return .clear
-        }()
-
-        let border: Color = {
-            if wordHidden && isSpokenNow { return theme.brand.opacity(0.4) }
-            if isSelected { return theme.brand }
-            return .clear
-        }()
-
-        return Button {
-            onWordPress(idx, token)
-        } label: {
-            Text(token)
-                .font(.system(size: isCompactHeight ? 16 : 18, weight: .semibold))
-                .foregroundStyle(.primary)
-                .opacity(wordHidden ? 0 : (isUpcoming ? 0.45 : 1.0))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(bg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(border, lineWidth: 1)
-                )
-                .scaleEffect(isSpokenNow ? 1.04 : 1.0)
-                .animation(.easeOut(duration: 0.16), value: isSpokenNow)
-                .animation(.easeOut(duration: 0.16), value: wordHidden)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(wordHidden ? copy.tapToReveal : token)
     }
 
     private var microActionBar: some View {
@@ -428,6 +365,96 @@ struct ActiveSentenceInspectorView: View {
 
     private func cleanedWordDisplay(_ raw: String) -> String {
         raw.trimmingCharacters(in: CharacterSet(charactersIn: ".,!?;:，。！？；："))
+    }
+}
+
+private struct SentenceProgressHairline: View {
+    let playbackTime: PlaybackTimeState
+    let theme: EarTheme
+
+    var body: some View {
+        let progress = min(1, max(0, playbackTime.sentenceProgress))
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(theme.well)
+                Rectangle()
+                    .fill(theme.brand)
+                    .frame(width: geo.size.width * progress)
+                    .animation(.linear(duration: 0.1), value: progress)
+            }
+        }
+        .frame(height: 2)
+    }
+}
+
+private struct WordChipsFlowSection: View {
+    let sentence: Sentence
+    let tokens: [String]
+    let playbackTime: PlaybackTimeState
+    let isPlaying: Bool
+    let masked: Bool
+    let activeSelectedWord: SelectedWord?
+    let revealedWords: Set<String>
+    let isCompactHeight: Bool
+    let theme: EarTheme
+    let copy: AppCopy
+    let onWordPress: (Int, String) -> Void
+
+    var body: some View {
+        let spokenIdx = playbackTime.spokenWordIndex
+        let isSweeping = isPlaying && spokenIdx >= 0 && spokenIdx < tokens.count
+        WordFlowLayout(horizontalSpacing: 4, verticalSpacing: isCompactHeight ? 4 : 6) {
+            ForEach(Array(tokens.enumerated()), id: \.offset) { idx, tok in
+                wordChip(idx: idx, token: tok, isSweeping: isSweeping, spokenIdx: spokenIdx)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func wordChip(idx: Int, token: String, isSweeping: Bool, spokenIdx: Int) -> some View {
+        let wordHidden = masked && !revealedWords.contains("\(sentence.index):\(idx)")
+        let isSelected = !wordHidden && activeSelectedWord?.tokenIdx == idx
+        let isSpokenNow = isSweeping && spokenIdx == idx
+        let isSpokenPast = isSweeping && idx < spokenIdx
+        let isUpcoming = isSweeping && idx > spokenIdx
+
+        let bg: Color = {
+            if wordHidden {
+                if isSpokenNow { return theme.brand.opacity(0.25) }
+                if isSpokenPast { return theme.brand.opacity(0.12) }
+                return theme.well
+            }
+            if isSelected { return theme.brandSoft }
+            if isSpokenNow { return theme.brandSoft.opacity(0.9) }
+            return .clear
+        }()
+
+        let border: Color = {
+            if wordHidden && isSpokenNow { return theme.brand.opacity(0.4) }
+            if isSelected { return theme.brand }
+            return .clear
+        }()
+
+        return Button {
+            onWordPress(idx, token)
+        } label: {
+            Text(token)
+                .font(.system(size: isCompactHeight ? 16 : 18, weight: .semibold))
+                .foregroundStyle(.primary)
+                .opacity(wordHidden ? 0 : (isUpcoming ? 0.45 : 1.0))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(bg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(border, lineWidth: 1)
+                )
+                .scaleEffect(isSpokenNow ? 1.04 : 1.0)
+                .animation(.easeOut(duration: 0.16), value: isSpokenNow)
+                .animation(.easeOut(duration: 0.16), value: wordHidden)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(wordHidden ? copy.tapToReveal : token)
     }
 }
 

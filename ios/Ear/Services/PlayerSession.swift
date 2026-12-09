@@ -9,6 +9,7 @@ final class PlayerSession {
     let player = AVPlayer()
     let audioController = AudioSessionController()
     let pipController = PlayerPiPController()
+    let playbackTime = PlaybackTimeState()
 
     private(set) var videoId: String?
     private(set) var mediaURL: URL?
@@ -19,8 +20,9 @@ final class PlayerSession {
     private(set) var isMuted = false
     private(set) var rate: PlaybackRate = .x1_0
     private(set) var isBoosted2x = false
-    private(set) var currentTimeSec: Double = 0
     private(set) var durationSec: Double = 0
+
+    var currentTimeSec: Double { playbackTime.currentTimeSec }
 
     var studyState = VideoStudyState()
     private(set) var captionTrack: CaptionTrackInfo?
@@ -28,6 +30,7 @@ final class PlayerSession {
     private(set) var rawSentences: [Sentence] = []
     private(set) var sentences: [Sentence] = []
     private(set) var activeIndex: Int = 0
+    private(set) var activeTokens: [String] = []
     private(set) var clipEndMs: Int?
     private(set) var sentencePause = false
     var maskAll = true
@@ -91,11 +94,12 @@ final class PlayerSession {
         mediaURL = nil
         thumbURL = nil
         mediaLoadFailed = false
-        currentTimeSec = 0
+        playbackTime.update(timeSec: 0, activeSentence: nil, tokens: [])
         durationSec = 0
         isBoosted2x = false
         clipEndMs = nil
         activeIndex = 0
+        activeTokens = []
         revealedIndices = []
         revealedWords = []
         selectedWord = nil
@@ -119,6 +123,7 @@ final class PlayerSession {
         rawCues = loadedCaptions.cues
         rawSentences = loadedCaptions.rawSentences
         sentences = loadedCaptions.sentences
+        refreshActiveTokens()
 
         guard let url = await engine.playableURL(for: item) else {
             mediaLoadFailed = true
@@ -182,13 +187,14 @@ final class PlayerSession {
         thumbURL = nil
         mediaLoadFailed = false
         isPlaying = false
-        currentTimeSec = 0
+        playbackTime.update(timeSec: 0, activeSentence: nil, tokens: [])
         durationSec = 0
         captionTrack = nil
         rawCues = []
         rawSentences = []
         sentences = []
         activeIndex = 0
+        activeTokens = []
         clipEndMs = nil
         selectedWord = nil
         isDetailPresented = false
@@ -253,10 +259,11 @@ final class PlayerSession {
 
     func seek(to seconds: Double) {
         let clamped = max(0, durationSec > 0 ? min(durationSec, seconds) : seconds)
-        currentTimeSec = clamped
         let cm = CMTime(seconds: clamped, preferredTimescale: 600)
         player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
         activeIndex = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: clamped)
+        refreshActiveTokens()
+        refreshPlaybackTime(timeSec: clamped)
         clipEndMs = nil
         updateNowPlaying()
     }
@@ -272,10 +279,11 @@ final class PlayerSession {
 
     func playSentence(_ sentence: Sentence) {
         activeIndex = sentence.index
+        refreshActiveTokens()
         selectedWord = nil
         clipEndMs = sentencePause ? sentence.endMs : nil
         let targetSec = Double(max(0, sentence.startMs)) / 1000.0
-        currentTimeSec = targetSec
+        refreshPlaybackTime(timeSec: targetSec)
         let cm = CMTime(seconds: targetSec, preferredTimescale: 600)
         player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
         isPlaying = true
@@ -344,7 +352,26 @@ final class PlayerSession {
         revealedWords = []
         selectedWord = nil
         activeIndex = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: currentTimeSec)
+        refreshActiveTokens()
+        refreshPlaybackTime(timeSec: currentTimeSec)
         clipEndMs = sentencePause ? currentSentence?.endMs : nil
+    }
+
+    func refreshPlaybackTime(timeSec: Double? = nil, showSubtitles: Bool? = nil) {
+        let show = showSubtitles ?? (engine?.settings.showSubtitles ?? true)
+        playbackTime.update(
+            timeSec: timeSec ?? playbackTime.currentTimeSec,
+            activeSentence: show ? currentSentence : nil,
+            tokens: show ? activeTokens : []
+        )
+    }
+
+    private func refreshActiveTokens() {
+        if let cur = currentSentence {
+            activeTokens = SubtitleStudioHelpers.splitSentenceTokens(cur.text)
+        } else {
+            activeTokens = []
+        }
     }
 
     func setBlockerEnabled(_ enabled: Bool) {
@@ -481,7 +508,6 @@ final class PlayerSession {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let sec = time.seconds.isFinite ? max(0, time.seconds) : 0
-                self.currentTimeSec = sec
                 let eval = CaptionSegmentation.evaluatePlaybackProgress(
                     currentTimeSec: sec,
                     sentences: self.sentences,
@@ -496,12 +522,14 @@ final class PlayerSession {
                     if clearClip { self.clipEndMs = nil }
                 case .advance(let nextIdx, let newEnd, let shouldUpdate):
                     self.activeIndex = nextIdx
+                    self.refreshActiveTokens()
                     self.selectedWord = nil
                     if shouldUpdate { self.clipEndMs = newEnd }
                     self.updateNowPlaying()
                 case .none(let newEnd, let shouldUpdate):
                     if shouldUpdate { self.clipEndMs = newEnd }
                 }
+                self.refreshPlaybackTime(timeSec: sec)
             }
         }
 
@@ -512,11 +540,12 @@ final class PlayerSession {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if self.durationSec > 0 {
-                    self.currentTimeSec = self.durationSec
-                }
                 if !self.sentences.isEmpty {
                     self.activeIndex = self.sentences.count - 1
+                    self.refreshActiveTokens()
+                }
+                if self.durationSec > 0 {
+                    self.refreshPlaybackTime(timeSec: self.durationSec)
                 }
                 self.pausePlayback()
                 self.clipEndMs = nil

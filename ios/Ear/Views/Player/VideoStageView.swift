@@ -13,7 +13,7 @@ struct VideoStageView: View {
     let isMuted: Bool
     let isBoosted2x: Bool
     let maskAll: Bool
-    let currentTimeSec: Double
+    let playbackTime: PlaybackTimeState
     let durationSec: Double
     let sentences: [Sentence]
     let sentenceLength: SentenceLengthMode
@@ -24,6 +24,7 @@ struct VideoStageView: View {
     let pipController: PlayerPiPController
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
+    let showSubtitles: Bool
     let theme: EarTheme
     let copy: AppCopy
 
@@ -36,6 +37,7 @@ struct VideoStageView: View {
     let onTogglePiP: () -> Void
     let onFullscreen: () -> Void
     let onToggleLayout: () -> Void
+    let onToggleSubtitles: () -> Void
     let onChangeSentenceLength: (SentenceLengthMode) -> Void
     let onToggleBlocker: (Bool) -> Void
     let onCommitBlockerRect: (SubtitleBlockerRect) -> Void
@@ -181,8 +183,13 @@ struct VideoStageView: View {
                     bottomControlsBar
                         .transition(.opacity)
                 } else {
-                    collapsedProgressHairline
-                        .transition(.opacity)
+                    CollapsedProgressHairline(
+                        playbackTime: playbackTime,
+                        durationSec: durationSec,
+                        sentences: sentences,
+                        brandColor: theme.brand
+                    )
+                    .transition(.opacity)
                 }
             }
         }
@@ -219,7 +226,7 @@ struct VideoStageView: View {
     private var bottomControlsBar: some View {
         VStack(spacing: isCompactStage ? 3 : 6) {
             VideoSeekBar(
-                currentTimeSec: currentTimeSec,
+                playbackTime: playbackTime,
                 durationSec: durationSec,
                 sentences: sentences,
                 showSentencePreview: !maskAll,
@@ -242,18 +249,21 @@ struct VideoStageView: View {
             }
 
             HStack(spacing: 10) {
-                HStack(spacing: 4) {
-                    Text(CaptionSegmentation.formatTime(Int(max(0, currentTimeSec) * 1000)))
-                        .foregroundStyle(.white.opacity(0.95))
-                    Text("/")
-                        .foregroundStyle(.white.opacity(0.45))
-                    Text(CaptionSegmentation.formatTime(Int(max(0, durationSec) * 1000)))
-                        .foregroundStyle(.white.opacity(0.7))
-                }
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .monospacedDigit()
+                VideoTimeLabel(playbackTime: playbackTime, durationSec: durationSec)
 
                 Spacer(minLength: 0)
+
+                Button {
+                    onToggleSubtitles()
+                    bumpAutoHide()
+                } label: {
+                    Image(systemName: showSubtitles ? "captions.bubble.fill" : "captions.bubble")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(showSubtitles ? theme.brand : .white.opacity(0.9))
+                        .frame(width: 28, height: 28)
+                        .background(.white.opacity(showSubtitles ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: 7))
+                }
+                .accessibilityLabel(showSubtitles ? copy.hideSubtitles : copy.showSubtitles)
 
                 if !isAudioOnly && !isCompactStage {
                     Button {
@@ -330,21 +340,6 @@ struct VideoStageView: View {
             )
             .allowsHitTesting(false)
         }
-    }
-
-    private var collapsedProgressHairline: some View {
-        GeometryReader { geo in
-            let dur = max(0.1, durationSec)
-            let ratio = min(1, max(0, currentTimeSec / dur))
-            ZStack(alignment: .leading) {
-                Rectangle().fill(.white.opacity(0.24))
-                Rectangle()
-                    .fill(theme.brand)
-                    .frame(width: max(0, geo.size.width * ratio))
-            }
-        }
-        .frame(height: 3)
-        .allowsHitTesting(false)
     }
 
     private var pullDownDismissGesture: some Gesture {
@@ -450,5 +445,45 @@ struct VideoStageView: View {
                 }
             }
         }
+    }
+}
+
+private struct VideoTimeLabel: View {
+    let playbackTime: PlaybackTimeState
+    let durationSec: Double
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(CaptionSegmentation.formatTime(Int(max(0, playbackTime.currentTimeSec) * 1000)))
+                .foregroundStyle(.white.opacity(0.95))
+            Text("/")
+                .foregroundStyle(.white.opacity(0.45))
+            Text(CaptionSegmentation.formatTime(Int(max(0, durationSec) * 1000)))
+                .foregroundStyle(.white.opacity(0.7))
+        }
+        .font(.system(size: 11, weight: .medium, design: .monospaced))
+        .monospacedDigit()
+    }
+}
+
+private struct CollapsedProgressHairline: View {
+    let playbackTime: PlaybackTimeState
+    let durationSec: Double
+    let sentences: [Sentence]
+    let brandColor: Color
+
+    var body: some View {
+        let dur = max(0.1, durationSec)
+        let ratio = min(1, max(0, playbackTime.currentTimeSec / dur))
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.white.opacity(0.24))
+                Rectangle()
+                    .fill(brandColor)
+                    .frame(width: max(0, geo.size.width * ratio))
+            }
+        }
+        .frame(height: 3)
+        .allowsHitTesting(false)
     }
 }

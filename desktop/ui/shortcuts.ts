@@ -141,6 +141,7 @@ const CATEGORIES_BY_LOCALE: Record<EarLocale, ShortcutCategory[]> = {
         { id: "volume-adjust", keystroke: "up / down", label: "Volume", keys: ["↑", "↓"] },
         { id: "mask-toggle", keystroke: "m", label: "Toggle subtitle mask", keys: ["M"] },
         { id: "blocker-toggle", keystroke: "b", label: "Toggle subtitle blocker", keys: ["B"] },
+        { id: "subtitles-toggle", keystroke: "c", label: "Show / Hide subtitles", keys: ["C"] },
         {
           id: "length-switch",
           keystroke: "alt+1 / 2 / 3",
@@ -208,6 +209,7 @@ const CATEGORIES_BY_LOCALE: Record<EarLocale, ShortcutCategory[]> = {
         { id: "volume-adjust", keystroke: "up / down", label: "音量调节", keys: ["↑", "↓"] },
         { id: "mask-toggle", keystroke: "m", label: "字幕打码", keys: ["M"] },
         { id: "blocker-toggle", keystroke: "b", label: "实体遮挡条", keys: ["B"] },
+        { id: "subtitles-toggle", keystroke: "c", label: "显示 / 隐藏字幕区", keys: ["C"] },
         {
           id: "length-switch",
           keystroke: "alt+1 / 2 / 3",

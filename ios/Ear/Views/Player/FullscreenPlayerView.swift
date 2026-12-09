@@ -215,7 +215,7 @@ struct FullscreenPlayerView: View {
     private func bottomBar(bottomInset: CGFloat, leadingInset: CGFloat, trailingInset: CGFloat) -> some View {
         VStack(spacing: 8) {
             VideoSeekBar(
-                currentTimeSec: session.currentTimeSec,
+                playbackTime: session.playbackTime,
                 durationSec: session.durationSec,
                 sentences: session.sentences,
                 showSentencePreview: !session.maskAll,

@@ -27,6 +27,7 @@ struct VideoDetailView: View {
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: colorScheme) }
+    private var showSubtitles: Bool { engine.settings.showSubtitles }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
     private var isPortraitVideo: Bool { PlayerLayoutMath.isPortraitMedia(item?.mediaAspect) }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
@@ -45,7 +46,8 @@ struct VideoDetailView: View {
                 isCompactVertical: verticalSizeClass == .compact,
                 mediaAspect: item?.mediaAspect,
                 modeOverride: layoutOverride,
-                customVideoHeight: customVideoHeight
+                customVideoHeight: customVideoHeight,
+                showSubtitles: showSubtitles
             )
             let autoMode = PlayerLayoutMath.defaultMode(for: layout.posture)
 
@@ -53,9 +55,10 @@ struct VideoDetailView: View {
                 layout: layout,
                 containerSize: geo.size,
                 currentSentence: session.currentSentence,
+                currentTokens: session.activeTokens,
                 sentences: session.sentences,
                 activeIndex: session.activeIndex,
-                currentTimeSec: session.currentTimeSec,
+                playbackTime: session.playbackTime,
                 isPlaying: session.isPlaying,
                 maskAll: session.maskAll,
                 revealedIndices: session.revealedIndices,
@@ -103,7 +106,7 @@ struct VideoDetailView: View {
                         isMuted: session.isMuted,
                         isBoosted2x: session.isBoosted2x,
                         maskAll: session.maskAll,
-                        currentTimeSec: session.currentTimeSec,
+                        playbackTime: session.playbackTime,
                         durationSec: session.durationSec,
                         sentences: session.sentences,
                         sentenceLength: session.studyState.sentenceLength,
@@ -114,6 +117,7 @@ struct VideoDetailView: View {
                         pipController: session.pipController,
                         showLayoutToggle: layout.canToggleLayout,
                         layoutMode: layout.mode,
+                        showSubtitles: showSubtitles,
                         theme: theme,
                         copy: copy,
                         onBack: { onDismiss() },
@@ -125,6 +129,7 @@ struct VideoDetailView: View {
                         onTogglePiP: { session.pipController.togglePiP() },
                         onFullscreen: { fullscreenPresented = true },
                         onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
+                        onToggleSubtitles: { toggleSubtitles() },
                         onChangeSentenceLength: { session.changeSentenceLength($0) },
                         onToggleBlocker: { session.setBlockerEnabled($0) },
                         onCommitBlockerRect: { session.commitBlockerRect($0) },
@@ -166,7 +171,8 @@ struct VideoDetailView: View {
                     onNextSentence: { session.nextSentence() },
                     onRepeatCurrent: { session.repeatCurrent() },
                     onToggleMask: { session.toggleMaskAll() },
-                    onToggleSentencePause: { session.toggleSentencePause() }
+                    onToggleSentencePause: { session.toggleSentencePause() },
+                    onToggleSubtitles: { toggleSubtitles() }
                 )
             }
         }
@@ -203,6 +209,15 @@ struct VideoDetailView: View {
         withAnimation(.easeInOut(duration: 0.24)) {
             layoutOverride = (next == autoMode) ? nil : next
         }
+    }
+
+    private func toggleSubtitles() {
+        let nextShow = !showSubtitles
+        withAnimation(.easeInOut(duration: 0.22)) {
+            engine.updateShowSubtitles(nextShow)
+        }
+        session.refreshPlaybackTime(showSubtitles: nextShow)
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     private func copySentence(_ sentence: Sentence) {

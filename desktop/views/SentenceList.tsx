@@ -5,6 +5,7 @@ import type { SentenceLengthMode } from "../youtube/captions";
 import type { Sentence } from "../youtube/types";
 import type { SubtitleTextSize } from "./playerLayout";
 import { SentenceRow } from "./SentenceRow";
+import { computeSentenceWindow } from "./sentenceWindow";
 
 export type SentenceListProps = {
   title?: () => string;
@@ -25,12 +26,26 @@ export type SentenceListProps = {
   language?: () => EarLocale;
   showHeader?: boolean;
   textSize?: () => SubtitleTextSize;
+  /** Scroll viewport metrics for windowed rendering on long transcripts. */
+  scrollOffsetY?: () => number;
+  viewportHeight?: () => number;
 };
 
-/** Subtitle transcript stream: loading / empty states and one SentenceRow per sentence. */
+/** Subtitle transcript stream: loading / empty states and windowed SentenceRow list. */
 export function SentenceList(props: SentenceListProps) {
   const lang = () => props.language?.() ?? "zh";
   const m = () => t(lang());
+  const windowInfo = () =>
+    computeSentenceWindow({
+      sentences: props.sentences(),
+      scrollOffsetY: props.scrollOffsetY?.() ?? 0,
+      viewportHeight: props.viewportHeight?.() ?? 420,
+    });
+  const visibleSentences = () => {
+    const list = props.sentences();
+    const { start, end } = windowInfo();
+    return start === 0 && end === list.length ? list : list.slice(start, end);
+  };
 
   return (
     <View selectable class="relative w-full flex-1 min-h-0 select-text">
@@ -57,10 +72,13 @@ export function SentenceList(props: SentenceListProps) {
         </View>
       </If>
 
-      {/* Clean 2D Sentence Stream */}
+      {/* Clean 2D Sentence Stream (windowed for long videos) */}
       <If when={props.sentences().length > 0}>
         <View class="gap-1 py-1">
-          <Each of={props.sentences()} key={(s) => `${s.startMs}-${s.endMs}-${s.index}`}>
+          <If when={windowInfo().topSpacerHeight > 0}>
+            <View style={{ height: windowInfo().topSpacerHeight }} />
+          </If>
+          <Each of={visibleSentences()} key={(s) => `${s.startMs}-${s.endMs}-${s.index}`}>
             {(item) => (
               <View ref={(node) => props.rowRef(item().index, node)}>
                 <SentenceRow
@@ -80,6 +98,9 @@ export function SentenceList(props: SentenceListProps) {
               </View>
             )}
           </Each>
+          <If when={windowInfo().bottomSpacerHeight > 0}>
+            <View style={{ height: windowInfo().bottomSpacerHeight }} />
+          </If>
         </View>
       </If>
     </View>
