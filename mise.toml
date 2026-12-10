@@ -67,17 +67,27 @@ run = "nsh check ios-legacy"
 description = "Run headless tests on archived Native Shell iOS app"
 run = "nsh test ios-legacy"
 
-[tasks."ext:build"]
+[tasks."extension:build"]
 description = "Build Chrome & Firefox MV3 browser extension bundles"
 dir = "extension"
 run = "bun run build.ts"
 
-[tasks."ext:zip"]
+[tasks."extension:watch"]
+description = "Watch extension sources and rebuild dist/chrome & dist/firefox on change"
+dir = "extension"
+run = "bun run build.ts --watch"
+
+[tasks."extension:dev:chrome"]
+description = "Build debug CLI + extension and launch an isolated Chrome with the unpacked extension loaded"
+depends = ["cli:dev", "extension:build"]
+run = "bash scripts/extension-dev-chrome.sh"
+
+[tasks."extension:zip"]
 description = "Build and zip Chrome & Firefox browser extension packages"
 dir = "extension"
 run = "bun run build.ts --zip"
 
-[tasks."ext:test"]
+[tasks."extension:test"]
 description = "Run browser extension unit and build tests"
 dir = "extension"
 run = "bun test"
@@ -112,7 +122,7 @@ console.log("Previewing web/public at " + s.url);
 
 [tasks.test]
 description = "Run all tests across active subprojects (CLI + Desktop + Extension)"
-depends = ["cli:test", "desktop:test", "ext:test"]
+depends = ["cli:test", "desktop:test", "extension:test"]
 
 [tasks.doctor]
 description = "Check system dependencies (WebKitGTK, GStreamer, ffmpeg)"

@@ -1,3 +1,4 @@
+use crate::commands::extension_bundle::download_and_unpack_extension;
 use crate::emit::emit_json;
 use serde_json::{json, Value};
 use std::env;
@@ -7,6 +8,22 @@ use std::path::{Path, PathBuf};
 pub const NATIVE_HOST_NAME: &str = "dev.yuler.ear";
 pub const DEFAULT_CHROME_EXTENSION_ID: &str = "lffjnhinhgajghpabghgnjckiepbmgkn";
 pub const FIREFOX_EXTENSION_ID: &str = "ear@yuler.dev";
+
+pub fn resolved_chrome_extension_id() -> String {
+    env::var("EAR_CHROME_EXTENSION_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| option_env!("EAR_CHROME_EXTENSION_ID").filter(|s| !s.is_empty()).map(str::to_string))
+        .unwrap_or_else(|| DEFAULT_CHROME_EXTENSION_ID.to_string())
+}
+
+pub fn resolved_firefox_extension_id() -> String {
+    env::var("EAR_FIREFOX_ADDON_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| option_env!("EAR_FIREFOX_ADDON_ID").filter(|s| !s.is_empty()).map(str::to_string))
+        .unwrap_or_else(|| FIREFOX_EXTENSION_ID.to_string())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowserKind {
@@ -28,7 +45,9 @@ pub struct BrowserTarget {
 pub fn run(args: &[String]) -> Result<(), String> {
     let sub = args.first().map(|s| s.as_str()).unwrap_or("status");
     let mut browser_filter: Option<String> = None;
-    let mut extension_id = DEFAULT_CHROME_EXTENSION_ID.to_string();
+    let mut extension_id = resolved_chrome_extension_id();
+    let mut version_tag: Option<String> = None;
+    let mut host_only = false;
     let mut as_json = false;
 
     let mut i = 1;
@@ -48,6 +67,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     }
                 }
             }
+            "--version" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    if !v.trim().is_empty() {
+                        version_tag = Some(v.trim().to_string());
+                    }
+                }
+            }
+            "--host-only" | "--no-download" => host_only = true,
             "--json" => as_json = true,
             _ => {}
         }
@@ -55,11 +83,17 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
 
     match sub {
-        "install" => cmd_install(browser_filter.as_deref(), &extension_id, as_json),
+        "install" => cmd_install(
+            browser_filter.as_deref(),
+            &extension_id,
+            version_tag.as_deref(),
+            host_only,
+            as_json,
+        ),
         "uninstall" | "remove" => cmd_uninstall(browser_filter.as_deref(), as_json),
         "status" => cmd_status(as_json),
         "-h" | "--help" | "help" => {
-            println!("Usage: ear extension <install|uninstall|status> [--browser chrome|firefox|all] [--extension-id <id>] [--json]");
+            println!("Usage: ear extension <install|uninstall|status> [--browser chrome|firefox|all] [--extension-id <id>] [--version <tag>] [--host-only] [--json]");
             Ok(())
         }
         _ => Err(format!(
@@ -142,7 +176,7 @@ pub fn build_manifest_json(kind: BrowserKind, wrapper_path: &Path, chrome_ext_id
             "description": "Ear CLI native messaging host for YouTube downloads",
             "path": path_str,
             "type": "stdio",
-            "allowed_extensions": [FIREFOX_EXTENSION_ID]
+            "allowed_extensions": [resolved_firefox_extension_id()]
         }),
     }
 }
@@ -318,7 +352,13 @@ fn filter_targets(all: Vec<BrowserTarget>, filter: Option<&str>) -> Vec<BrowserT
     }
 }
 
-fn cmd_install(browser_filter: Option<&str>, extension_id: &str, as_json: bool) -> Result<(), String> {
+fn cmd_install(
+    browser_filter: Option<&str>,
+    extension_id: &str,
+    version_tag: Option<&str>,
+    host_only: bool,
+    as_json: bool,
+) -> Result<(), String> {
     let ear_exe = env::current_exe()
         .map_err(|e| format!("Failed to locate ear executable: {e}"))?;
     let wdir = wrapper_dir()?;
@@ -365,6 +405,40 @@ fn cmd_install(browser_filter: Option<&str>, extension_id: &str, as_json: bool) 
         }));
     }
 
+    let mut downloaded_bundles = Vec::new();
+    let mut download_warnings = Vec::new();
+    if !host_only {
+        let mut kinds: Vec<&str> = Vec::new();
+        if targets.iter().any(|t| t.kind == BrowserKind::Chromium) {
+            kinds.push("chrome");
+        }
+        if targets.iter().any(|t| t.kind == BrowserKind::Firefox) {
+            kinds.push("firefox");
+        }
+        for kind in kinds {
+            match download_and_unpack_extension(kind, version_tag) {
+                Ok(res) => downloaded_bundles.push(res),
+                Err(err) => {
+                    if version_tag.is_some() {
+                        return Err(err);
+                    }
+                    download_warnings.push(err);
+                }
+            }
+        }
+    }
+
+    let bundles_json: Vec<Value> = downloaded_bundles
+        .iter()
+        .map(|b| {
+            json!({
+                "kind": b.kind,
+                "version": b.tag,
+                "dir": b.dest_dir.to_string_lossy(),
+            })
+        })
+        .collect();
+
     if as_json {
         emit_json(json!({
             "v": 1,
@@ -374,6 +448,8 @@ fn cmd_install(browser_filter: Option<&str>, extension_id: &str, as_json: bool) 
             "executable": ear_exe.to_string_lossy(),
             "wrapper": wrapper_path.to_string_lossy(),
             "installed": installed,
+            "bundles": bundles_json,
+            "warnings": download_warnings,
         }));
     } else {
         println!("Installed Ear Native Messaging Host ({NATIVE_HOST_NAME}):");
@@ -386,6 +462,18 @@ fn cmd_install(browser_filter: Option<&str>, extension_id: &str, as_json: bool) 
                 item["label"].as_str().unwrap_or(""),
                 item["manifestPath"].as_str().unwrap_or("")
             );
+        }
+        for b in &downloaded_bundles {
+            println!("\nUnpacked Ear {} extension ({}):", b.kind, b.tag);
+            println!("  Dir:     {}", b.dest_dir.display());
+            if b.kind == "chrome" {
+                println!("  Chrome:  Open chrome://extensions → Load unpacked (or Reload) → select Dir above");
+            } else {
+                println!("  Firefox: Open about:debugging#/runtime/this-firefox → Load Temporary Add-on → select manifest.json");
+            }
+        }
+        for w in &download_warnings {
+            eprintln!("! Skipped extension zip download: {w}");
         }
     }
     Ok(())
@@ -473,17 +561,21 @@ fn cmd_status(as_json: bool) -> Result<(), String> {
         }));
     }
 
+    let is_dev = crate::is_dev_build();
+    let ext_id = resolved_chrome_extension_id();
     if as_json {
         emit_json(json!({
             "v": 1,
             "type": "extension_status",
             "hostName": NATIVE_HOST_NAME,
-            "extensionId": DEFAULT_CHROME_EXTENSION_ID,
+            "extensionId": ext_id,
+            "isDev": is_dev,
             "executable": ear_exe.as_ref().map(|p| p.to_string_lossy().to_string()),
             "browsers": rows,
         }));
     } else {
-        println!("Ear Native Messaging Host ({NATIVE_HOST_NAME})");
+        let dev_tag = if is_dev { " [DEV]" } else { "" };
+        println!("Ear Native Messaging Host ({NATIVE_HOST_NAME}){dev_tag}");
         if let Some(exe) = ear_exe {
             println!("  CLI: {}", exe.display());
         }

@@ -1,5 +1,6 @@
 import {
   cleanup,
+  computed,
   effect,
   keymap,
   lifecycle,
@@ -227,10 +228,15 @@ function App() {
     };
   });
 
-  // Refresh the library for downloads the CLI runs in the background.
+  // Refresh the library for downloads the CLI runs in the background (e.g. from the
+  // browser extension): fast while one is in flight, even with the window inactive.
+  const hasBackgroundDownload = computed(() =>
+    savedEntries().some((e) => e.state === "downloading"),
+  );
   effect(() => {
-    if (lifecycle() !== "active") return;
-    const interval = setInterval(() => void downloads.refresh(), 1500);
+    const live = hasBackgroundDownload();
+    if (!live && lifecycle() !== "active") return;
+    const interval = setInterval(() => void downloads.refresh(), live ? 500 : 1500);
     return () => clearInterval(interval);
   });
 

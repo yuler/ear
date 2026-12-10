@@ -14,7 +14,11 @@ fn main() {
 
     let res = match sub {
         "--version" | "-v" | "version" => {
-            println!("ear {} (schema v1)", env!("CARGO_PKG_VERSION"));
+            if ear::is_dev_build() {
+                println!("ear {} [DEV] (schema v1)", env!("CARGO_PKG_VERSION"));
+            } else {
+                println!("ear {} (schema v1)", env!("CARGO_PKG_VERSION"));
+            }
             return;
         }
         "parse" => {

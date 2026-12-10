@@ -1,4 +1,5 @@
 import { ext } from "../shared/browser";
+import { renderActionIcon, type IconOverlay } from "./actionIcon";
 import {
   extractYouTubeVideoId,
   NATIVE_HOST_NAME,
@@ -24,6 +25,7 @@ const MUTED_ICONS = {
 let nativePort: any = null;
 let cliConnected = false;
 let cliVersion = "";
+let cliIsDev = false;
 let seq = 0;
 
 interface PendingRequest {
@@ -56,28 +58,40 @@ function broadcastState(videoId: string) {
   });
 }
 
+const iconKeys = new Map<number, string>();
+
+function clearBadge(tabId: number) {
+  ext.action.setBadgeText({ tabId, text: "" }).catch?.(() => {});
+}
+
+function overlayFor(dl: DownloadState | undefined): IconOverlay | null {
+  if (dl?.status === "downloading") return { kind: "progress", percent: Math.round(dl.percent) };
+  if (dl?.status === "done") return { kind: "done" };
+  if (dl?.status === "error") return { kind: "error" };
+  return null;
+}
+
 function syncTabAction(tabId: number, url?: string) {
+  clearBadge(tabId);
   const videoId = extractYouTubeVideoId(url);
-  if (!videoId) {
-    ext.action.setIcon({ tabId, path: MUTED_ICONS }).catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: "" }).catch?.(() => {});
+  const overlay = videoId ? overlayFor(downloadStates.get(videoId)) : null;
+  const key = !videoId ? "muted" : overlay ? JSON.stringify(overlay) : "active";
+  if (iconKeys.get(tabId) === key) return;
+  iconKeys.set(tabId, key);
+
+  if (!overlay) {
+    ext.action.setIcon({ tabId, path: videoId ? ACTIVE_ICONS : MUTED_ICONS }).catch?.(() => {});
     return;
   }
-
-  ext.action.setIcon({ tabId, path: ACTIVE_ICONS }).catch?.(() => {});
-  const dl = downloadStates.get(videoId);
-  if (dl?.status === "downloading") {
-    ext.action.setBadgeBackgroundColor({ tabId, color: "#2f7cf6" }).catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: `${Math.round(dl.percent)}%` }).catch?.(() => {});
-  } else if (dl?.status === "done") {
-    ext.action.setBadgeBackgroundColor({ tabId, color: "#3f7a52" }).catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: "✓" }).catch?.(() => {});
-  } else if (dl?.status === "error") {
-    ext.action.setBadgeBackgroundColor({ tabId, color: "#b4473a" }).catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: "!" }).catch?.(() => {});
-  } else {
-    ext.action.setBadgeText({ tabId, text: "" }).catch?.(() => {});
-  }
+  void renderActionIcon(ACTIVE_ICONS, overlay)
+    .then((imageData) => {
+      // A newer state may have landed while this one was rendering.
+      if (iconKeys.get(tabId) === key) return ext.action.setIcon({ tabId, imageData });
+    })
+    .catch(() => {
+      iconKeys.delete(tabId);
+      ext.action.setIcon({ tabId, path: ACTIVE_ICONS }).catch?.(() => {});
+    });
 }
 
 function ensurePort() {
@@ -99,8 +113,9 @@ function ensurePort() {
     if (msg.type === "pong") {
       cliConnected = true;
       cliVersion = typeof msg.version === "string" ? msg.version : "";
+      cliIsDev = Boolean(msg.isDev);
       if (req?.resolve) {
-        req.resolve({ connected: true, version: cliVersion, libraryDir: msg.libraryDir ?? null });
+        req.resolve({ connected: true, version: cliVersion, isDev: cliIsDev, libraryDir: msg.libraryDir ?? null });
         pending.delete(reqId);
       }
       return;
@@ -246,6 +261,10 @@ function parseVideo(url: string, videoId: string): Promise<{ ok: boolean; video?
 }
 
 function startDownload(videoId: string, quality: string, captionTrack: string | null) {
+  const existing = downloadStates.get(videoId);
+  if (existing?.status === "downloading") {
+    return { ok: true, state: existing };
+  }
   const port = ensurePort();
   if (!port) {
     return { ok: false, disconnected: true, error: "Ear Native Host not connected" };
@@ -286,9 +305,13 @@ function startDownload(videoId: string, quality: string, captionTrack: string | 
 
 ext.tabs.onUpdated.addListener((tabId: number, changeInfo: { url?: string; status?: string }, tab: { url?: string }) => {
   if (changeInfo.url || changeInfo.status === "complete") {
+    // Navigation can reset tab-specific action state; always re-apply.
+    iconKeys.delete(tabId);
     syncTabAction(tabId, changeInfo.url ?? tab.url);
   }
 });
+
+ext.tabs.onRemoved.addListener((tabId: number) => iconKeys.delete(tabId));
 
 ext.tabs.onActivated.addListener(({ tabId }: { tabId: number }) => {
   ext.tabs.get(tabId, (tab: { url?: string }) => {
@@ -320,6 +343,7 @@ ext.runtime.onMessage.addListener((msg: any, _sender: any, sendResponse: (res: u
     sendResponse({
       connected: cliConnected,
       version: cliVersion,
+      cliIsDev,
       parsed: msg.videoId ? parsedCache.get(msg.videoId) ?? null : null,
       download: msg.videoId ? downloadStates.get(msg.videoId) ?? null : null,
     });

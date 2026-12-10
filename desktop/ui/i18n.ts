@@ -107,8 +107,10 @@ export interface I18nMessages {
 
   // SettingsView
   settingsDownloadFolder: string;
+  settingsLibraryFolder: string;
   settingsOpenFolder: string;
   settingsOpenFolderLabel: string;
+  settingsOpenLibraryFolderLabel: string;
   settingsAppearance: string;
   settingsAppearanceDark: string;
   settingsAppearanceLight: string;
@@ -226,8 +228,10 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     hideOtherDistros: "Hide other distros",
 
     settingsDownloadFolder: "Download folder",
+    settingsLibraryFolder: "Library metadata folder",
     settingsOpenFolder: "Open",
     settingsOpenFolderLabel: "Open download folder",
+    settingsOpenLibraryFolderLabel: "Open library metadata folder",
     settingsAppearance: "Appearance",
     settingsAppearanceDark: "Dark",
     settingsAppearanceLight: "Light",
@@ -342,8 +346,10 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     hideOtherDistros: "收起其他发行版",
 
     settingsDownloadFolder: "下载目录",
+    settingsLibraryFolder: "本地库数据目录",
     settingsOpenFolder: "打开",
     settingsOpenFolderLabel: "打开下载目录",
+    settingsOpenLibraryFolderLabel: "打开本地库数据目录",
     settingsAppearance: "外观",
     settingsAppearanceDark: "深色",
     settingsAppearanceLight: "浅色",

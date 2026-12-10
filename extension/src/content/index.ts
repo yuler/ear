@@ -8,7 +8,8 @@ import {
   type DownloadState,
   type ParsedVideo,
 } from "../shared/protocol";
-import { renderPopover, type PopoverModel } from "./popover";
+import { CHEVRON_DOWN_SVG, CHEVRON_UP_SVG, EAR_LOGO_SVG, renderPopover, type PopoverModel } from "./popover";
+import { createPopoverHost } from "./popoverHost";
 import { CONTENT_STYLES } from "./styles";
 
 const HOST_ID = "ear-yt-player-control";
@@ -20,12 +21,15 @@ let splitEl: HTMLElement | null = null;
 let progFillEl: HTMLElement | null = null;
 let mainBtnEl: HTMLButtonElement | null = null;
 let arrowBtnEl: HTMLButtonElement | null = null;
-let popEl: HTMLElement | null = null;
+const popHost = createPopoverHost();
+const popEl = popHost.popEl;
 
 let currentVideoId: string | null = null;
 let popoverOpen = false;
 let cliConnected = true;
+let cliIsDev = false;
 let parsing = false;
+const extIsDev = (ext.runtime.getManifest?.()?.version || "0.0.0") === "0.0.0";
 let parsedVideo: ParsedVideo | null = null;
 let parseError: string | null = null;
 let selectedQuality = "720p";
@@ -43,6 +47,13 @@ function ensureLockStyle() {
       opacity: 1 !important;
       display: block !important;
       pointer-events: auto !important;
+    }
+    /* Popover open: the progress bar must not catch presses or pop its seek preview */
+    .${LOCK_CLASS} .ytp-progress-bar-container {
+      pointer-events: none !important;
+    }
+    .${LOCK_CLASS} .ytp-tooltip {
+      display: none !important;
     }
   `;
   document.head.appendChild(style);
@@ -68,17 +79,55 @@ function getPageTitle(): string {
   );
 }
 
+function detectYouTubeTheme(): "dark" | "light" {
+  const html = document.documentElement;
+  if (html.hasAttribute("dark")) return "dark";
+  const bg = getComputedStyle(html).getPropertyValue("--yt-spec-base-background").trim().toLowerCase();
+  if (bg === "#fff" || bg === "#ffffff" || bg.startsWith("rgb(255")) return "light";
+  if (bg.startsWith("#0") || bg.startsWith("#1") || bg.startsWith("#2")) return "dark";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function syncTheme() {
+  if (!mountEl) return;
+  const theme = detectYouTubeTheme();
+  mountEl.setAttribute("data-theme", theme);
+  popHost.setTheme(theme);
+}
+
+// Progress ticks every ~150ms. Rewriting a button's innerHTML between mousedown and
+// mouseup swaps the pressed node out of the DOM, and the browser then drops the click.
+// So button markup is only rewritten when it actually changes.
+let mainBtnHtml = "";
+let arrowOpen: boolean | null = null;
+
+function setMainButtonContent(labelHtml: string, title: string, withLogo = true) {
+  if (!mainBtnEl) return;
+  const html = withLogo ? `${EAR_LOGO_SVG}${labelHtml}` : labelHtml;
+  if (html !== mainBtnHtml) {
+    mainBtnEl.innerHTML = html;
+    mainBtnHtml = html;
+  }
+  mainBtnEl.title = title;
+}
+
+function setArrow(open: boolean) {
+  if (!arrowBtnEl || arrowOpen === open) return;
+  arrowBtnEl.innerHTML = open ? CHEVRON_DOWN_SVG : CHEVRON_UP_SVG;
+  arrowOpen = open;
+}
+
 function updateSplitButton() {
   if (!splitEl || !mainBtnEl || !arrowBtnEl || !progFillEl) return;
 
   splitEl.classList.remove("done", "warn", "downloading", "open");
   if (popoverOpen) splitEl.classList.add("open");
-  arrowBtnEl.textContent = popoverOpen ? "▾" : "▴";
+  setArrow(popoverOpen);
 
   if (!cliConnected) {
     splitEl.classList.add("warn");
     progFillEl.style.width = "0%";
-    mainBtnEl.textContent = "⚠ 连接 Ear";
+    setMainButtonContent(`<span>连接 Ear</span>`, "Ear Native Host 未连接，点击查看配置");
     return;
   }
 
@@ -87,23 +136,34 @@ function updateSplitButton() {
     const pct = Math.min(100, Math.max(0, Math.round(downloadState.percent)));
     progFillEl.style.width = `${pct}%`;
     const speed = formatSpeed(downloadState.speedBps);
-    mainBtnEl.textContent = speed ? `${pct}% · ${speed}` : `${pct}%`;
+    setMainButtonContent(
+      `<span class="ear-prog-text"><span class="ear-prog-pct"></span><span class="ear-prog-speed"></span></span>`,
+      "正在下载到 Ear，点击查看进度",
+      false,
+    );
+    const pctEl = mainBtnEl.querySelector<HTMLElement>(".ear-prog-pct");
+    const speedEl = mainBtnEl.querySelector<HTMLElement>(".ear-prog-speed");
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (speedEl) {
+      speedEl.textContent = speed;
+      speedEl.hidden = !speed;
+    }
     return;
   }
 
   if (downloadState?.status === "done") {
     splitEl.classList.add("done");
     progFillEl.style.width = "0%";
-    mainBtnEl.textContent = "✓ 已入库";
+    setMainButtonContent(`<span>✓ 已入库</span>`, "已保存到 Ear 本地库，点击查看详情");
     return;
   }
 
   progFillEl.style.width = "0%";
-  mainBtnEl.textContent = "⬇ Ear";
+  setMainButtonContent(`<span>Ear</span>`, extIsDev ? "一键默认模式下载到 Ear (DEV)" : "一键默认模式下载到 Ear");
 }
 
 function updatePopover() {
-  if (!popEl || !currentVideoId) return;
+  if (!currentVideoId) return;
   popEl.hidden = !popoverOpen;
   if (!popoverOpen) return;
 
@@ -111,6 +171,8 @@ function updatePopover() {
     videoId: currentVideoId,
     pageTitle: getPageTitle(),
     cliConnected,
+    cliIsDev,
+    extIsDev,
     parsing,
     parsed: parsedVideo,
     parseError,
@@ -120,6 +182,7 @@ function updatePopover() {
     download: downloadState,
   };
 
+  popHost.position();
   renderPopover(popEl, model, {
     onSelectQuality: (q) => {
       selectedQuality = q;
@@ -155,6 +218,7 @@ async function checkConnectionAndParse() {
   if (!currentVideoId) return;
   const ping = await ext.runtime.sendMessage({ type: "cli:ping" }).catch(() => ({ connected: false }));
   cliConnected = Boolean(ping?.connected);
+  cliIsDev = Boolean(ping?.isDev);
   updateSplitButton();
   updatePopover();
   if (!cliConnected || parsedVideo?.videoId === currentVideoId || parsing) return;
@@ -239,16 +303,22 @@ function createControlMount(): HTMLElement {
   mainBtnEl = document.createElement("button");
   mainBtnEl.className = "ear-main-btn";
   mainBtnEl.title = "一键默认模式下载到 Ear";
-  mainBtnEl.textContent = "⬇ Ear";
+  mainBtnHtml = `${EAR_LOGO_SVG}<span>Ear</span>`;
+  mainBtnEl.innerHTML = mainBtnHtml;
   mainBtnEl.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (downloadState?.status === "downloading" || downloadState?.status === "done") {
+      setPopoverOpen(!popoverOpen);
+      return;
+    }
     void triggerDownload(true);
   });
 
   arrowBtnEl = document.createElement("button");
   arrowBtnEl.className = "ear-arrow-btn";
   arrowBtnEl.title = "展开画质与字幕选项";
-  arrowBtnEl.textContent = "▴";
+  arrowBtnEl.innerHTML = CHEVRON_UP_SVG;
+  arrowOpen = false;
   arrowBtnEl.addEventListener("click", (e) => {
     e.stopPropagation();
     setPopoverOpen(!popoverOpen);
@@ -256,13 +326,13 @@ function createControlMount(): HTMLElement {
 
   splitEl.appendChild(mainBtnEl);
   splitEl.appendChild(arrowBtnEl);
+  if (extIsDev) {
+    const ribbon = document.createElement("span");
+    ribbon.className = "ear-dev-ribbon";
+    ribbon.textContent = "DEV";
+    splitEl.appendChild(ribbon);
+  }
   shadowRoot.appendChild(splitEl);
-
-  popEl = document.createElement("div");
-  popEl.className = "ear-pop";
-  popEl.hidden = true;
-  popEl.addEventListener("click", (e) => e.stopPropagation());
-  shadowRoot.appendChild(popEl);
 
   return host;
 }
@@ -271,6 +341,7 @@ function mountIntoPlayerControls() {
   if (!isWatchOrLiveUrl(location.href)) {
     mountEl?.remove();
     mountEl = null;
+    popHost.detach();
     setControlsLocked(false);
     return;
   }
@@ -283,9 +354,13 @@ function mountIntoPlayerControls() {
     mountEl = createControlMount();
     // Append at the very right end (immediately right of Fullscreen button)
     rightControls.appendChild(mountEl);
+    syncTheme();
     updateSplitButton();
     updatePopover();
   }
+
+  const player = rightControls.closest<HTMLElement>(".html5-video-player");
+  if (player && splitEl) popHost.attach(player, splitEl);
 }
 
 async function syncCurrentVideo() {
@@ -307,6 +382,7 @@ async function syncCurrentVideo() {
         .sendMessage({ type: "video:state", videoId: currentVideoId })
         .catch(() => null);
       if (state) {
+        cliIsDev = Boolean(state.cliIsDev);
         if (state.parsed) parsedVideo = state.parsed;
         if (state.download) downloadState = state.download;
       }
@@ -330,11 +406,18 @@ ext.runtime.onMessage.addListener((msg: any) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && popoverOpen) setPopoverOpen(false);
 });
-document.addEventListener("click", (e) => {
-  if (popoverOpen && mountEl && !e.composedPath().includes(mountEl)) {
-    setPopoverOpen(false);
-  }
-});
+// Close on outside press. Capture-phase pointerdown, because YouTube's player swallows
+// clicks on the video, which left the popover (and its chevron) stuck open.
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    const path = e.composedPath();
+    if (popoverOpen && mountEl && !path.includes(mountEl) && !popHost.contains(path)) {
+      setPopoverOpen(false);
+    }
+  },
+  true,
+);
 
 window.addEventListener("yt-navigate-finish", () => void syncCurrentVideo());
 window.addEventListener("popstate", () => void syncCurrentVideo());
@@ -345,5 +428,12 @@ const observer = new MutationObserver(() => {
   }
 });
 observer.observe(document.documentElement, { childList: true, subtree: true });
+
+const themeObserver = new MutationObserver(() => syncTheme());
+themeObserver.observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ["dark", "style"],
+});
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => syncTheme());
 
 void syncCurrentVideo();

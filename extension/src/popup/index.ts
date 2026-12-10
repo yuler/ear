@@ -6,11 +6,11 @@ import {
   type DownloadState,
   type ParsedVideo,
 } from "../shared/protocol";
-import { renderPopover } from "../content/popover";
-import { CONTENT_STYLES } from "../content/styles";
+import { EAR_BRAND_LOGO_SVG, renderPopover } from "../content/popover";
+import { POPUP_STYLES } from "../content/styles";
 
 const styleEl = document.createElement("style");
-styleEl.textContent = CONTENT_STYLES.replace(":host", "body");
+styleEl.textContent = POPUP_STYLES;
 document.head.appendChild(styleEl);
 
 const app = document.getElementById("app")!;
@@ -19,7 +19,9 @@ let videoId: string | null = null;
 let tabUrl = "";
 let pageTitle = "";
 let cliConnected = true;
+let cliIsDev = false;
 let parsing = false;
+const extIsDev = (ext.runtime.getManifest?.()?.version || "0.0.0") === "0.0.0";
 let parsed: ParsedVideo | null = null;
 let parseError: string | null = null;
 let selectedQuality = "720p";
@@ -29,10 +31,14 @@ let download: DownloadState | null = null;
 
 function render() {
   if (!videoId) {
+    const devBadge = extIsDev ? `<span class="badge-dev">DEV</span>` : "";
+    const cliStatus = cliConnected
+      ? (cliIsDev ? "● CLI 已连接 · DEV" : "● CLI 已连接")
+      : "● 未连接 CLI";
     app.innerHTML = `
       <div class="pop-head">
-        <div class="pop-head-l"><strong>Ear 浏览器插件</strong></div>
-        <span class="badge-cli ${cliConnected ? "" : "warn"}">${cliConnected ? "● CLI 已连接" : "● 未连接 CLI"}</span>
+        <div class="pop-head-l">${EAR_BRAND_LOGO_SVG}<span class="pop-head-title">Ear 浏览器插件</span>${devBadge}</div>
+        <span class="badge-cli ${cliConnected ? "" : "warn"}">${cliStatus}</span>
       </div>
       <div class="empty">
         <div>打开任意 YouTube 视频页（<span class="badge-mono">/watch</span>、<span class="badge-mono">/live</span> 或 <span class="badge-mono">/shorts</span>），图标会自动亮起并支持一键下载到 Ear 本地库。</div>
@@ -59,6 +65,8 @@ function render() {
       videoId,
       pageTitle,
       cliConnected,
+      cliIsDev,
+      extIsDev,
       parsing,
       parsed,
       parseError,
@@ -126,6 +134,7 @@ async function bootstrap() {
 
   const ping = await ext.runtime.sendMessage({ type: "cli:ping" }).catch(() => ({ connected: false }));
   cliConnected = Boolean(ping?.connected);
+  cliIsDev = Boolean(ping?.isDev);
 
   if (videoId) {
     const state = await ext.runtime

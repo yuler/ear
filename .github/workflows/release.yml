@@ -259,6 +259,9 @@ jobs:
         working-directory: extension
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          EAR_CHROME_EXTENSION_KEY: ${{ secrets.EAR_CHROME_EXTENSION_KEY }}
+          EAR_CHROME_EXTENSION_ID: ${{ secrets.EAR_CHROME_EXTENSION_ID }}
+          EAR_FIREFOX_ADDON_ID: ${{ secrets.EAR_FIREFOX_ADDON_ID }}
         run: |
           bun test
           bun run build.ts --version "$VERSION" --zip
