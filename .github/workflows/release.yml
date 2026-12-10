@@ -235,9 +235,26 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          Copy-Item "cli/target/release/ear.exe" -Destination ".nsh/out/Ear/ear.exe"
+          # The CLI goes in bin\: Windows is case-insensitive, so ear.exe beside Ear.exe would overwrite it.
+          New-Item -ItemType Directory -Force -Path ".nsh/out/Ear/bin" | Out-Null
+          Copy-Item "cli/target/release/ear.exe" -Destination ".nsh/out/Ear/bin/ear.exe"
           Compress-Archive -Path ".nsh/out/Ear/*" -DestinationPath "Ear-$($env:VERSION)-windows-x86_64.zip"
           Compress-Archive -Path "cli/target/release/ear.exe" -DestinationPath "Ear-cli-$($env:VERSION)-windows-x86_64.zip"
+
+      - name: Verify Windows Bundle Layout
+        if: matrix.target == 'windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead("Ear-$($env:VERSION)-windows-x86_64.zip")
+          $names = $zip.Entries | ForEach-Object { $_.FullName.Replace('\', '/') }
+          $zip.Dispose()
+          $names | ForEach-Object { Write-Host $_ }
+          foreach ($want in @('Ear.exe', 'bin/ear.exe')) {
+            if ($names -cnotcontains $want) { throw "Windows bundle is missing $want" }
+          }
 
       - name: Upload Platform Asset
         uses: actions/upload-artifact@v4
