@@ -1,5 +1,9 @@
 import { exists, mkdir, stat, writeFile } from "fs/promises";
-import { earDownload, type DownloadProgressEvent } from "../youtube/earClient";
+import {
+  earDownload,
+  isDownloadAlreadyInProgressError,
+  type DownloadProgressEvent,
+} from "../youtube/earClient";
 import {
   captionTrackBadge,
   cleanCaptionTrackName,
@@ -93,10 +97,24 @@ export type DownloadOptions = {
   onProgress?: (progress: DownloadTaskProgress) => void;
 };
 
+/** CLI progress reporter refreshes `updatedAt` every ~150ms while alive. */
+export const EXTERNAL_DOWNLOAD_FRESH_MS = 10_000;
+
+/** Returns true when another process (e.g. browser extension / CLI) is actively downloading this entry. */
+export function isActiveExternalDownload(
+  entry: LibraryEntry | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!entry || entry.state !== "downloading") return false;
+  return now - entry.updatedAt < EXTERNAL_DOWNLOAD_FRESH_MS;
+}
+
 export type DownloadResult = {
   entry: LibraryEntry;
   /** Why audioPath or videoPath may be null (size / no url / fetch). */
   audioNote: string | null;
+  /** True when another client (e.g. browser extension / CLI) already holds the download lock. */
+  alreadyInProgress?: boolean;
 };
 
 /**
@@ -112,6 +130,9 @@ export async function downloadLesson(
   const { video, track, cues, sentences } = lesson;
   const now = Date.now();
   const existing = await readEntry(video.videoId).catch(() => null);
+  if (isActiveExternalDownload(existing, now)) {
+    return { entry: existing!, audioNote: null, alreadyInProgress: true };
+  }
   const watchUrl = `https://www.youtube.com/watch?v=${video.videoId}`;
 
   const qualities = video.qualities ?? [];
@@ -230,6 +251,7 @@ export async function downloadLesson(
     subtitleIsAuto,
     sizeBytes: existing?.sizeBytes ?? chosenQuality?.sizeBytes ?? null,
     note: null,
+    source: "desktop",
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   });
@@ -311,6 +333,7 @@ export async function downloadLesson(
           ? null
           : (chosenQuality?.videoUrl ?? video.videoUrl ?? null),
         audioUrl: chosenQuality?.audioUrl ?? video.audioUrl ?? null,
+        source: "desktop",
         signal: options.signal,
         onProgress: (ev: DownloadProgressEvent) => {
           emitProgress({
@@ -337,6 +360,35 @@ export async function downloadLesson(
         finalSizeBytes = rustDl.sizeBytes;
       }
     } catch (e) {
+      if (isDownloadAlreadyInProgressError(e)) {
+        const latest = await readEntry(video.videoId).catch(() => existing);
+        return {
+          entry: latest ?? existing ?? {
+            videoId: video.videoId,
+            url: watchUrl,
+            title: video.title,
+            thumbnailUrl,
+            site: "YouTube",
+            state: "downloading",
+            captionsPath: null,
+            videoPath: null,
+            audioPath: null,
+            videoUrl: video.videoUrl ?? null,
+            audioUrl: video.audioUrl,
+            audioMimeType: video.audioMimeType,
+            durationMs: video.durationMs,
+            quality: qualityLabel,
+            subtitleLabel,
+            subtitleIsAuto,
+            note: null,
+            source: e.holderSource ?? null,
+            createdAt: now,
+            updatedAt: Date.now(),
+          },
+          audioNote: null,
+          alreadyInProgress: true,
+        };
+      }
       audioNote = e instanceof Error ? e.message : String(e);
       if (options.isCancelled?.()) {
         const entry: LibraryEntry = {
@@ -422,6 +474,7 @@ export async function downloadLesson(
     subtitleIsAuto,
     sizeBytes: finalSizeBytes,
     note: null,
+    source: "desktop",
     createdAt: existing?.createdAt ?? now,
     updatedAt: Date.now(),
   };

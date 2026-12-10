@@ -217,6 +217,8 @@ pub fn run() -> Result<(), String> {
                         "--json".into(),
                         "-q".into(),
                         quality,
+                        "--source".into(),
+                        "extension".into(),
                     ];
                     if let Some(track) = caption_track {
                         sub_args.push("--caption-track".into());

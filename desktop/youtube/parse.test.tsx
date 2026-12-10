@@ -1,5 +1,9 @@
 import { expect, test } from "nsh/test";
 import {
+  DownloadAlreadyInProgressError,
+  isDownloadAlreadyInProgressError,
+} from "./earClient";
+import {
   captionTrackBadge,
   captionTrackId,
   cleanCaptionTrackName,
@@ -351,6 +355,69 @@ test("earParse does not retry remaining binary candidates on application error",
     }
     expect(spawnCount).toBe(1);
     expect(caught?.message).toBe("Video unavailable");
+  } finally {
+    setEarSpawnHook(null);
+    setEarBinaryCandidates(null);
+  }
+});
+
+test("earDownload passes --source desktop and surfaces DownloadAlreadyInProgressError with holder metadata", async () => {
+  let capturedArgs: string[] = [];
+  setEarBinaryCandidates(["ear-1", "ear-2"]);
+  let spawnCount = 0;
+  setEarSpawnHook((_bin, args) => {
+    spawnCount += 1;
+    capturedArgs = args;
+    return {
+      on(event: string, handler: (data: any) => void) {
+        if (event === "stdout") {
+          setTimeout(() => {
+            handler(
+              JSON.stringify({
+                v: 1,
+                type: "error",
+                code: "already_in_progress",
+                message: "Another download is already in progress (source: extension, pid 4321)",
+                holderSource: "extension",
+                holderPid: 4321,
+              }),
+            );
+            // Simulate main.rs trailing generic error line; structured metadata must be preserved.
+            handler(
+              JSON.stringify({
+                v: 1,
+                type: "error",
+                message: "Another download is already in progress (source: extension, pid 4321)",
+              }),
+            );
+          }, 0);
+        } else if (event === "exit") {
+          setTimeout(() => handler({ code: 1 }), 10);
+        }
+      },
+    };
+  });
+
+  try {
+    let caught: unknown = null;
+    try {
+      await earDownload({
+        videoId: "1f-dOiTSUAI",
+        qualityId: "720p",
+        outputPath: "/tmp/1f-dOiTSUAI.mp4",
+      });
+    } catch (e) {
+      caught = e;
+    }
+    expect(spawnCount).toBe(1);
+    expect(capturedArgs).toContain("--source");
+    expect(capturedArgs).toContain("desktop");
+    expect(caught instanceof DownloadAlreadyInProgressError).toBe(true);
+    expect(isDownloadAlreadyInProgressError(caught)).toBe(true);
+    if (caught instanceof DownloadAlreadyInProgressError) {
+      expect(caught.holderSource).toBe("extension");
+      expect(caught.holderPid).toBe(4321);
+    }
   } finally {
     setEarSpawnHook(null);
     setEarBinaryCandidates(null);

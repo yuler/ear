@@ -1,5 +1,6 @@
 pub mod checkpoint;
 pub mod library_sync;
+pub mod lock;
 pub mod source;
 pub mod transfer;
 
@@ -7,8 +8,9 @@ use crate::cli::DownloadArgs;
 use crate::commands::download::checkpoint::PartCheckpoint;
 use crate::commands::download::library_sync::{
     fetch_and_save_captions, get_default_downloads_dir, get_library_dir, sync_entry_error,
-    sync_entry_paused, sync_entry_progress, sync_entry_ready, LibraryEntrySync,
+    sync_entry_paused, sync_entry_progress, sync_entry_ready, LibraryEntrySync, ReadyEntryParams,
 };
+use crate::commands::download::lock::{DownloadLock, DownloadLockError};
 use crate::commands::download::source::{fallback_yt_dlp, refresh_stream_url, resolve_streams};
 use crate::commands::download::transfer::{
     download_stream_parallel, download_stream_sequential, probe_remote_size, StreamDownloadParams,
@@ -18,121 +20,16 @@ use crate::commands::probe::probe_video_dimensions;
 use crate::emit::emit_json;
 use crate::youtube::{extract_video_id, is_valid_id};
 use serde_json::json;
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-struct DownloadLock {
-    path: PathBuf,
-}
-
-impl DownloadLock {
-    fn acquire(output_path: &Path) -> Result<Self, String> {
-        let lock_path = output_path.with_extension("download.lock");
-        let pid = std::process::id();
-
-        for _ in 0..2 {
-            match OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&lock_path)
-            {
-                Ok(mut f) => {
-                    let _ = write!(f, "{pid}");
-                    return Ok(Self { path: lock_path });
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if let Ok(contents) = fs::read_to_string(&lock_path) {
-                        if let Ok(other_pid) = contents.trim().parse::<u32>() {
-                            if other_pid != pid && is_process_alive(other_pid) {
-                                return Err(format!(
-                                    "Another download for {} is already in progress (pid {other_pid})",
-                                    output_path.display()
-                                ));
-                            }
-                        }
-                    }
-                    // Stale lock from a crashed process; remove and retry once
-                    let _ = fs::remove_file(&lock_path);
-                }
-                Err(e) => {
-                    return Err(format!(
-                        "Failed to create download lock {}: {e}",
-                        lock_path.display()
-                    ));
-                }
-            }
-        }
-
-        Err(format!(
-            "Another download for {} is already in progress",
-            output_path.display()
-        ))
-    }
-}
-
-impl Drop for DownloadLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
-}
-
-fn is_process_alive(pid: u32) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        Path::new(&format!("/proc/{pid}")).exists()
-    }
-    #[cfg(all(unix, not(target_os = "linux")))]
-    {
-        Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
-    #[cfg(windows)]
-    {
-        // PROCESS_QUERY_LIMITED_INFORMATION works for processes owned by the same user.
-        const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
-        const STILL_ACTIVE: u32 = 259;
-        const ERROR_ACCESS_DENIED: i32 = 5;
-
-        #[link(name = "kernel32")]
-        extern "system" {
-            fn OpenProcess(
-                dw_desired_access: u32,
-                b_inherit_handle: i32,
-                dw_process_id: u32,
-            ) -> *mut core::ffi::c_void;
-            fn GetExitCodeProcess(h_process: *mut core::ffi::c_void, lp_exit_code: *mut u32) -> i32;
-            fn CloseHandle(h_object: *mut core::ffi::c_void) -> i32;
-        }
-
-        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
-        if handle.is_null() {
-            // Access denied means the process exists but cannot be queried.
-            return std::io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED);
-        }
-        let mut exit_code: u32 = 0;
-        let ok = unsafe { GetExitCodeProcess(handle, &mut exit_code) };
-        unsafe {
-            CloseHandle(handle);
-        }
-        // If the exit code cannot be read, treat the lock as stale.
-        ok != 0 && exit_code == STILL_ACTIVE
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        // No way to verify the PID here; treat the lock as stale.
-        let _ = pid;
-        false
-    }
-}
+// DownloadLock & process liveness helpers live in `./lock.rs`.
 
 fn format_human_bytes(bytes: u64) -> String {
     if bytes >= 1024 * 1024 * 1024 {
@@ -181,6 +78,7 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
         .map(str::to_string);
     let no_library_sync = args.no_library_sync;
     let library_dir_override = args.library_dir.clone();
+    let download_source = args.source.as_str();
 
     if video_id.is_empty() && video_url.is_none() && audio_url.is_none() {
         return Err("Missing video ID or URL.".to_string());
@@ -210,7 +108,25 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
     if let Some(parent) = output_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
     }
-    let _download_lock = DownloadLock::acquire(&output_path)?;
+    let _download_lock = match DownloadLock::acquire(&output_path, download_source) {
+        Ok(guard) => guard,
+        Err(err) => {
+            let msg = err.to_string();
+            if as_json {
+                if let DownloadLockError::AlreadyInProgress { holder, .. } = &err {
+                    emit_json(json!({
+                        "v": 1,
+                        "type": "error",
+                        "code": "already_in_progress",
+                        "message": msg,
+                        "holderPid": holder.as_ref().map(|h| h.pid),
+                        "holderSource": holder.as_ref().map(|h| h.source.as_str()),
+                    }));
+                }
+            }
+            return Err(msg);
+        }
+    };
 
     let library_dir = if no_library_sync {
         None
@@ -257,6 +173,7 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
                 }
             }
             entry.state = "downloading".to_string();
+            entry.source = Some(download_source.to_string());
             let _ = entry.save(lib_dir);
         }
     }
@@ -598,15 +515,19 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
         };
         if let Some(ref lib) = library_dir {
             if !video_id.is_empty() {
-                sync_entry_ready(
-                    lib,
-                    &video_id,
-                    &output_path,
-                    saved_captions_path.as_deref(),
+                sync_entry_ready(ReadyEntryParams {
+                    library_dir: lib,
+                    video_id: &video_id,
+                    title: &video_title,
+                    quality: &quality,
+                    thumbnail_url: thumbnail_url.clone(),
+                    source: Some(download_source),
+                    final_media_path: &output_path,
+                    captions_path: saved_captions_path.as_deref(),
                     final_size,
-                    is_audio_only,
-                    final_dims,
-                );
+                    is_audio: is_audio_only,
+                    video_dimensions: final_dims,
+                });
             }
         }
 
@@ -657,15 +578,19 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
                 .or_else(|| probe_video_dimensions(&output_path).map(|d| (d.width, d.height)))
         };
         if let Some(ref lib) = library_dir {
-            sync_entry_ready(
-                lib,
-                &video_id,
-                &output_path,
-                saved_captions_path.as_deref(),
-                size,
-                is_audio_only,
-                final_dims,
-            );
+            sync_entry_ready(ReadyEntryParams {
+                library_dir: lib,
+                video_id: &video_id,
+                title: &video_title,
+                quality: &quality,
+                thumbnail_url: thumbnail_url.clone(),
+                source: Some(download_source),
+                final_media_path: &output_path,
+                captions_path: saved_captions_path.as_deref(),
+                final_size: size,
+                is_audio: is_audio_only,
+                video_dimensions: final_dims,
+            });
         }
         if as_json {
             emit_json(json!({
@@ -706,6 +631,7 @@ mod tests {
             no_library_sync: false,
             video_url: None,
             audio_url: None,
+            source: crate::cli::DownloadSourceArg::Cli,
         }
     }
 
@@ -761,11 +687,14 @@ mod tests {
         // Stale lock with nonexistent PID should be recovered automatically
         fs::write(&lock_path, "99999999").unwrap();
         {
-            let _guard = DownloadLock::acquire(&target).expect("stale lock should be recovered");
+            let _guard = DownloadLock::acquire(&target, "cli").expect("stale lock should be recovered");
             assert!(lock_path.exists());
             // Re-acquiring while held by another live PID (e.g., PID 1) must fail
             fs::write(&lock_path, "1").unwrap();
-            let err = DownloadLock::acquire(&target).err().expect("live PID lock must block");
+            let err = DownloadLock::acquire(&target, "desktop")
+                .err()
+                .expect("live PID lock must block")
+                .to_string();
             assert!(err.contains("already in progress"), "unexpected err: {err}");
         }
         // Lock removed on drop
