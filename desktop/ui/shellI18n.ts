@@ -97,6 +97,8 @@ export interface ShellMessages {
   // Toasts
   downloadFailed: string;
   noLocalFile: (title: string) => string;
+  openFolderFailed: string;
+  revealFileFailed: string;
 }
 
 const EN: ShellMessages = {
@@ -187,6 +189,8 @@ const EN: ShellMessages = {
 
   downloadFailed: "Download failed",
   noLocalFile: (title) => `No local file to play: ${title}`,
+  openFolderFailed: "Couldn't open folder",
+  revealFileFailed: "Couldn't show in file manager",
 };
 
 const ZH: ShellMessages = {
@@ -277,6 +281,8 @@ const ZH: ShellMessages = {
 
   downloadFailed: "下载失败",
   noLocalFile: (title) => `没有可播放的本地文件：${title}`,
+  openFolderFailed: "无法打开文件夹",
+  revealFileFailed: "无法在文件管理器中显示",
 };
 
 export const SHELL_MESSAGES: Record<EarLocale, ShellMessages> = { en: EN, zh: ZH };

@@ -3,6 +3,8 @@ import { dirname, join } from "path";
 import { homedir } from "os";
 import process from "process";
 import { resolveDataDir } from "../env";
+import { showToast, type ToastKind } from "../ui/Toast";
+import { shellT } from "../ui/shellI18n";
 import { isNativeHost } from "../youtube/host";
 
 /** Default media folder, same idea as Downbit's `folder`. */
@@ -62,22 +64,17 @@ export function archiveFile(): string {
   return join(libraryRoot(), "archive.jsonl");
 }
 
+export type OpenNotify = (message: string, kind?: ToastKind) => void;
+
 /**
- * Opens a file or directory with the OS default handler across all systems.
+ * Opens a file or directory with the OS default handler.
  *
- * Uses `ear open` first (which handles native file manager reveal, Finder, Explorer,
- * and FreeDesktop D-Bus on Linux). Falls back to native platform tools.
+ * Calls platform tools directly (not `ear open`) so nsh `process.run`
+ * process-group cleanup cannot kill a nested `open`/`explorer` child.
  */
 export async function openSystemPath(targetPath: string): Promise<boolean> {
   if (!targetPath) return false;
   if (!isNativeHost() || typeof process.run !== "function") return false;
-
-  try {
-    const res = await process.run("ear", ["open", targetPath]);
-    if (res.code === 0) return true;
-  } catch {
-    // fallback below
-  }
 
   if (process.platform === "macos") {
     try {
@@ -121,21 +118,12 @@ export async function openSystemPath(targetPath: string): Promise<boolean> {
 
 /**
  * Reveal a file in the desktop's native file manager (Finder / File Explorer / GNOME Files / Dolphin).
- * Leverages `ear files` / `ear open`, with multi-OS native fallbacks.
  */
 export async function revealInFileManager(filePath: string): Promise<boolean> {
   if (!filePath) return false;
   if (!isNativeHost() || typeof process.run !== "function") return false;
 
-  // 1. Try ear CLI (handles macOS open -R, Windows explorer /select, Linux D-Bus ShowItems)
-  try {
-    const res = await process.run("ear", ["open", filePath]);
-    if (res.code === 0) return true;
-  } catch {
-    // try direct fallbacks
-  }
-
-  // 2. macOS: Finder reveal
+  // macOS: Finder reveal
   if (process.platform === "macos") {
     try {
       const res = await process.run("open", ["-R", filePath]);
@@ -145,7 +133,7 @@ export async function revealInFileManager(filePath: string): Promise<boolean> {
     }
   }
 
-  // 3. Windows: File Explorer reveal
+  // Windows: File Explorer reveal
   if (process.platform === "windows") {
     try {
       const winPath = filePath.replace(/\//g, "\\");
@@ -156,7 +144,7 @@ export async function revealInFileManager(filePath: string): Promise<boolean> {
     }
   }
 
-  // 4. Linux: FreeDesktop D-Bus ShowItems (Nautilus/Files, Dolphin, etc.)
+  // Linux: FreeDesktop D-Bus ShowItems (Nautilus/Files, Dolphin, etc.)
   if (process.platform === "linux") {
     const fileUri = filePath.startsWith("/")
       ? `file://${encodeURI(filePath).replace(/'/g, "%27")}`
@@ -209,7 +197,7 @@ export async function revealInFileManager(filePath: string): Promise<boolean> {
     }
   }
 
-  // 5. Fallback: open parent folder
+  // Fallback: open parent folder
   const parent = dirname(filePath);
   return openDirectory(parent);
 }
@@ -234,3 +222,42 @@ export async function openFileParentFolder(filePath: string): Promise<boolean> {
   return openDirectory(parent);
 }
 
+/** UI helper: open a directory and toast on failure. */
+export async function openDirectoryOrToast(
+  dirPath: string,
+  notify: OpenNotify = showToast,
+): Promise<boolean> {
+  const ok = await openDirectory(dirPath);
+  if (!ok) notify(shellT().openFolderFailed, "error");
+  return ok;
+}
+
+/** UI helper: open a path with the OS handler and toast on failure. */
+export async function openSystemPathOrToast(
+  targetPath: string,
+  notify: OpenNotify = showToast,
+): Promise<boolean> {
+  const ok = await openSystemPath(targetPath);
+  if (!ok) notify(shellT().openFolderFailed, "error");
+  return ok;
+}
+
+/** UI helper: reveal a file and toast on failure. */
+export async function revealInFileManagerOrToast(
+  filePath: string,
+  notify: OpenNotify = showToast,
+): Promise<boolean> {
+  const ok = await revealInFileManager(filePath);
+  if (!ok) notify(shellT().revealFileFailed, "error");
+  return ok;
+}
+
+/** UI helper: reveal/open parent folder and toast on failure. */
+export async function openFileParentFolderOrToast(
+  filePath: string,
+  notify: OpenNotify = showToast,
+): Promise<boolean> {
+  const ok = await openFileParentFolder(filePath);
+  if (!ok) notify(shellT().revealFileFailed, "error");
+  return ok;
+}

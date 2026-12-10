@@ -1,7 +1,7 @@
 import { colorScheme, effect, platform } from "nsh";
 import { currentWindow, isAvailable, Menu } from "nsh/desktop";
 import { isDevMode } from "./env";
-import { mediaRoot, openDirectory } from "./library/paths";
+import { mediaRoot, openDirectoryOrToast } from "./library/paths";
 import { settings, updateSettings } from "./ui/settings";
 import { shellT } from "./ui/shellI18n";
 import type { AppPage } from "./ui/TopBar";
@@ -61,7 +61,8 @@ export function installAppMenu(deps: {
           { label: "Read Link from Clipboard", onSelect: deps.readClipboard },
           {
             label: "Open Download Folder",
-            onSelect: () => void openDirectory(mediaRoot(settings().downloadFolder)),
+            onSelect: () =>
+              void openDirectoryOrToast(mediaRoot(settings().downloadFolder)),
           },
           { type: "separator" },
           { label: "Settings…", shortcut: "mod+,", onSelect: deps.toggleSettings },

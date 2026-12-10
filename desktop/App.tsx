@@ -23,7 +23,7 @@ import { isLinkText, type ClipboardVideoPreview } from "./clipboard";
 import { isDevMode } from "./env";
 import { deleteEntry, listEntriesSafe, writeEntry } from "./library/index";
 import { backfillMissingPosters } from "./library/poster";
-import { mediaRoot, openDirectory } from "./library/paths";
+import { mediaRoot, openDirectoryOrToast } from "./library/paths";
 import { backfillVideoDimensions, needsDimensionProbe } from "./library/probe";
 import { queryDiskSpace, type DiskSpaceInfo } from "./library/storage";
 import type { LibraryEntry } from "./library/types";
@@ -445,7 +445,7 @@ function App() {
           onOpenFolder={(entry) => void revealEntry(entry)}
           downloadFolder={downloadFolder}
           diskSpace={diskSpace}
-          onOpenDownloadFolder={() => void openDirectory(downloadFolder())}
+          onOpenDownloadFolder={() => void openDirectoryOrToast(downloadFolder())}
           onDeleteEntry={(entry) => void deleteLibraryEntry(entry)}
           onDeleteEntries={(entries) => void deleteLibraryEntries(entries)}
           onPauseDownload={downloads.pause}
