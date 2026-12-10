@@ -21,6 +21,7 @@ sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 
 write_fake_ear() {
   cat > "$1" <<'EOS'
 #!/bin/sh
+[ "${1:-}" = "--version" ] && { echo "ear 0.0.99"; exit 0; }
 if [ "${1:-}" = "install-cli" ]; then
   dir="${EAR_INSTALL_DIR:-$HOME/.local/bin}"
   mkdir -p "$dir"
@@ -43,6 +44,13 @@ mkdir -p "$STAGE/mac/Ear.app/Contents/MacOS" "$STAGE/mac/Ear.app/Contents/Helper
 printf '#!/bin/sh\n' > "$STAGE/mac/Ear.app/Contents/MacOS/Ear"; chmod +x "$STAGE/mac/Ear.app/Contents/MacOS/Ear"
 write_fake_ear "$STAGE/mac/Ear.app/Contents/Helpers/ear"
 (cd "$STAGE/mac" && zip -qr -y "$ASSETS/Ear-$VER-macos-aarch64.zip" Ear.app)
+
+# CLI-only fixtures
+for t in linux-x86_64 macos-aarch64; do
+  mkdir -p "$STAGE/cli-$t"
+  write_fake_ear "$STAGE/cli-$t/ear"
+  tar -czf "$ASSETS/Ear-cli-$VER-$t.tar.gz" -C "$STAGE/cli-$t" ear
+done
 
 good_checksums() {
   : > "$ASSETS/checksums.txt"
@@ -90,7 +98,7 @@ run_install() {
   fi
   : > "$TMP_ROOT/curl.log"
   RC=0
-  OUT="$(HOME="$HOME_DIR" PATH="$MOCK_BIN:$PATH" MOCK_OS="$os" MOCK_ARCH="$arch" \
+  OUT="$(HOME="$HOME_DIR" XDG_DATA_HOME="$HOME_DIR/.local/share" PATH="$MOCK_BIN:$PATH" MOCK_OS="$os" MOCK_ARCH="$arch" \
     EAR_APP_DIR="$TMP_ROOT/Applications" sh "$INSTALLER" "$@" 2>&1)" || RC=$?
 }
 
@@ -165,5 +173,122 @@ run_install FreeBSD amd64
 expect_fail "freebsd" "unsupported platform"
 run_install MINGW64_NT x86_64
 expect_fail "windows" "install.ps1"
+
+# 9. --cli-only: real file, mode 755, overwrites a link, no Desktop; checksum verified
+run_install Linux x86_64
+run_install Linux x86_64 --cli-only
+[[ "$RC" -eq 0 ]] || fail "cli-only linux"
+test -f "$HOME_DIR/.local/bin/ear" && test ! -L "$HOME_DIR/.local/bin/ear" && test -x "$HOME_DIR/.local/bin/ear" || fail "cli-only binary"
+test ! -e "$HOME_DIR/.local/share/ear" || fail "cli-only installed desktop"
+grep -q "Ear-cli-$VER-linux-x86_64.tar.gz" "$TMP_ROOT/curl.log" || fail "cli asset url"
+grep -q "not on your PATH" <<<"$OUT" || fail "cli-only PATH hint"
+run_install Darwin arm64 --cli-only
+[[ "$RC" -eq 0 ]] || fail "cli-only macos"
+grep -q "Ear-cli-$VER-macos-aarch64.tar.gz" "$TMP_ROOT/curl.log" || fail "cli macos asset url"
+EAR_INSTALL_DIR="$TMP_ROOT/cli-dir" run_install Linux x86_64 --cli-only
+test "$(stat -c %a "$TMP_ROOT/cli-dir/ear" 2>/dev/null || stat -f %Lp "$TMP_ROOT/cli-dir/ear")" = 755 || fail "cli-only mode"
+
+# 9b. --cli-only checksum failure installs nothing
+sed "s/^[0-9a-f]\{8\}/00000000/" "$TMP_ROOT/checksums.good" > "$ASSETS/checksums.txt"
+run_install Linux x86_64 --cli-only
+expect_fail "cli mismatch" "checksum mismatch"
+test ! -e "$HOME_DIR/.local/bin/ear" || fail "cli mismatch installed"
+cp "$TMP_ROOT/checksums.good" "$ASSETS/checksums.txt"
+
+# 10. --uninstall (Linux): removes everything, keeps data; --purge removes data; idempotent
+run_install Linux x86_64
+DATA="$HOME_DIR/.local/share/dev.yuler.ear"
+mkdir -p "$DATA" && touch "$DATA/library.db"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+[[ "$RC" -eq 0 ]] || fail "uninstall linux"
+test ! -e "$HOME_DIR/.local/share/ear/Ear" && test ! -e "$HOME_DIR/.local/share/applications/ear.desktop" \
+  && test ! -e "$HOME_DIR/.local/bin/ear" && test ! -L "$HOME_DIR/.local/bin/ear" || fail "uninstall left files"
+test -f "$DATA/library.db" || fail "uninstall removed data"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+[[ "$RC" -eq 0 ]] || fail "uninstall rerun"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall --purge
+[[ "$RC" -eq 0 ]] && test ! -e "$DATA" || fail "purge"
+unset REUSE_HOME
+
+# 10a. Legacy library ~/.local/share/ear/library is user data: kept by --uninstall and by --purge
+run_install Linux x86_64
+LEGACY="$HOME_DIR/.local/share/ear/library"
+DATA="$HOME_DIR/.local/share/dev.yuler.ear"
+mkdir -p "$LEGACY" "$DATA" && echo '{"videoId":"legacy-1"}' > "$LEGACY/legacy.json" && touch "$DATA/library.db"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+[[ "$RC" -eq 0 ]] || fail "legacy uninstall"
+test ! -e "$HOME_DIR/.local/share/ear/Ear" || fail "legacy uninstall left app"
+grep -q "legacy-1" "$LEGACY/legacy.json" || fail "uninstall removed legacy library"
+test -f "$DATA/library.db" || fail "uninstall removed data"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall --purge
+[[ "$RC" -eq 0 ]] && test ! -e "$DATA" || fail "legacy purge data"
+grep -q "legacy-1" "$LEGACY/legacy.json" || fail "purge removed legacy library"
+unset REUSE_HOME
+
+# 10a2. scripts/install-prod.sh layout on Linux: ~/.local/share/ear-app, dev.yuler.ear.desktop,
+# ~/.local/bin/ear -> ear-app/ear and the ~/.local/bin/Ear wrapper. Unrelated files are kept.
+run_install Linux x86_64 --uninstall
+PROD_APP="$HOME_DIR/.local/share/ear-app"
+LEGACY="$HOME_DIR/.local/share/ear/library"
+mkdir -p "$PROD_APP" "$LEGACY" "$HOME_DIR/.local/bin" "$HOME_DIR/.local/share/applications"
+touch "$PROD_APP/Ear" "$PROD_APP/ear" && echo legacy > "$LEGACY/legacy.json"
+ln -sf "$PROD_APP/ear" "$HOME_DIR/.local/bin/ear"
+printf '#!/usr/bin/env bash\nexec "%s/Ear" "$@"\n' "$PROD_APP" > "$HOME_DIR/.local/bin/Ear"
+printf '[Desktop Entry]\nExec=%s/Ear\n' "$PROD_APP" > "$HOME_DIR/.local/share/applications/dev.yuler.ear.desktop"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+[[ "$RC" -eq 0 ]] || fail "prod-layout uninstall"
+test ! -e "$PROD_APP" || fail "prod-layout app left"
+test ! -e "$HOME_DIR/.local/share/applications/dev.yuler.ear.desktop" || fail "prod-layout desktop left"
+test ! -L "$HOME_DIR/.local/bin/ear" || fail "prod-layout cli link left"
+test ! -e "$HOME_DIR/.local/bin/Ear" || fail "prod-layout wrapper left"
+grep -q "legacy" "$LEGACY/legacy.json" || fail "prod-layout uninstall removed legacy library"
+# Unrelated ~/.local/bin/Ear and dev.yuler.ear.desktop are left alone
+printf '#!/bin/sh\necho other\n' > "$HOME_DIR/.local/bin/Ear"
+printf '[Desktop Entry]\nExec=/opt/other/other\n' > "$HOME_DIR/.local/share/applications/dev.yuler.ear.desktop"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+[[ "$RC" -eq 0 ]] || fail "prod-layout unrelated rerun"
+test -f "$HOME_DIR/.local/bin/Ear" || fail "unrelated ~/.local/bin/Ear removed"
+test -f "$HOME_DIR/.local/share/applications/dev.yuler.ear.desktop" || fail "unrelated dev.yuler.ear.desktop removed"
+unset REUSE_HOME
+
+# 10b. uninstall removes a --cli-only binary, on a fresh home with nothing installed too
+run_install Linux x86_64 --cli-only
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+test ! -e "$HOME_DIR/.local/bin/ear" || fail "uninstall cli-only binary"
+unset REUSE_HOME
+run_install Linux x86_64 --uninstall
+[[ "$RC" -eq 0 ]] || fail "uninstall on empty home"
+
+# 10c. macOS uninstall: both app locations, data kept / purged
+run_install Darwin arm64
+MDATA="$HOME_DIR/Library/Application Support/dev.yuler.ear"
+mkdir -p "$MDATA" "$HOME_DIR/Applications/Ear.app" "$TMP_ROOT/Applications/Ear.app" && touch "$MDATA/x"
+REUSE_HOME=1 run_install Darwin arm64 --uninstall
+test ! -e "$HOME_DIR/Applications/Ear.app" && test ! -e "$TMP_ROOT/Applications/Ear.app" && test ! -L "$HOME_DIR/.local/bin/ear" || fail "mac uninstall"
+test -f "$MDATA/x" || fail "mac uninstall removed data"
+REUSE_HOME=1 run_install Darwin arm64 --uninstall --purge
+test ! -e "$MDATA" || fail "mac purge"
+unset REUSE_HOME
+
+# 11. Unrelated `ear` is left untouched
+run_install Linux x86_64
+mkdir -p "$HOME_DIR/.local/bin"
+rm -f "$HOME_DIR/.local/bin/ear"; printf '#!/bin/sh\necho other\n' > "$HOME_DIR/.local/bin/ear"; chmod +x "$HOME_DIR/.local/bin/ear"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+test -f "$HOME_DIR/.local/bin/ear" || fail "unrelated file removed"
+rm "$HOME_DIR/.local/bin/ear"; ln -s /bin/sh "$HOME_DIR/.local/bin/ear"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+test -L "$HOME_DIR/.local/bin/ear" || fail "unrelated link removed"
+unset REUSE_HOME
+
+# 12. Flag conflicts
+run_install Linux x86_64 --cli-only --desktop-only
+expect_fail "cli+desktop" "cannot be combined"
+run_install Linux x86_64 --cli-only --uninstall
+expect_fail "cli+uninstall" "cannot be combined"
+run_install Linux x86_64 --desktop-only --uninstall
+expect_fail "desktop+uninstall" "cannot be combined"
+run_install Linux x86_64 --purge
+expect_fail "purge alone" "only works together with --uninstall"
 
 echo "PASS: install-sh.test.sh"
