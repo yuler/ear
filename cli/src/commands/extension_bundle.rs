@@ -139,6 +139,62 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Returns a hidden sibling path of dest_dir used for staging or backup.
+fn sibling_bundle_temp(dest_dir: &Path, label: &str) -> PathBuf {
+    let name = dest_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "bundle".to_string());
+    let parent = dest_dir
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    parent.join(format!(".{name}.{label}-{}", std::process::id()))
+}
+
+/// Moves staging_dir into dest_dir, keeping the previous dest_dir unless the swap succeeds.
+fn replace_bundle_dir(staging_dir: &Path, dest_dir: &Path) -> Result<(), String> {
+    if !dest_dir.exists() {
+        return fs::rename(staging_dir, dest_dir).map_err(|e| {
+            format!(
+                "Failed to move staged extension {} -> {}: {e}",
+                staging_dir.display(),
+                dest_dir.display()
+            )
+        });
+    }
+
+    let backup_dir = sibling_bundle_temp(dest_dir, "backup");
+    let _ = fs::remove_dir_all(&backup_dir);
+    fs::rename(dest_dir, &backup_dir).map_err(|e| {
+        format!(
+            "Failed to move previous extension {} aside: {e}",
+            dest_dir.display()
+        )
+    })?;
+
+    match fs::rename(staging_dir, dest_dir) {
+        Ok(()) => {
+            let _ = fs::remove_dir_all(&backup_dir);
+            Ok(())
+        }
+        Err(e) => {
+            if let Err(restore_err) = fs::rename(&backup_dir, dest_dir) {
+                return Err(format!(
+                    "Failed to install staged extension {}: {e}; also failed to restore previous extension from {}: {restore_err}",
+                    staging_dir.display(),
+                    backup_dir.display()
+                ));
+            }
+            Err(format!(
+                "Failed to install staged extension {} -> {}: {e}",
+                staging_dir.display(),
+                dest_dir.display()
+            ))
+        }
+    }
+}
+
 pub fn download_and_unpack_extension(
     kind: &str,
     version_tag: Option<&str>,
@@ -178,10 +234,21 @@ pub fn download_and_unpack_extension(
     }
 
     let dest_dir = extension_bundle_dir(kind)?;
-    let _ = fs::remove_dir_all(&dest_dir);
-    let copy_res = copy_dir_recursive(&unpacked_dir, &dest_dir);
+    // Stage next to dest_dir so the final swap is a same-filesystem rename and a
+    // failed copy leaves the previously installed extension untouched.
+    let staging_dir = sibling_bundle_temp(&dest_dir, "staging");
+    let _ = fs::remove_dir_all(&staging_dir);
+    let copy_res = copy_dir_recursive(&unpacked_dir, &staging_dir);
     let _ = fs::remove_dir_all(&tmp_dir);
-    copy_res?;
+    if let Err(err) = copy_res {
+        let _ = fs::remove_dir_all(&staging_dir);
+        return Err(err);
+    }
+
+    if let Err(err) = replace_bundle_dir(&staging_dir, &dest_dir) {
+        let _ = fs::remove_dir_all(&staging_dir);
+        return Err(err);
+    }
 
     Ok(BundleInstallResult {
         kind: kind.to_string(),
@@ -199,6 +266,66 @@ mod tests {
         let tag = parse_latest_tag_from_json(r#"{"tag_name": "v0.4.2", "name": "v0.4.2"}"#).unwrap();
         assert_eq!(tag, "v0.4.2");
         assert!(parse_latest_tag_from_json(r#"{"name":"missing"}"#).is_err());
+    }
+
+    fn temp_root(label: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "ear_bundle_{label}_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn test_replace_bundle_dir_swaps_in_staging() {
+        let root = temp_root("swap");
+        let dest = root.join("chrome");
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join("manifest.json"), "old").unwrap();
+        let staging = sibling_bundle_temp(&dest, "staging");
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join("manifest.json"), "new").unwrap();
+
+        replace_bundle_dir(&staging, &dest).unwrap();
+
+        assert_eq!(fs::read_to_string(dest.join("manifest.json")).unwrap(), "new");
+        assert!(!staging.exists());
+        assert!(!sibling_bundle_temp(&dest, "backup").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_replace_bundle_dir_installs_when_dest_missing() {
+        let root = temp_root("fresh");
+        let dest = root.join("chrome");
+        let staging = sibling_bundle_temp(&dest, "staging");
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join("manifest.json"), "new").unwrap();
+
+        replace_bundle_dir(&staging, &dest).unwrap();
+
+        assert_eq!(fs::read_to_string(dest.join("manifest.json")).unwrap(), "new");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_replace_bundle_dir_keeps_previous_when_staging_missing() {
+        let root = temp_root("keep");
+        let dest = root.join("chrome");
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join("manifest.json"), "old").unwrap();
+        let staging = sibling_bundle_temp(&dest, "staging");
+
+        assert!(replace_bundle_dir(&staging, &dest).is_err());
+
+        assert_eq!(fs::read_to_string(dest.join("manifest.json")).unwrap(), "old");
+        assert!(!sibling_bundle_temp(&dest, "backup").exists());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
