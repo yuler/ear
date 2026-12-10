@@ -3,9 +3,11 @@ import { normalizeEntry, pruneMissingPaths } from "./index";
 import { backfillVideoDimensions, needsDimensionProbe } from "./probe";
 import type { LibraryEntry } from "./types";
 import {
+  EXTERNAL_DOWNLOAD_FRESH_MS,
   formatEta,
   formatSizeProgress,
   formatSpeed,
+  isActiveExternalDownload,
   MAX_AUDIO_WRITE_BYTES,
 } from "./download";
 import {
@@ -191,4 +193,32 @@ test("backfillVideoDimensions probes only legacy local videos missing dimensions
     },
   );
   expect(second).toEqual({});
+});
+
+test("normalizeEntry preserves download source and isActiveExternalDownload checks freshness", () => {
+  const now = 1_000_000;
+  const freshExt = normalizeEntry({
+    videoId: "1f-dOiTSUAI",
+    state: "downloading",
+    source: "extension",
+    updatedAt: now - 1_000,
+  });
+  expect(freshExt.source).toBe("extension");
+  expect(isActiveExternalDownload(freshExt, now)).toBe(true);
+
+  const staleExt = normalizeEntry({
+    videoId: "1f-dOiTSUAI",
+    state: "downloading",
+    source: "extension",
+    updatedAt: now - EXTERNAL_DOWNLOAD_FRESH_MS - 1,
+  });
+  expect(isActiveExternalDownload(staleExt, now)).toBe(false);
+
+  const readyExt = normalizeEntry({
+    videoId: "1f-dOiTSUAI",
+    state: "ready",
+    source: "extension",
+    updatedAt: now - 500,
+  });
+  expect(isActiveExternalDownload(readyExt, now)).toBe(false);
 });

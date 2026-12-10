@@ -6,6 +6,9 @@ export type LibraryEntryState =
   | "ready"
   | "error";
 
+/** Client that initiated the download (for lock & UI attribution). */
+export type DownloadSource = "desktop" | "extension" | "cli";
+
 export type DownloadStage =
   | "starting"
   | "downloading"
@@ -28,6 +31,7 @@ export type DownloadTaskProgress = {
   totalBytes: number;
   speedBps: number;
   etaSeconds: number | null;
+  source?: DownloadSource | string | null;
   error?: string | null;
 };
 
@@ -79,6 +83,8 @@ export type LibraryEntry = {
   etaSeconds?: number | null;
   /** Why media was not saved, or parse/download error detail. */
   note: string | null;
+  /** Client that initiated this download (e.g. "desktop", "extension", "cli"). */
+  source?: DownloadSource | string | null;
   createdAt: number;
   updatedAt: number;
 };

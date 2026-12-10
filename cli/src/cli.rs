@@ -144,6 +144,23 @@ impl QualityArg {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum DownloadSourceArg {
+    Cli,
+    Desktop,
+    Extension,
+}
+
+impl DownloadSourceArg {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DownloadSourceArg::Cli => "cli",
+            DownloadSourceArg::Desktop => "desktop",
+            DownloadSourceArg::Extension => "extension",
+        }
+    }
+}
+
 #[derive(Debug, Args)]
 pub struct DownloadArgs {
     /// YouTube video URL or 11-character video ID
@@ -185,6 +202,10 @@ pub struct DownloadArgs {
     /// Pre-resolved direct audio stream URL (internal client flag)
     #[arg(long, hide = true)]
     pub audio_url: Option<String>,
+
+    /// Initiating client source for lock & library metadata (internal client flag)
+    #[arg(long, value_enum, default_value_t = DownloadSourceArg::Cli, hide = true)]
+    pub source: DownloadSourceArg,
 }
 
 #[derive(Debug, Args)]

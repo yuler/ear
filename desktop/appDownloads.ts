@@ -1,6 +1,6 @@
 import { signal, type Signal } from "nsh";
 import { pickDefaultTrack } from "./appPreview";
-import { downloadLesson } from "./library/download";
+import { downloadLesson, isActiveExternalDownload } from "./library/download";
 import {
   deleteEntry,
   listEntriesSafe,
@@ -62,6 +62,7 @@ function entryAsTask(e: LibraryEntry): DownloadTaskProgress {
     totalBytes: e.sizeBytes ?? 0,
     speedBps: e.speedBps ?? 0,
     etaSeconds: e.etaSeconds ?? null,
+    source: e.source ?? null,
     error: e.note ?? null,
   };
 }
@@ -121,7 +122,7 @@ export function createDownloadController(deps: {
     });
     const ctrl = existingCtrl ?? new AbortController();
     controllers.set(vid, ctrl);
-    const { entry, audioNote } = await downloadLesson(lesson, {
+    const { entry, audioNote, alreadyInProgress } = await downloadLesson(lesson, {
       fetchImpl: hostFetch,
       downloadFolder: settings().downloadFolder,
       qualityId,
@@ -134,6 +135,12 @@ export function createDownloadController(deps: {
     });
     if (controllers.get(vid) === ctrl) controllers.delete(vid);
     if (cancelled.has(vid)) return;
+
+    if (alreadyInProgress) {
+      setTask(vid, null);
+      await refresh();
+      return;
+    }
 
     if (entry.state === "paused") {
       patchTask(vid, { stage: "paused", speedBps: 0, etaSeconds: null });
@@ -201,6 +208,12 @@ export function createDownloadController(deps: {
   };
 
   const start = (req: DownloadRequest) => {
+    const activeExternal = deps
+      .savedEntries()
+      .find((e) => e.videoId === req.videoId && isActiveExternalDownload(e));
+    if (activeExternal) {
+      return refresh();
+    }
     cancelled.delete(req.videoId);
     return guarded(req.videoId, async () => {
       const ctrl = new AbortController();

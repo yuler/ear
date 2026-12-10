@@ -109,6 +109,8 @@ pub struct LibraryEntrySync {
     pub speed_bps: Option<u64>,
     pub eta_seconds: Option<u64>,
     pub note: Option<String>,
+    #[serde(default)]
+    pub source: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
 }
@@ -161,6 +163,7 @@ impl LibraryEntrySync {
             speed_bps: Some(0),
             eta_seconds: None,
             note: None,
+            source: None,
             created_at: now,
             updated_at: now,
         }
@@ -249,44 +252,62 @@ pub fn sync_entry_error(library_dir: &Path, video_id: &str, note: &str) {
     }
 }
 
-pub fn sync_entry_ready(
-    library_dir: &Path,
-    video_id: &str,
-    final_media_path: &Path,
-    captions_path: Option<&str>,
-    final_size: u64,
-    is_audio: bool,
-    video_dimensions: Option<(u32, u32)>,
-) {
-    let path = LibraryEntrySync::entry_file(library_dir, video_id);
-    if let Some(mut entry) = fs::read_to_string(&path)
-        .ok()
-        .and_then(|c| serde_json::from_str::<LibraryEntrySync>(&c).ok())
-    {
-        entry.state = "ready".to_string();
-        entry.size_bytes = Some(final_size);
-        entry.downloaded_bytes = Some(final_size);
-        entry.percent = Some(100.0);
-        entry.speed_bps = Some(0);
-        entry.eta_seconds = Some(0);
-        entry.note = None;
-        if is_audio {
-            entry.audio_path = Some(final_media_path.to_string_lossy().to_string());
-        } else {
-            entry.video_path = Some(final_media_path.to_string_lossy().to_string());
-            if let Some((w, h)) = video_dimensions {
-                entry.video_width = Some(w);
-                entry.video_height = Some(h);
-            }
-        }
-        if let Some(cp) = captions_path {
-            entry.captions_path = Some(cp.to_string());
-        }
-        let _ = entry.save(library_dir);
+pub struct ReadyEntryParams<'a> {
+    pub library_dir: &'a Path,
+    pub video_id: &'a str,
+    pub title: &'a str,
+    pub quality: &'a str,
+    pub thumbnail_url: Option<String>,
+    pub source: Option<&'a str>,
+    pub final_media_path: &'a Path,
+    pub captions_path: Option<&'a str>,
+    pub final_size: u64,
+    pub is_audio: bool,
+    pub video_dimensions: Option<(u32, u32)>,
+}
 
-        let media_str = final_media_path.to_string_lossy();
-        append_to_archive(library_dir, video_id, Some(&media_str), captions_path);
+pub fn sync_entry_ready(params: ReadyEntryParams<'_>) {
+    let mut entry = LibraryEntrySync::load_or_new(
+        params.library_dir,
+        params.video_id,
+        params.title,
+        params.quality,
+        params.thumbnail_url,
+    );
+    if !params.title.is_empty() && (entry.title.is_empty() || entry.title == params.video_id) {
+        entry.title = params.title.to_string();
     }
+    entry.state = "ready".to_string();
+    entry.size_bytes = Some(params.final_size);
+    entry.downloaded_bytes = Some(params.final_size);
+    entry.percent = Some(100.0);
+    entry.speed_bps = Some(0);
+    entry.eta_seconds = Some(0);
+    entry.note = None;
+    if let Some(src) = params.source {
+        entry.source = Some(src.to_string());
+    }
+    if params.is_audio {
+        entry.audio_path = Some(params.final_media_path.to_string_lossy().to_string());
+    } else {
+        entry.video_path = Some(params.final_media_path.to_string_lossy().to_string());
+        if let Some((w, h)) = params.video_dimensions {
+            entry.video_width = Some(w);
+            entry.video_height = Some(h);
+        }
+    }
+    if let Some(cp) = params.captions_path {
+        entry.captions_path = Some(cp.to_string());
+    }
+    let _ = entry.save(params.library_dir);
+
+    let media_str = params.final_media_path.to_string_lossy();
+    append_to_archive(
+        params.library_dir,
+        params.video_id,
+        Some(&media_str),
+        params.captions_path,
+    );
 }
 
 pub fn select_best_caption_track(tracks: &[CaptionTrackInfo], title: &str) -> Option<CaptionTrackInfo> {
@@ -619,6 +640,43 @@ mod tests {
         assert_eq!(matched.base_url, "https://example.com/manual-en");
         // The fallback selector still picks a track when the preferred one is missing.
         assert!(select_caption_track(&tracks, "Title", Some("ja:manual")).is_some());
+    }
+
+    #[test]
+    fn test_sync_entry_ready_creates_entry_when_missing() {
+        let temp_dir = std::env::temp_dir().join(format!("ear_sync_ready_missing_{}", now_millis()));
+        fs::create_dir_all(&temp_dir).unwrap();
+        let media = temp_dir.join("1f-dOiTSUAI.mp4");
+        fs::write(&media, b"mp4").unwrap();
+
+        sync_entry_ready(ReadyEntryParams {
+            library_dir: &temp_dir,
+            video_id: "1f-dOiTSUAI",
+            title: "Cozy Weekend Vlog",
+            quality: "480p",
+            thumbnail_url: None,
+            source: Some("extension"),
+            final_media_path: &media,
+            captions_path: None,
+            final_size: 12345,
+            is_audio: false,
+            video_dimensions: Some((854, 480)),
+        });
+
+        let saved_raw = fs::read_to_string(LibraryEntrySync::entry_file(&temp_dir, "1f-dOiTSUAI"))
+            .expect("entry json must be created even if missing beforehand");
+        let saved: LibraryEntrySync = serde_json::from_str(&saved_raw).unwrap();
+        assert_eq!(saved.state, "ready");
+        assert_eq!(saved.title, "Cozy Weekend Vlog");
+        assert_eq!(saved.source.as_deref(), Some("extension"));
+        assert_eq!(saved.video_width, Some(854));
+        assert_eq!(saved.video_height, Some(480));
+        assert_eq!(saved.size_bytes, Some(12345));
+
+        let archive = fs::read_to_string(temp_dir.join("archive.jsonl")).unwrap();
+        assert!(archive.contains("1f-dOiTSUAI"));
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }
 

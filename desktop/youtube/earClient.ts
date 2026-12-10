@@ -28,6 +28,7 @@ export type EarDownloadParams = {
   libraryDir?: string | null;
   noLibrarySync?: boolean;
   noCaptions?: boolean;
+  source?: "desktop" | "extension" | "cli";
   signal?: AbortSignal;
   onProgress?: (ev: DownloadProgressEvent) => void;
 };
@@ -96,6 +97,30 @@ class EarApplicationError extends Error {
     super(message);
     this.name = "EarApplicationError";
   }
+}
+
+export class DownloadAlreadyInProgressError extends EarApplicationError {
+  readonly holderSource: string | null;
+  readonly holderPid: number | null;
+
+  constructor(
+    message: string,
+    holderSource: string | null = null,
+    holderPid: number | null = null,
+  ) {
+    super(message);
+    this.name = "DownloadAlreadyInProgressError";
+    this.holderSource = holderSource;
+    this.holderPid = holderPid;
+  }
+}
+
+export function isDownloadAlreadyInProgressError(
+  err: unknown,
+): err is DownloadAlreadyInProgressError {
+  if (err instanceof DownloadAlreadyInProgressError) return true;
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return msg.toLowerCase().includes("already in progress");
 }
 
 /**
@@ -410,6 +435,8 @@ export async function earDownload(
   if (noLibrarySync) args.push("--no-library-sync");
   const noCaptions = params.noCaptions ?? true;
   if (noCaptions) args.push("--no-captions");
+  const source = params.source ?? "desktop";
+  args.push("--source", source);
 
   let lastErr = "ear binary not available";
 
@@ -430,6 +457,9 @@ export async function earDownload(
           let doneWidth: number | null = null;
           let doneHeight: number | null = null;
           let errMsg: string | null = null;
+          let errCode: string | null = null;
+          let errHolderSource: string | null = null;
+          let errHolderPid: number | null = null;
           let settled = false;
 
           const child = spawnEar(bin, args);
@@ -471,6 +501,9 @@ export async function earDownload(
                 path?: string;
                 videoWidth?: number | null;
                 videoHeight?: number | null;
+                code?: string;
+                holderSource?: string | null;
+                holderPid?: number | null;
                 message?: string;
               };
               if (msg.type === "progress") {
@@ -494,6 +527,15 @@ export async function earDownload(
                 }
               } else if (msg.type === "error") {
                 errMsg = msg.message ?? "ear download error";
+                if (typeof msg.code === "string" && msg.code) {
+                  errCode = msg.code;
+                }
+                if (typeof msg.holderSource === "string" && msg.holderSource) {
+                  errHolderSource = msg.holderSource;
+                }
+                if (typeof msg.holderPid === "number") {
+                  errHolderPid = msg.holderPid;
+                }
               }
             } catch {
               // ignore non-json
@@ -515,7 +557,20 @@ export async function earDownload(
                   : {}),
               });
             } else if (errMsg) {
-              reject(new EarApplicationError(errMsg));
+              if (
+                errCode === "already_in_progress" ||
+                errMsg.toLowerCase().includes("already in progress")
+              ) {
+                reject(
+                  new DownloadAlreadyInProgressError(
+                    errMsg,
+                    errHolderSource,
+                    errHolderPid,
+                  ),
+                );
+              } else {
+                reject(new EarApplicationError(errMsg));
+              }
             } else {
               reject(
                 new Error(

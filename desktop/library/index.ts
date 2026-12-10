@@ -115,6 +115,7 @@ export function normalizeEntry(raw: Partial<LibraryEntry> & { videoId: string })
     etaSeconds:
       typeof raw.etaSeconds === "number" ? raw.etaSeconds : null,
     note: typeof raw.note === "string" ? raw.note : null,
+    source: typeof raw.source === "string" && raw.source ? raw.source : null,
     createdAt: typeof raw.createdAt === "number" ? raw.createdAt : now,
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : now,
   };
