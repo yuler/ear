@@ -1,0 +1,599 @@
+/* Ear Browser Extension — Final Single-Column Prototype (Player Control Bar Split Pill) */
+
+body {
+  --pri: #2f7cf6;
+  --pri-fg: #ffffff;
+  --acc: rgba(47, 124, 246, 0.22);
+  --acc-fg: #7cb2ff;
+  --ready: #86b896;
+  --ready-soft: #14201a;
+  --amber: #e2a94b;
+  --amber-soft: #241d11;
+  --yt-bg: #0f0f0f;
+  --yt-card: #181818;
+  --yt-pill: #272727;
+  --yt-line: #2a2a2a;
+  --yt-fg: #f1f1f1;
+  --yt-dim: #aaaaaa;
+  --chrome-bg: #1c1c1e;
+  --chrome-bar: #28282b;
+  --pop-bg: #141414;
+  --pop-well: #1d1d20;
+  --pop-line: #2e2e32;
+}
+
+body.light {
+  --pri: #2f7cf6;
+  --pri-fg: #ffffff;
+  --acc: rgba(47, 124, 246, 0.12);
+  --acc-fg: #1d64d8;
+  --ready: #3f7a52;
+  --ready-soft: #edf3ee;
+  --amber: #b4781f;
+  --amber-soft: #f8f0e2;
+  --yt-bg: #ffffff;
+  --yt-card: #f6f6f7;
+  --yt-pill: #f2f2f2;
+  --yt-line: #e5e5e5;
+  --yt-fg: #0f0f0f;
+  --yt-dim: #606060;
+  --chrome-bg: #e7e7ec;
+  --chrome-bar: #ffffff;
+  --pop-bg: #ffffff;
+  --pop-well: #f4f4f5;
+  --pop-line: #e4e4e7;
+}
+
+/* ---------- Browser Window Frame ---------- */
+.browser {
+  width: 860px;
+  height: 550px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--yt-bg);
+  box-shadow: 0 0 0 1px var(--line-strong), 0 22px 54px var(--shadow);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.chrome-top {
+  height: 36px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--yt-line);
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.dots { display: flex; gap: 6px; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); display: block; }
+
+.url-bar {
+  flex: 1;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--chrome-bar);
+  border: 1px solid var(--yt-line);
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--yt-dim);
+  font-family: var(--mono);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.url-bar .yt-dot { width: 7px; height: 7px; border-radius: 2px; background: #ff0033; flex: none; }
+.url-bar b { color: var(--yt-fg); font-weight: 500; }
+
+.ext-tray { display: flex; align-items: center; gap: 6px; flex: none; }
+
+.ext-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  position: relative;
+}
+
+.ext-icon.muted { background: var(--yt-pill); color: var(--yt-dim); }
+.ext-icon.active {
+  background: var(--pri);
+  color: #fff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pri) 35%, transparent);
+}
+.ext-icon.active::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  border: 1.5px solid var(--chrome-bg);
+}
+.ext-icon.warn::after { background: var(--amber); }
+
+.ext-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 700;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #111827;
+  color: #7cb2ff;
+  border: 1px solid var(--pri);
+}
+
+/* ---------- YouTube Page Shell ---------- */
+.yt-page {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 205px;
+  gap: 16px;
+  padding: 14px 18px;
+  background: var(--yt-bg);
+  position: relative;
+  overflow: hidden;
+}
+
+.yt-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+.yt-player {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1b2230 0%, #101319 60%, #1a1f2b 100%);
+  border: 1px solid var(--yt-line);
+  position: relative;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.yt-play-mark {
+  width: 44px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 13px;
+}
+
+/* ---------- YouTube Bottom Control Bar (.ytp-chrome-bottom) ---------- */
+.ytp-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18px 10px 7px;
+  border-radius: 0 0 10px 10px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.48) 62%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ytp-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+}
+
+.ytp-progress i { display: block; width: 34%; height: 100%; background: #ff0033; }
+
+.ytp-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 30px;
+}
+
+.ytp-left, .ytp-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ytp-btn {
+  height: 26px;
+  min-width: 24px;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.ytp-time {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.82);
+  margin-left: 4px;
+}
+
+.ytp-cc {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  border-radius: 3px;
+  padding: 1px 4px;
+  line-height: 1.1;
+  color: #fff;
+}
+
+/* ---------- Compact Ear Split Pill inside .ytp-right-controls ---------- */
+.ear-ctrl-split {
+  display: inline-flex;
+  align-items: stretch;
+  height: 26px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--pri);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 0 0 1.5px rgba(124, 178, 255, 0.45), 0 4px 12px rgba(47, 124, 246, 0.42);
+  overflow: hidden;
+  white-space: nowrap;
+  position: relative;
+}
+
+.ear-ctrl-split.warn {
+  background: var(--amber);
+  color: #111;
+  box-shadow: 0 0 0 1.5px rgba(226, 169, 75, 0.45);
+}
+
+.ear-ctrl-split.progress {
+  background: color-mix(in srgb, var(--pri) 28%, #0f172a);
+  border: 1px solid var(--pri);
+}
+
+.ear-ctrl-split.progress .fill {
+  position: absolute;
+  inset: 0;
+  width: 64%;
+  background: var(--pri);
+  z-index: 0;
+}
+
+.ear-ctrl-split.progress > span { position: relative; z-index: 1; }
+
+.ear-ctrl-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 9px;
+}
+
+.ear-ctrl-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: 9.5px;
+}
+
+.ear-ctrl-split.open .ear-ctrl-arrow { background: rgba(0, 0, 0, 0.24); }
+
+/* ---------- YouTube Metadata & Sidebar ---------- */
+.yt-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--yt-fg);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.yt-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.yt-channel { display: flex; align-items: center; gap: 8px; }
+.yt-avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--yt-pill); border: 1px solid var(--yt-line); }
+.yt-ch-lines { display: flex; flex-direction: column; gap: 4px; }
+
+.bar { height: 7px; border-radius: 4px; background: var(--yt-pill); }
+.bar.w80 { width: 80px; }
+.bar.w56 { width: 56px; opacity: 0.65; }
+.bar.w110 { width: 110px; }
+.bar.w140 { width: 140px; }
+
+.yt-actions { display: flex; align-items: center; gap: 6px; }
+.yt-pill {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--yt-pill);
+  color: var(--yt-fg);
+  font-size: 11px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.yt-desc {
+  border-radius: 10px;
+  background: var(--yt-card);
+  border: 1px solid var(--yt-line);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.yt-side { display: flex; flex-direction: column; gap: 10px; }
+.yt-rec { display: flex; gap: 8px; }
+.yt-rec-thumb { width: 88px; height: 50px; border-radius: 6px; background: var(--yt-card); border: 1px solid var(--yt-line); flex: none; }
+.yt-rec-meta { flex: 1; display: flex; flex-direction: column; gap: 5px; padding-top: 2px; }
+
+/* ---------- Ear Popover Card (opens upward above control bar) ---------- */
+.ear-pop {
+  width: 344px;
+  border-radius: 12px;
+  background: var(--pop-bg);
+  border: 1px solid var(--pop-line);
+  box-shadow: 0 16px 40px var(--shadow), 0 0 0 1px color-mix(in srgb, var(--pri) 24%, transparent);
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: var(--yt-fg);
+  position: absolute;
+  z-index: 16;
+}
+
+.pop-up-ctrl {
+  right: 8px;
+  bottom: 44px;
+}
+
+.pop-toolbar {
+  top: 42px;
+  right: 12px;
+}
+
+.pop-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; color: var(--yt-dim); }
+.pop-head-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+.badge-mono {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--pop-well);
+  color: var(--yt-dim);
+}
+
+.badge-cli {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ready-soft);
+  color: var(--ready);
+  font-weight: 600;
+}
+
+.badge-cli.warn { background: var(--amber-soft); color: var(--amber); }
+
+.pop-video { display: flex; gap: 9px; align-items: flex-start; }
+.pop-thumb {
+  width: 82px;
+  height: 46px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #24324a, #121722);
+  border: 1px solid var(--pop-line);
+  position: relative;
+  flex: none;
+}
+.pop-thumb i {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 9px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+}
+
+.pop-vmeta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pop-vtitle {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.28;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pop-vsub { font-size: 10px; color: var(--yt-dim); }
+
+.pop-sec { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--pop-line); padding-top: 7px; }
+.pop-label { font-size: 10px; font-weight: 600; color: var(--yt-dim); display: flex; justify-content: space-between; }
+.pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.opt-pill {
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--pop-well);
+  border: 1px solid var(--pop-line);
+  color: var(--yt-fg);
+  font-family: var(--mono);
+}
+
+.opt-pill.sel {
+  background: var(--acc);
+  border-color: var(--pri);
+  color: var(--acc-fg);
+  font-weight: 600;
+}
+
+.opt-pill .tag { font-family: var(--sans); font-size: 9.5px; opacity: 0.8; margin-left: 3px; }
+
+.pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 3px; }
+.chk-default { font-size: 10.5px; color: var(--yt-dim); display: flex; align-items: center; gap: 5px; }
+.chk-box { width: 12px; height: 12px; border-radius: 3px; background: var(--pri); color: #fff; font-size: 9px; display: grid; place-items: center; }
+
+.btn-pri {
+  height: 27px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: var(--pri);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 0 12px rgba(47, 124, 246, 0.35);
+}
+
+.btn-sec {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--pop-well);
+  border: 1px solid var(--pop-line);
+  color: var(--yt-fg);
+  font-size: 10.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.prog-track { height: 6px; border-radius: 999px; background: var(--pop-well); overflow: hidden; }
+.prog-track i { display: block; width: 64%; height: 100%; background: var(--pri); border-radius: 999px; }
+.prog-meta { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--yt-dim); }
+
+.done-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--ready-soft);
+  color: var(--ready);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cmd-box {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: var(--pop-well);
+  border: 1px solid var(--pop-line);
+  color: var(--yt-fg);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ---------- Numbered Annotations ---------- */
+.anno {
+  position: absolute;
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 10.5px;
+  font-weight: 500;
+  box-shadow: 0 0 0 2px var(--bg), 0 4px 14px var(--shadow);
+}
+
+/* Pins near the right edge unfold leftwards so the text stays inside the frame. */
+.anno.r {
+  flex-direction: row-reverse;
+}
+
+.anno.r::after {
+  padding: 0;
+}
+
+.anno.on,
+.inline-notes .anno {
+  box-shadow: 0 0 0 1px var(--pri), 0 4px 14px var(--shadow);
+}
+
+.anno.r.on::after,
+.inline-notes .anno.r::after {
+  padding: 0 6px 0 10px;
+}
+
+.frame-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 860px;
+}
+
+.frame-col .note {
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--dim);
+}
+
+.frame-col .note li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.frame-col .note b {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pri);
+  color: #fff;
+  font-size: 10px;
+  display: inline-grid;
+  place-items: center;
+  transform: translateY(-1px);
+}
+
+.anno b {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--pri);
+  color: #fff;
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
