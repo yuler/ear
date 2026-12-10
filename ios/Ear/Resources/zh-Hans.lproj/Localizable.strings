@@ -75,6 +75,7 @@
 "no_videos_yet" = "Mac 上还没有视频";
 "note" = "笔记";
 "note_placeholder" = "记录这句的生词、连读或理解…";
+"next_sentence" = "下一句";
 "ns_camera_usage_description" = "Ear 使用相机扫描桌面端 Ear 显示的配对二维码。";
 "ns_local_network_usage_description" = "Ear 通过同一 Wi-Fi 连接电脑上的 Ear，镜像已下载的视频与字幕，供离线精听。";
 "offline_badge" = "离线";
@@ -106,6 +107,7 @@
 "pill_offline" = "电脑离线";
 "pill_watched" = "学到 %lld%%";
 "play" = "播放";
+"previous_sentence" = "上一句";
 "prioritize_sync" = "优先镜像";
 "pull_or_tap_refresh" = "下拉或点此刷新";
 "quality" = "画质";

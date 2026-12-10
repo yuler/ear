@@ -68,7 +68,7 @@ struct VideoStageBottomBar: View {
 
                 Spacer(minLength: 0)
 
-                if !isFullscreen && showSubtitles && hasSentences {
+                if !isFullscreen && (!showSubtitles || hasSentences) {
                     barButton(
                         icon: maskAll ? "eye.slash.fill" : "eye.fill",
                         active: maskAll,

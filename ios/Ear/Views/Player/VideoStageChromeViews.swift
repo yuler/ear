@@ -248,7 +248,7 @@ struct VideoStageCenterControls: View {
                 secondaryButton(
                     icon: "backward.end.fill",
                     size: secondarySize,
-                    label: copy.back,
+                    label: copy.previousSentence,
                     action: onPrevSentence
                 )
             }
@@ -274,7 +274,7 @@ struct VideoStageCenterControls: View {
                 secondaryButton(
                     icon: "forward.end.fill",
                     size: secondarySize,
-                    label: copy.play,
+                    label: copy.nextSentence,
                     action: onNextSentence
                 )
             }

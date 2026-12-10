@@ -204,6 +204,8 @@ public struct AppCopy: Sendable {
     public var mute: String { t("mute") }
     public var unmute: String { t("unmute") }
     public var repeatSentence: String { t("repeat_sentence") }
+    public var previousSentence: String { t("previous_sentence") }
+    public var nextSentence: String { t("next_sentence") }
     public var revealSentence: String { t("reveal_sentence") }
     public var hideSentence: String { t("hide_sentence") }
     public var copy: String { t("copy") }
