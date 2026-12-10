@@ -132,8 +132,9 @@ done
 
 codesign --verify --deep --strict --verbose=2 "$APP"
 
+# --norsrc --noextattr: keep AppleDouble ._* files out of the zip; unzip would put them in the bundle.
 rm -f "$ZIP"
-ditto -c -k --keepParent "$APP" "$ZIP"
+ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
 
 submit_json="$WORK/notary.json"
 if ! xcrun notarytool submit "$ZIP" \
@@ -160,6 +161,6 @@ fi
 xcrun stapler staple "$APP"
 xcrun stapler validate "$APP"
 rm -f "$ZIP"
-ditto -c -k --keepParent "$APP" "$ZIP"
+ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
 test -s "$ZIP"
 echo "Notarized and stapled: $ZIP"

@@ -119,9 +119,10 @@ link_cli() {
 
 install_macos() {
   asset="Ear-${VERSION}-macos-aarch64.zip"
-  need_cmd unzip
+  need_cmd ditto
   download_asset "$BASE_URL" "$asset"
-  unzip -q "${TMPDIR_EAR}/${asset}" -d "${TMPDIR_EAR}/extract"
+  # ditto, not unzip: unzip writes AppleDouble ._* entries as real files and breaks the code signature.
+  ditto -x -k "${TMPDIR_EAR}/${asset}" "${TMPDIR_EAR}/extract"
   [ -d "${TMPDIR_EAR}/extract/Ear.app" ] || err "Ear.app not found inside ${asset}"
 
   target_dir="$APP_DIR"
