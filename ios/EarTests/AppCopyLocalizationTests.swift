@@ -15,6 +15,9 @@ final class AppCopyLocalizationTests: XCTestCase {
 
         XCTAssertEqual(zh.settingsTitle, "设置")
         XCTAssertEqual(en.settingsTitle, "Settings")
+
+        XCTAssertEqual(zh.upNextTitle, "接下来播放")
+        XCTAssertEqual(en.upNextTitle, "Up Next")
     }
 
     func testFormattedStringsInterpolate() {

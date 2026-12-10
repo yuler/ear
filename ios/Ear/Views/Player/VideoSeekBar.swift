@@ -8,6 +8,7 @@ struct VideoSeekBar: View {
     let showSentencePreview: Bool
     let brandColor: Color
     let onSeek: (Double) -> Void
+    var onScrubbingChanged: (Bool) -> Void = { _ in }
 
     @State private var isDragging = false
     @State private var dragRatio: Double = 0
@@ -59,6 +60,7 @@ struct VideoSeekBar: View {
                         dragRatio = r
                         let targetSec = r * dur
                         if started {
+                            onScrubbingChanged(true)
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             lastSentenceIndex = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: targetSec)
                         } else if !sentences.isEmpty {
@@ -75,6 +77,7 @@ struct VideoSeekBar: View {
                         isDragging = false
                         lastSentenceIndex = nil
                         onSeek(r * dur)
+                        onScrubbingChanged(false)
                     }
             )
         }

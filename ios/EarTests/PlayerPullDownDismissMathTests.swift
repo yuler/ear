@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Ear
 
@@ -81,5 +82,16 @@ final class PlayerPullDownDismissMathTests: XCTestCase {
         XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: -10), 0, accuracy: 0.001)
         XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: 160, travelDistance: 320), 0.5, accuracy: 0.001)
         XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: 500, travelDistance: 320), 0.55, accuracy: 0.001)
+    }
+
+    func testEdgeToEdgeOffsetCancelsLeadingAndTopSafeArea() {
+        let portrait = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
+        XCTAssertEqual(PlayerPullDownDismissMath.edgeToEdgeOffset(for: portrait), CGSize(width: 0, height: -59))
+
+        let landscapeSymmetric = EdgeInsets(top: 0, leading: 59, bottom: 21, trailing: 59)
+        XCTAssertEqual(PlayerPullDownDismissMath.edgeToEdgeOffset(for: landscapeSymmetric), CGSize(width: -59, height: 0))
+
+        let landscapeAsymmetric = EdgeInsets(top: 0, leading: 59, bottom: 21, trailing: 0)
+        XCTAssertEqual(PlayerPullDownDismissMath.edgeToEdgeOffset(for: landscapeAsymmetric), CGSize(width: -59, height: 0))
     }
 }

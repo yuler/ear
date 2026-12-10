@@ -84,9 +84,12 @@ struct VideoStageTopBar: View {
     let onChangeSentenceLength: (SentenceLengthMode) -> Void
     let onOpenRawSubtitles: () -> Void
     let onOpenVideoInfo: () -> Void
+    let onBarInteraction: () -> Void
+    let onMenuTap: () -> Void
 
     var body: some View {
         let size = Self.glassButtonSize
+        let resolvedTopPad: CGFloat = isFullscreen ? topInset + 4 : max(0, topInset - 6)
 
         HStack(spacing: 12) {
             Button(action: onBack) {
@@ -97,7 +100,7 @@ struct VideoStageTopBar: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .modifier(PlayerTopGlassCircle())
+            .modifier(PlayerGlassCircle())
             .accessibilityLabel(isFullscreen ? copy.exitFullscreen : copy.back)
 
             Text(title)
@@ -111,8 +114,8 @@ struct VideoStageTopBar: View {
         }
         .padding(.leading, max(16, leadingInset + 12))
         .padding(.trailing, max(16, trailingInset + 12))
-        .padding(.top, topInset + 6)
-        .padding(.bottom, 14)
+        .padding(.top, resolvedTopPad)
+        .padding(.bottom, 12)
         .background {
             LinearGradient(
                 colors: [.black.opacity(0.76), .black.opacity(0.28), .clear],
@@ -120,6 +123,10 @@ struct VideoStageTopBar: View {
                 endPoint: .bottom
             )
             .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onBarInteraction()
         }
     }
 
@@ -210,12 +217,17 @@ struct VideoStageTopBar: View {
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
                 .contentShape(Circle())
-                .modifier(ConditionalPlayerTopGlassCircle(enabled: standaloneGlass))
+                .modifier(ConditionalPlayerGlassCircle(enabled: standaloneGlass))
         }
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                onMenuTap()
+            }
+        )
     }
 }
 
-private struct PlayerTopGlassCircle: ViewModifier {
+private struct PlayerGlassCircle: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
@@ -231,12 +243,12 @@ private struct PlayerTopGlassCircle: ViewModifier {
     }
 }
 
-private struct ConditionalPlayerTopGlassCircle: ViewModifier {
+private struct ConditionalPlayerGlassCircle: ViewModifier {
     let enabled: Bool
 
     func body(content: Content) -> some View {
         if enabled {
-            content.modifier(PlayerTopGlassCircle())
+            content.modifier(PlayerGlassCircle())
         } else {
             content
         }
@@ -290,10 +302,12 @@ struct VideoStageCenterControls: View {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                     .font((isFullscreen ? Font.title : Font.title2).weight(.semibold))
                     .foregroundStyle(.white)
+                    .offset(x: isPlaying ? 0 : 1.5)
                     .frame(width: playSize, height: playSize)
-                    .background(brandColor, in: Circle())
-                    .shadow(color: .black.opacity(0.38), radius: 10, y: 3)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .modifier(PlayerGlassCircle())
             .accessibilityLabel(isPlaying ? copy.pause : copy.play)
 
             if hasSentences {
@@ -313,9 +327,10 @@ struct VideoStageCenterControls: View {
                 .font((isFullscreen ? Font.body : Font.subheadline).weight(.semibold))
                 .foregroundStyle(.white.opacity(0.95))
                 .frame(width: size, height: size)
-                .background(.black.opacity(0.45), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.16), lineWidth: 0.75))
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .modifier(PlayerGlassCircle())
         .accessibilityLabel(label)
     }
 }

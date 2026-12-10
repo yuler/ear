@@ -8,6 +8,9 @@ struct VideoDetailStudioPane: View {
     let layout: PlayerLayout
     let safeAreaInsets: EdgeInsets
     let containerSize: CGSize
+    let item: MirrorItemView?
+    let upNextItems: [MirrorItemView]
+    let engine: MirrorEngine
     let mediaAspect: Double?
     let currentSentence: Sentence?
     let currentTokens: [String]
@@ -39,6 +42,7 @@ struct VideoDetailStudioPane: View {
     let onResizeStageChanged: (CGFloat) -> Void
     let onResizeStageEnded: (CGFloat) -> Void
     let onResizeStageReset: () -> Void
+    let onSelectVideo: (String) -> Void
 
     @State private var resizeStartHeight: CGFloat?
     @State private var isResizeActive = false
@@ -188,9 +192,16 @@ struct VideoDetailStudioPane: View {
                 transcriptStream
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(theme.ground)
+                NoCaptionsUpNextView(
+                    item: item,
+                    upNextItems: upNextItems,
+                    engine: engine,
+                    bottomInset: safeAreaInsets.bottom,
+                    theme: theme,
+                    copy: copy,
+                    onSelectVideo: onSelectVideo
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
@@ -259,7 +270,15 @@ struct VideoDetailStudioPane: View {
     @ViewBuilder
     private var transcriptOrEmpty: some View {
         if sentences.isEmpty {
-            ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
+            NoCaptionsUpNextView(
+                item: item,
+                upNextItems: upNextItems,
+                engine: engine,
+                bottomInset: safeAreaInsets.bottom,
+                theme: theme,
+                copy: copy,
+                onSelectVideo: onSelectVideo
+            )
         } else {
             transcriptStream
         }
@@ -367,6 +386,7 @@ struct VideoDetailSheetsModifier: ViewModifier {
     let rawCues: [CaptionCue]
     let sentences: [Sentence]
     let notes: [Int: String]
+    let appColorScheme: ColorScheme
     let copy: AppCopy
     @Binding var infoPresented: Bool
     @Binding var rawSubsPresented: Bool
@@ -378,10 +398,12 @@ struct VideoDetailSheetsModifier: ViewModifier {
             .sheet(isPresented: $infoPresented) {
                 if let item {
                     VideoInfoSheetView(item: item, captionTrack: captionTrack, mediaURL: mediaURL, copy: copy)
+                        .environment(\.colorScheme, appColorScheme)
                 }
             }
             .sheet(isPresented: $rawSubsPresented) {
                 RawSubtitlesSheetView(cues: rawCues, sentences: sentences, copy: copy)
+                    .environment(\.colorScheme, appColorScheme)
             }
             .sheet(item: $noteSheetSentence) { sentence in
                 NoteEditorSheetView(
@@ -391,6 +413,7 @@ struct VideoDetailSheetsModifier: ViewModifier {
                 ) { updated in
                     onSaveNote(sentence.index, updated)
                 }
+                .environment(\.colorScheme, appColorScheme)
             }
     }
 }

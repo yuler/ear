@@ -55,6 +55,12 @@ public enum PlayerPullDownDismissMath {
         let clamped = max(0, distance)
         return min(0.55, clamped / travelDistance)
     }
+
+    /// Offset required to align a full-bleed child inside a safe-area-inset GeometryReader
+    /// (whose origin sits at `(insets.leading, insets.top)`) to screen `(0, 0)`.
+    public static func edgeToEdgeOffset(for insets: EdgeInsets) -> CGSize {
+        CGSize(width: -insets.leading, height: -insets.top)
+    }
 }
 
 @MainActor
@@ -200,6 +206,13 @@ final class PlayerPresentationCoordinator {
             return
         }
 
+        // Switching directly to another video while player is already open: no bounce transition.
+        if selectedVideoId != nil && collapseProgress < 0.05 {
+            selectedVideoId = videoId
+            collapseProgress = 0
+            return
+        }
+
         collapseProgress = fromMiniPlayer ? 1.0 : 0.28
         selectedVideoId = videoId
         DispatchQueue.main.async { [weak self] in
@@ -247,8 +260,7 @@ struct PlayerOverlayContainer<Content: View>: View {
             let p = min(1, max(0, max(collapseProgress, pullDown.collapseProgress)))
             let fullH = max(1, geo.size.height + insets.top + insets.bottom)
             let fullW = max(1, geo.size.width + insets.leading + insets.trailing)
-            let alignX = (insets.trailing - insets.leading) * 0.5
-            let alignY = (insets.bottom - insets.top) * 0.5
+            let edgeOffset = PlayerPullDownDismissMath.edgeToEdgeOffset(for: insets)
             let miniBarHeight: CGFloat = 66
             let targetWidth = min(isRegularWidth ? 460 : fullW - 24, fullW - 24)
             let targetScale = max(0.18, min(0.85, min(targetWidth / fullW, miniBarHeight / fullH)))
@@ -266,7 +278,7 @@ struct PlayerOverlayContainer<Content: View>: View {
                 Color.black
                     .opacity(scrimOpacity)
                     .frame(width: fullW, height: fullH)
-                    .offset(x: alignX, y: alignY)
+                    .offset(x: edgeOffset.width, y: edgeOffset.height)
                     .allowsHitTesting(false)
 
                 content(insets)
@@ -274,7 +286,7 @@ struct PlayerOverlayContainer<Content: View>: View {
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     .shadow(color: .black.opacity(p > 0.01 ? 0.24 : 0), radius: 18, y: 8)
                     .scaleEffect(scale)
-                    .offset(x: alignX + offsetX, y: alignY + offsetY)
+                    .offset(x: edgeOffset.width + offsetX, y: edgeOffset.height + offsetY)
                     .opacity(opacity)
             }
             .allowsHitTesting(collapseProgress < 0.5)

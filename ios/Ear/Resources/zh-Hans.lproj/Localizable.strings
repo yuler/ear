@@ -179,3 +179,5 @@
 "exit_fullscreen" = "退出全屏";
 "speed_boost_2x" = "2x 快进中";
 "resize_video_handle" = "调节视频高度";
+"up_next" = "接下来播放";
+"up_next_empty" = "库中暂无其他已就绪视频";

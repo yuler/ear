@@ -8,6 +8,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
     var enabled: Bool = true
     var verticalPanEnabled: Bool = false
     var excludedPanFrame: CGRect = .zero
+    var excludedTouchFrames: [CGRect] = []
     let onSingleTap: () -> Void
     let onDoubleTap: (DoubleTapSeekZone, CGPoint) -> Void
     let onLongPressChanged: (Bool) -> Void
@@ -33,16 +34,19 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
         doubleTap.cancelsTouchesInView = false
+        doubleTap.delegate = context.coordinator
 
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
         singleTap.require(toFail: doubleTap)
         singleTap.cancelsTouchesInView = false
+        singleTap.delegate = context.coordinator
 
         let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
         longPress.minimumPressDuration = 0.35
         longPress.allowableMovement = 18
         longPress.cancelsTouchesInView = false
+        longPress.delegate = context.coordinator
 
         let verticalPan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleVerticalPan(_:)))
         verticalPan.maximumNumberOfTouches = 1
@@ -59,6 +63,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         context.coordinator.longPress = longPress
         context.coordinator.verticalPan = verticalPan
         context.coordinator.excludedPanFrame = excludedPanFrame
+        context.coordinator.excludedTouchFrames = excludedTouchFrames
         context.coordinator.setEnabled(enabled, verticalPanEnabled: verticalPanEnabled)
         return view
     }
@@ -71,6 +76,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         context.coordinator.onVerticalPanChanged = onVerticalPanChanged
         context.coordinator.onVerticalPanEnded = onVerticalPanEnded
         context.coordinator.excludedPanFrame = excludedPanFrame
+        context.coordinator.excludedTouchFrames = excludedTouchFrames
         context.coordinator.setEnabled(enabled, verticalPanEnabled: verticalPanEnabled)
     }
 
@@ -82,6 +88,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         var onVerticalPanChanged: (FullscreenVerticalControlSide, CGFloat) -> Void
         var onVerticalPanEnded: () -> Void
         var excludedPanFrame: CGRect = .zero
+        var excludedTouchFrames: [CGRect] = []
 
         weak var singleTap: UITapGestureRecognizer?
         weak var doubleTap: UITapGestureRecognizer?
@@ -120,6 +127,15 @@ struct VideoStageGestureLayer: UIViewRepresentable {
                 activeVerticalSide = nil
                 onVerticalPanEnded()
             }
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let view = gestureRecognizer.view else { return true }
+            let location = touch.location(in: view)
+            if excludedTouchFrames.contains(where: { !$0.isEmpty && $0.contains(location) }) {
+                return false
+            }
+            return true
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
