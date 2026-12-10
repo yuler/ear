@@ -24,7 +24,7 @@ fn main() {
         Commands::InstallCli => commands::install_cli::run(),
         Commands::Storage(args) => commands::storage::run(&args, as_json),
         Commands::Probe(args) => commands::probe::run(&args, as_json),
-        Commands::NativeHost => commands::native_host::run(),
+        Commands::NativeHost { .. } => commands::native_host::run(),
     };
 
     if let Err(err) = res {

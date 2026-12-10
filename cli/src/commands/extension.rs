@@ -111,7 +111,7 @@ pub fn write_wrapper_script(dir: &Path, ear_exe: &Path) -> Result<PathBuf, Strin
     #[cfg(target_os = "windows")]
     {
         let script_path = dir.join("ear-native-host.cmd");
-        let content = format!("@echo off\r\n\"{exe_str}\" native-host %*\r\n");
+        let content = format!("@echo off\r\n\"{exe_str}\" native-host\r\n");
         fs::write(&script_path, content)
             .map_err(|e| format!("Failed to write wrapper script: {e}"))?;
         return Ok(script_path);
@@ -122,7 +122,7 @@ pub fn write_wrapper_script(dir: &Path, ear_exe: &Path) -> Result<PathBuf, Strin
         use std::os::unix::fs::PermissionsExt;
         let script_path = dir.join("ear-native-host.sh");
         let escaped = exe_str.replace('\'', "'\\''");
-        let content = format!("#!/bin/sh\nexec '{escaped}' native-host \"$@\"\n");
+        let content = format!("#!/bin/sh\nexec '{escaped}' native-host\n");
         fs::write(&script_path, content)
             .map_err(|e| format!("Failed to write wrapper script: {e}"))?;
         let mut perms = fs::metadata(&script_path)
@@ -597,6 +597,7 @@ mod tests {
         let content = fs::read_to_string(&script).unwrap();
         assert!(content.contains("native-host"));
         assert!(content.contains("/usr/local/bin/ear"));
+        assert!(!content.contains("\"$@\"") && !content.contains("%*"));
         let _ = fs::remove_dir_all(&tmp);
     }
 }
