@@ -24,9 +24,6 @@ on:
         required: true
       IOS_DISTRIBUTION_CERT_PASSWORD:
         required: true
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       version:
