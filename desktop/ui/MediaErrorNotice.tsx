@@ -1,6 +1,9 @@
 import { Clipboard, Text, View, signal } from "nsh";
 import { Button } from "nsh/base";
-import { openSystemPath, revealInFileManager } from "../library/paths";
+import {
+  openSystemPathOrToast,
+  revealInFileManagerOrToast,
+} from "../library/paths";
 import { Icon } from "./Icon";
 import { t, type EarLocale } from "./i18n";
 
@@ -70,12 +73,12 @@ export function MediaErrorNotice(props: MediaErrorNoticeProps) {
 
   const handlePlayExternal = () => {
     const target = path();
-    if (target) void openSystemPath(target);
+    if (target) void openSystemPathOrToast(target);
   };
 
   const handleReveal = () => {
     const target = path();
-    if (target) void revealInFileManager(target);
+    if (target) void revealInFileManagerOrToast(target);
   };
 
   return (

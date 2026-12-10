@@ -211,7 +211,10 @@ fn run_linux_command(program: &str, args: &[&str]) -> Result<(), String> {
         }
     }
 
-    // For file managers, spawn detached so it returns immediately
+    // For file managers, spawn in a new process group so hosts that SIGKILL
+    // the caller's group (e.g. nsh process.run) do not kill the opener.
+    use std::os::unix::process::CommandExt;
+    cmd.process_group(0);
     cmd.spawn()
         .map_err(|e| format!("Failed to spawn {program}: {e}"))?;
     Ok(())
@@ -250,13 +253,33 @@ fn inject_desktop_env(cmd: &mut Command) {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 fn run_detached(program: &str, args: &[&str]) -> Result<(), String> {
+    use std::os::unix::process::CommandExt;
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // New process group: nsh process.run SIGKILLs the whole group after the
+    // leader exits; without this, a nested `open` can die before Finder appears.
+    cmd.process_group(0);
+    cmd.spawn()
+        .map_err(|e| format!("Failed to open via {program}: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn run_detached(program: &str, args: &[&str]) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
     Command::new(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
+        .creation_flags(CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS)
         .spawn()
         .map_err(|e| format!("Failed to open via {program}: {e}"))?;
     Ok(())

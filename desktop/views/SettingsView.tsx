@@ -10,7 +10,12 @@ import {
   globalUpdateStatus,
   runGlobalUpdateCheck,
 } from "../updater";
-import { defaultDownloadFolder, libraryRoot, mediaRoot, openDirectory } from "../library/paths";
+import {
+  defaultDownloadFolder,
+  libraryRoot,
+  mediaRoot,
+  openDirectoryOrToast,
+} from "../library/paths";
 import type { Appearance, DefaultQuality, EarLocale } from "../store";
 import { t, type I18nMessages } from "../ui/i18n";
 import { Icon } from "../ui/Icon";
@@ -218,7 +223,7 @@ export function SettingsView(props?: {
           accessibilityLabel={m().settingsOpenFolderLabel}
           onPress={() => {
             commitDownloadFolder();
-            void openDirectory(currentMediaDir());
+            void openDirectoryOrToast(currentMediaDir());
           }}
         />
       </Row>
@@ -233,7 +238,7 @@ export function SettingsView(props?: {
           disabled={!currentLibraryDir()}
           onPress={() => {
             const dir = currentLibraryDir();
-            if (dir) void openDirectory(dir);
+            if (dir) void openDirectoryOrToast(dir);
           }}
         />
       </Row>

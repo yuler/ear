@@ -3,8 +3,8 @@ import { resolveDataDirOrNull } from "./env";
 import { normalizeEntry } from "./library/index";
 import {
   mediaRoot,
-  openDirectory,
-  openFileParentFolder,
+  openDirectoryOrToast,
+  openFileParentFolderOrToast,
 } from "./library/paths";
 import type { LibraryEntry } from "./library/types";
 import { localMediaCandidates, localMediaFileUrl } from "./player";
@@ -44,8 +44,8 @@ export async function revealEntry(entry: LibraryEntry): Promise<void> {
     (await firstExisting(candidatesFor(entry))) ||
     entry.captionsPath ||
     null;
-  if (target) await openFileParentFolder(target);
-  else await openDirectory(mediaRoot(settings().downloadFolder));
+  if (target) await openFileParentFolderOrToast(target);
+  else await openDirectoryOrToast(mediaRoot(settings().downloadFolder));
 }
 
 /**
