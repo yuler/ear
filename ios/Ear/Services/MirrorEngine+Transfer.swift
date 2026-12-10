@@ -147,7 +147,7 @@ extension MirrorEngine {
                     posterData = await api.fetchThumbnail(urlString: remote.thumbnailUrl)
                 }
                 if posterData == nil, let localMediaURL = await files.mediaURL(videoId: videoId, fileName: finalFileName) {
-                    posterData = await PosterFrameExtractor.extractJPEG(from: localMediaURL)
+                    posterData = await posterFrameExtractor(localMediaURL)
                 }
                 if let posterData {
                     thumbnailFileName = try? await files.writeThumbnail(videoId: videoId, title: remote.title, data: posterData)

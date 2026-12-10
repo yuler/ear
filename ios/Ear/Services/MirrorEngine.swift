@@ -28,6 +28,7 @@ public final class MirrorEngine {
     let api: MirrorAPIClientProtocol
     let files: MirrorFileStoring
     let tokens: TokenStoring
+    let posterFrameExtractor: @Sendable (URL) async -> Data?
     var activeTasks: [String: Task<Void, Never>] = [:]
     var activeTransferMacs: [String: String] = [:]
     var posterTasks: [String: Task<Void, Never>] = [:]
@@ -39,11 +40,15 @@ public final class MirrorEngine {
     public init(
         api: MirrorAPIClientProtocol = HTTPMirrorAPIClient(),
         files: MirrorFileStoring = DiskMirrorFileStore(),
-        tokens: TokenStoring = KeychainTokenStore()
+        tokens: TokenStoring = KeychainTokenStore(),
+        posterFrameExtractor: @escaping @Sendable (URL) async -> Data? = {
+            await PosterFrameExtractor.extractJPEG(from: $0)
+        }
     ) {
         self.api = api
         self.files = files
         self.tokens = tokens
+        self.posterFrameExtractor = posterFrameExtractor
         if let initial = files.loadStateSync() {
             self.settings = initial.settings
             self.macs = initial.macs
@@ -139,7 +144,7 @@ public final class MirrorEngine {
                   let mediaURL = await files.mediaURL(videoId: rec.videoId, fileName: localName) else {
                 continue
             }
-            guard let jpeg = await PosterFrameExtractor.extractJPEG(from: mediaURL),
+            guard let jpeg = await posterFrameExtractor(mediaURL),
                   let savedPath = try? await files.writeThumbnail(videoId: rec.videoId, title: rec.title, data: jpeg) else {
                 continue
             }

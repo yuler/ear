@@ -147,6 +147,14 @@ final class MirrorEngineTests: XCTestCase {
         super.tearDown()
     }
 
+    private func makeEngine(
+        api: MirrorAPIClientProtocol,
+        files: MirrorFileStoring,
+        tokens: TokenStoring = InMemoryTokenStore()
+    ) -> MirrorEngine {
+        MirrorEngine(api: api, files: files, tokens: tokens, posterFrameExtractor: { _ in nil })
+    }
+
     func testPairSyncDeleteUndoAndRemoteUnpair() async throws {
         let api = MockMirrorAPI()
         let payload = Data("offline video stream bytes".utf8)
@@ -187,7 +195,7 @@ final class MirrorEngineTests: XCTestCase {
 
         let files = DiskMirrorFileStore(rootURL: tempRoot)
         let tokens = InMemoryTokenStore()
-        let engine = MirrorEngine(api: api, files: files, tokens: tokens)
+        let engine = makeEngine(api: api, files: files, tokens: tokens)
         await engine.hydrate()
 
         let paired = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
@@ -259,7 +267,7 @@ final class MirrorEngineTests: XCTestCase {
         await api.setMedia(payload2, for: "v2")
 
         let files = DiskMirrorFileStore(rootURL: tempRoot)
-        let engine = MirrorEngine(api: api, files: files, tokens: InMemoryTokenStore())
+        let engine = makeEngine(api: api, files: files)
         await engine.hydrate()
         _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
 
@@ -357,7 +365,7 @@ final class MirrorEngineTests: XCTestCase {
             studyProgress: [:]
         ))
 
-        let engine = MirrorEngine(api: MockMirrorAPI(), files: files, tokens: InMemoryTokenStore())
+        let engine = makeEngine(api: MockMirrorAPI(), files: files)
         await engine.hydrate()
 
         XCTAssertEqual(engine.progress(for: "v1")?.lastSentenceIndex, 10)
@@ -414,7 +422,7 @@ final class MirrorEngineTests: XCTestCase {
             catalogs: ["mac-1": catalog]
         ))
 
-        let engine = MirrorEngine(api: MockMirrorAPI(), files: files, tokens: InMemoryTokenStore())
+        let engine = makeEngine(api: MockMirrorAPI(), files: files)
         await engine.hydrate()
         XCTAssertEqual(engine.library.first(where: { $0.videoId == "v2" })?.status, .away)
 
@@ -454,7 +462,7 @@ final class MirrorEngineTests: XCTestCase {
         await api.setCatalog(items)
 
         let files = DiskMirrorFileStore(rootURL: tempRoot)
-        let engine = MirrorEngine(api: api, files: files, tokens: InMemoryTokenStore())
+        let engine = makeEngine(api: api, files: files)
         await engine.hydrate()
         _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
         engine.scheduleTransfers()
@@ -522,7 +530,7 @@ final class MirrorEngineTests: XCTestCase {
         await api.setCatalog(items)
 
         let files = DiskMirrorFileStore(rootURL: tempRoot)
-        let engine = MirrorEngine(api: api, files: files, tokens: InMemoryTokenStore())
+        let engine = makeEngine(api: api, files: files)
         await engine.hydrate()
         _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
         engine.scheduleTransfers()
@@ -583,7 +591,7 @@ final class MirrorEngineTests: XCTestCase {
         await api.setMedia(payload2, for: "v2")
 
         let files = DiskMirrorFileStore(rootURL: tempRoot)
-        let engine = MirrorEngine(api: api, files: files, tokens: InMemoryTokenStore())
+        let engine = makeEngine(api: api, files: files)
         await engine.hydrate()
         _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
         engine.scheduleTransfers()

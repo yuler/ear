@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
-# A tag or visible Release can exist before all release uploads finish.
-# Only a completed, successful main release workflow is a shipped baseline.
+# Resolve the commit SHA of the last published Desktop+CLI release (`releases/latest`).
+# Non-desktop releases (e.g. iOS-only or extension-only) set make_latest=false, so
+# `releases/latest` is always the shipped Desktop baseline for OTA vs full mode.
 set -euo pipefail
 repo=${GITHUB_REPOSITORY:?Expected GITHUB_REPOSITORY}
-if ! baseline=$(gh api "repos/$repo/actions/workflows/release.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty'); then
-  echo "::warning::Cannot resolve a successful release; requiring a full update" >&2
+if ! tag=$(gh api "repos/$repo/releases/latest" --jq '.tag_name // empty'); then
+  echo "::warning::Cannot resolve latest GitHub release; requiring a full update" >&2
+  exit 0
+fi
+if [ -z "$tag" ]; then
+  exit 0
+fi
+if ! baseline=$(git rev-list -n 1 "$tag" 2>/dev/null); then
+  echo "::warning::Cannot resolve commit for release tag $tag; requiring a full update" >&2
   exit 0
 fi
 printf '%s\n' "$baseline"

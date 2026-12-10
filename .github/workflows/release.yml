@@ -7,6 +7,9 @@ on:
     paths-ignore:
       - 'docs/**'
       - 'web/**'
+      - 'ios-legacy/**'
+      - 'api/discover/**'
+      - 'prototypes/**'
       - '*.md'
       - '.gitignore'
   workflow_dispatch:
@@ -15,14 +18,22 @@ on:
         description: 'Release tag override (e.g. v0.0.2)'
         required: false
         default: ''
-      full_update:
-        description: 'Force a full app update (omit OTA from the manifest)'
-        type: boolean
-        default: false
-      upload_testflight:
-        description: 'Upload iOS build to TestFlight'
+      release_desktop:
+        description: 'Build & release Desktop + CLI (updates latest)'
         type: boolean
         default: true
+      release_extension:
+        description: 'Build & release Browser Extension'
+        type: boolean
+        default: true
+      release_ios:
+        description: 'Build & upload iOS TestFlight'
+        type: boolean
+        default: false
+      full_update:
+        description: 'Force a full Desktop app update (omit OTA from the manifest)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,9 +45,15 @@ concurrency:
 
 jobs:
   prepare:
-    name: Resolve Version & Metadata
+    name: Detect Scopes & Resolve Version
     runs-on: ubuntu-latest
     outputs:
+      should_release: ${{ steps.vars.outputs.should_release }}
+      run_desktop: ${{ steps.vars.outputs.run_desktop }}
+      run_extension: ${{ steps.vars.outputs.run_extension }}
+      run_ios: ${{ steps.vars.outputs.run_ios }}
+      make_latest: ${{ steps.vars.outputs.make_latest }}
+      scopes: ${{ steps.vars.outputs.scopes }}
       tag: ${{ steps.vars.outputs.tag }}
       version: ${{ steps.vars.outputs.version }}
       build: ${{ steps.vars.outputs.build }}
@@ -52,52 +69,54 @@ jobs:
       - name: Fetch All Tags
         run: git fetch --tags --force
 
-      - name: Resolve Version & Metadata
+      - name: Detect Changed Scopes
+        id: filter
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            cli:
+              - 'cli/**'
+            desktop:
+              - 'desktop/**'
+              - 'mise.toml'
+              - 'scripts/linux-launcher.sh'
+              - 'scripts/macos-launcher.sh'
+              - 'scripts/macos-sign-and-notarize.sh'
+              - 'scripts/release-manifest.sh'
+              - 'scripts/release-mode.sh'
+              - 'scripts/release-baseline.sh'
+            extension:
+              - 'extension/**'
+            ios:
+              - 'ios/**'
+              - 'scripts/ios-lib.sh'
+              - 'scripts/ios-xcodegen.sh'
+              - 'scripts/resolve-version.sh'
+              - '.github/certs/AppleWWDRCAG3.cer'
+              - '.github/workflows/ios-release.yml'
+
+      - name: Resolve Scopes, Version & Metadata
         id: vars
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          FILTER_CLI: ${{ steps.filter.outputs.cli || 'false' }}
+          FILTER_DESKTOP: ${{ steps.filter.outputs.desktop || 'false' }}
+          FILTER_EXTENSION: ${{ steps.filter.outputs.extension || 'false' }}
+          FILTER_IOS: ${{ steps.filter.outputs.ios || 'false' }}
+          INPUT_DESKTOP: ${{ inputs.release_desktop || false }}
+          INPUT_EXTENSION: ${{ inputs.release_extension || false }}
+          INPUT_IOS: ${{ inputs.release_ios || false }}
           FORCE_FULL_UPDATE: ${{ inputs.full_update || false }}
           OVERRIDE_TAG: ${{ github.event.inputs.tag || '' }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
-        run: |
-          set -euo pipefail
-          LATEST_TAG=$(git for-each-ref --sort=-version:refname --count=1 --format='%(refname:short)' 'refs/tags/v*')
-          RELEASE_BASELINE=$(bash scripts/release-baseline.sh)
-          RELEASE_MODE=$(bash scripts/release-mode.sh "$RELEASE_BASELINE" HEAD "$FORCE_FULL_UPDATE")
-          echo "release_mode=$RELEASE_MODE" >> "$GITHUB_OUTPUT"
-
-          if [ -n "$OVERRIDE_TAG" ]; then
-            if [[ ! "$OVERRIDE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)*$ ]]; then
-              echo "::error::Invalid override tag format: $OVERRIDE_TAG"
-              exit 1
-            fi
-            TAG="$OVERRIDE_TAG"
-            VERSION="${TAG#v}"
-          else
-            if [ -z "$LATEST_TAG" ]; then
-              VERSION="0.0.1"
-            else
-              V_CLEAN="${LATEST_TAG#v}"
-              MAJOR=$(echo "$V_CLEAN" | cut -d. -f1)
-              MINOR=$(echo "$V_CLEAN" | cut -d. -f2)
-              PATCH=$(echo "$V_CLEAN" | cut -d. -f3 | cut -d- -f1)
-              NEXT_PATCH=$((PATCH + 1))
-              VERSION="${MAJOR:-0}.${MINOR:-0}.${NEXT_PATCH}"
-            fi
-            TAG="v$VERSION"
-          fi
-
-          BUILD=$(git rev-list --count HEAD 2>/dev/null || echo 1)
-          COMMIT_SUBJECT=$(git log -1 --format="%s" 2>/dev/null || echo "Release $TAG")
-
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "release_title=$TAG" >> "$GITHUB_OUTPUT"
-          echo "changelog=$TAG — $COMMIT_SUBJECT" >> "$GITHUB_OUTPUT"
+        run: bash scripts/release-plan.sh
 
   quality-gate:
-    name: Quality Gate (Check & Test)
+    name: Quality Gate (Desktop & CLI)
+    needs: prepare
+    if: needs.prepare.outputs.run_desktop == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -132,6 +151,7 @@ jobs:
   build-desktop:
     name: Build Desktop (${{ matrix.platform }})
     needs: prepare
+    if: needs.prepare.outputs.run_desktop == 'true'
     runs-on: ${{ matrix.target == 'macos' && vars.CI_USE_SELF_HOSTED_MAC == 'true' && fromJSON('["self-hosted","macOS","ARM64","ear"]') || matrix.os }}
     strategy:
       fail-fast: false
@@ -270,7 +290,8 @@ jobs:
 
   build-extension:
     name: Build Browser Extension (Chrome & Firefox)
-    needs: [quality-gate, prepare]
+    needs: prepare
+    if: needs.prepare.outputs.run_extension == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -299,15 +320,33 @@ jobs:
             extension/dist/ear-extension-firefox.zip
           if-no-files-found: error
 
+  ios-testflight:
+    name: Upload iOS TestFlight
+    needs: prepare
+    if: needs.prepare.outputs.run_ios == 'true'
+    uses: ./.github/workflows/ios-release.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      ref: ${{ github.sha }}
+    secrets:
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      IOS_DEVELOPMENT_TEAM: ${{ secrets.IOS_DEVELOPMENT_TEAM }}
+      IOS_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_P12_BASE64 }}
+      IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+
   publish-release:
-    name: Publish Release & Manifest
-    needs: [quality-gate, prepare, build-desktop, build-extension]
+    name: Publish Release & Tag
+    needs: [prepare, quality-gate, build-desktop, build-extension, ios-testflight]
     if: >-
       always() &&
-      needs.quality-gate.result == 'success' &&
       needs.prepare.result == 'success' &&
-      needs.build-desktop.result == 'success' &&
-      needs.build-extension.result == 'success'
+      needs.prepare.outputs.should_release == 'true' &&
+      (needs.quality-gate.result == 'success' || (needs.prepare.outputs.run_desktop != 'true' && needs.quality-gate.result == 'skipped')) &&
+      (needs.build-desktop.result == 'success' || (needs.prepare.outputs.run_desktop != 'true' && needs.build-desktop.result == 'skipped')) &&
+      (needs.build-extension.result == 'success' || (needs.prepare.outputs.run_extension != 'true' && needs.build-extension.result == 'skipped')) &&
+      (needs.ios-testflight.result == 'success' || (needs.prepare.outputs.run_ios != 'true' && needs.ios-testflight.result == 'skipped'))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -315,13 +354,59 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Generate Release Notes
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SCOPES: ${{ needs.prepare.outputs.scopes }}
+          RUN_IOS: ${{ needs.prepare.outputs.run_ios }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          COMMIT_SUBJECT=$(git log -1 --format="%s" 2>/dev/null || echo "Release $RELEASE_TAG")
+          COMMIT_BODY=$(git log -1 --format="%b" 2>/dev/null || true)
+          SHORT_SHA=$(git log -1 --format="%h" 2>/dev/null || echo "")
+          COMMIT_SHA=$(git log -1 --format="%H" 2>/dev/null || echo "")
+          AUTHOR=$(git log -1 --format="%an" 2>/dev/null || echo "Maintainer")
+
+          {
+            printf "### What's Changed\n**%s**\n\n" "${COMMIT_SUBJECT}"
+            if [ -n "$COMMIT_BODY" ]; then
+              printf "%s\n\n" "${COMMIT_BODY}"
+            fi
+            printf -- "---\n"
+            printf -- "- **Updated Scopes**: %s\n" "${RELEASE_SCOPES}"
+            if [ "$RUN_IOS" = "true" ]; then
+              printf -- "- **iOS**: Uploaded to TestFlight\n"
+            fi
+            printf -- "- **Commit**: [\`%s\`](https://github.com/%s/commit/%s)\n" "${SHORT_SHA}" "${REPO_SLUG}" "${COMMIT_SHA}"
+            printf -- "- **Author**: %s\n" "${AUTHOR}"
+          } > dist/release_notes.md
+
+      - name: Download build artifacts
+        if: needs.prepare.outputs.run_desktop == 'true' || needs.prepare.outputs.run_extension == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-raw
+
+      - name: Flatten artifacts into dist/
+        if: needs.prepare.outputs.run_desktop == 'true' || needs.prepare.outputs.run_extension == 'true'
+        shell: bash
+        run: |
+          mkdir -p dist
+          find dist-raw -type f -exec mv {} dist/ \;
+          ls -la dist/
+
       - name: Install mise + nsh
+        if: needs.prepare.outputs.run_desktop == 'true'
         uses: jdx/mise-action@v5
         with:
           install_args: github:longbridge/nsh
           cache_key_prefix: mise-nsh-v1
 
       - name: Inject Release Version
+        if: needs.prepare.outputs.run_desktop == 'true'
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -329,27 +414,14 @@ jobs:
           set -euo pipefail
           jq --arg v "$VERSION" '.version = $v' desktop/nsh.json > desktop/nsh.json.tmp && mv desktop/nsh.json.tmp desktop/nsh.json
 
-      - name: Download all build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: dist-raw
-
-      - name: Flatten artifacts into dist/
-        shell: bash
-        run: |
-          mkdir -p dist
-          find dist-raw -type f -exec mv {} dist/ \;
-          ls -la dist/
-
       - name: Build Signed OTA Package & Manifest
+        if: needs.prepare.outputs.run_desktop == 'true'
         shell: bash
         env:
           NSH_RELEASE_KEY: ${{ secrets.NSH_RELEASE_KEY }}
           NSH_UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
-          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RELEASE_MODE: ${{ needs.prepare.outputs.release_mode }}
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
-          REPO_SLUG: ${{ github.repository }}
         run: |
           set -euo pipefail
           umask 077
@@ -367,29 +439,27 @@ jobs:
           nsh package --target linux desktop/
           cp .nsh/out/Ear/nsh/bundle.nshc dist/bundle.nshc
 
-          COMMIT_SUBJECT=$(git log -1 --format="%s" 2>/dev/null || echo "Release $RELEASE_TAG")
-          COMMIT_BODY=$(git log -1 --format="%b" 2>/dev/null || true)
-          SHORT_SHA=$(git log -1 --format="%h" 2>/dev/null || echo "")
-          COMMIT_SHA=$(git log -1 --format="%H" 2>/dev/null || echo "")
-          AUTHOR=$(git log -1 --format="%an" 2>/dev/null || echo "Maintainer")
-
-          printf "### What's Changed\n**%s**\n\n%s\n\n---\n- **Commit**: [\`%s\`](https://github.com/%s/commit/%s)\n- **Author**: %s\n" \
-            "${COMMIT_SUBJECT}" "${COMMIT_BODY}" "${SHORT_SHA}" "${REPO_SLUG}" "${COMMIT_SHA}" "${AUTHOR}" > dist/release_notes.md
-
           bash scripts/release-manifest.sh "$RELEASE_MODE" "$RELEASE_BUILD"
 
-          # Also run checksums
+      - name: Generate Checksums
+        if: needs.prepare.outputs.run_desktop == 'true' || needs.prepare.outputs.run_extension == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
           cd dist
           sha256sum * > checksums.txt 2>/dev/null || true
-          cd ..
 
       - name: Display Release Contents
         shell: bash
         run: |
-          echo "=== Manifest latest.json ==="
-          cat dist/latest.json
-          echo "=== Checksums ==="
-          cat dist/checksums.txt
+          if [ -f dist/latest.json ]; then
+            echo "=== Manifest latest.json ==="
+            cat dist/latest.json
+          fi
+          if [ -f dist/checksums.txt ]; then
+            echo "=== Checksums ==="
+            cat dist/checksums.txt
+          fi
           echo "=== Release Notes ==="
           cat dist/release_notes.md
 
@@ -417,22 +487,7 @@ jobs:
           tag_name: ${{ needs.prepare.outputs.tag }}
           name: ${{ needs.prepare.outputs.release_title }}
           body_path: dist/release_notes.md
-          files: dist/*
+          files: ${{ (needs.prepare.outputs.run_desktop == 'true' || needs.prepare.outputs.run_extension == 'true') && 'dist/*' || '' }}
           draft: false
           prerelease: false
-
-  ios-testflight:
-    name: Upload iOS TestFlight
-    needs: [quality-gate, prepare, publish-release]
-    if: github.event_name != 'workflow_dispatch' || inputs.upload_testflight != false
-    uses: ./.github/workflows/ios-release.yml
-    with:
-      version: ${{ needs.prepare.outputs.version }}
-      ref: ${{ github.sha }}
-    secrets:
-      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-      APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
-      IOS_DEVELOPMENT_TEAM: ${{ secrets.IOS_DEVELOPMENT_TEAM }}
-      IOS_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_P12_BASE64 }}
-      IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+          make_latest: ${{ needs.prepare.outputs.make_latest }}
