@@ -153,6 +153,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.run_desktop == 'true'
     runs-on: ${{ matrix.target == 'macos' && vars.CI_USE_SELF_HOSTED_MAC == 'true' && fromJSON('["self-hosted","macOS","ARM64","ear"]') || matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -200,11 +201,18 @@ jobs:
         shell: bash
         run: cargo build --release --manifest-path cli/Cargo.toml
 
+      # NSH_RUNTIME ships nsh's prebuilt runner. Without it, nsh compiles a
+      # trimmed runner from source when cargo is present: ~11 min on Windows
+      # to save ~4 MB (macOS) / ~21 MB (Windows) of binary. Linux already fell
+      # back to the prebuilt one because the build failed there.
       - name: Package NSH Desktop (${{ matrix.target }})
         shell: bash
         env:
           MATRIX_TARGET: ${{ matrix.target }}
-        run: nsh package --target "$MATRIX_TARGET" desktop/
+        run: |
+          set -euo pipefail
+          export NSH_RUNTIME="$(mise where github:longbridge/nsh)/runtime"
+          nsh package --target "$MATRIX_TARGET" desktop/
 
       # Linux archive assembly
       - name: Assemble Linux Bundle
@@ -436,6 +444,7 @@ jobs:
           fi
 
           # Also keep raw bytecode bundle for fallback
+          export NSH_RUNTIME="$(mise where github:longbridge/nsh)/runtime"
           nsh package --target linux desktop/
           cp .nsh/out/Ear/nsh/bundle.nshc dist/bundle.nshc
 
