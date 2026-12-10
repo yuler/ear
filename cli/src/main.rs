@@ -7,7 +7,7 @@ use std::process;
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let Some(sub) = args.first().map(|s| s.as_str()) else {
-        eprintln!("Usage: ear <parse|captions|download|open|discover|doctor|storage|probe|serve|extension|native-host> [args...]");
+        eprintln!("Usage: ear <parse|captions|download|open|discover|doctor|storage|probe|serve|extension|native-host|install-cli> [args...]");
         eprintln!("Run `ear --version` to inspect protocol schema version.");
         process::exit(1);
     };
@@ -33,6 +33,7 @@ fn main() {
         "storage" => commands::storage::run(&args[1..]),
         "probe" => commands::probe::run(&args[1..]),
         "extension" | "ext" => commands::extension::run(&args[1..]),
+        "install-cli" => commands::install_cli::run(&args[1..]),
         "native-host" => commands::native_host::run(&args[1..]),
         "open" | "files" | "file" | "reveal" => {
             let target = if args.len() > 1 {
