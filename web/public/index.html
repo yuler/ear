@@ -270,6 +270,23 @@
         <div class="cta-glow" aria-hidden="true"></div>
         <img class="cta-logo" src="/favicon.svg" alt="" />
         <h2 class="section-title" data-i18n="dl_title">现在开始，<span class="grad-text">用耳朵学。</span></h2>
+        <div class="install-card" id="install-card">
+          <div class="install-head">
+            <strong data-i18n="install_title">一行命令安装</strong>
+            <div class="install-tabs" role="tablist" aria-label="Platform">
+              <button type="button" role="tab" class="install-tab" id="install-tab-sh" data-os="sh" aria-selected="true" aria-controls="install-cmd">macOS / Linux</button>
+              <button type="button" role="tab" class="install-tab" id="install-tab-ps" data-os="ps" aria-selected="false" aria-controls="install-cmd" tabindex="-1">Windows</button>
+            </div>
+          </div>
+          <div class="install-row">
+            <code class="install-cmd" id="install-cmd" role="tabpanel" tabindex="0">curl -fsSL https://ear.yuler.dev/install.sh | sh</code>
+            <button type="button" class="install-copy" id="install-copy" aria-describedby="install-status">
+              <span data-i18n="install_copy">复制</span>
+            </button>
+          </div>
+          <p class="install-note" data-i18n="install_note">同时安装 Ear 桌面端与 ear 命令行，无需管理员权限。</p>
+          <span class="install-status" id="install-status" role="status" aria-live="polite" data-copied-zh="已复制"></span>
+        </div>
         <div class="platform-grid">
           <a class="platform-btn" id="dl-mac-link" href="https://github.com/yuler/ear/releases/latest">
             <svg class="i"><use href="/icons.svg#icon-mac"/></svg><strong>macOS</strong><span>Apple Silicon</span>
@@ -353,6 +370,7 @@
 <script src="/hero-stage-ui.js"></script>
 <script src="/hero-sync.js"></script>
 <script src="/decor.js"></script>
+<script src="/install-card.js"></script>
 <script src="/main.js"></script>
 </body>
 </html>
