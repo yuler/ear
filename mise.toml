@@ -67,6 +67,21 @@ run = "nsh check ios-legacy"
 description = "Run headless tests on archived Native Shell iOS app"
 run = "nsh test ios-legacy"
 
+[tasks."ext:build"]
+description = "Build Chrome & Firefox MV3 browser extension bundles"
+dir = "extension"
+run = "bun run build.ts"
+
+[tasks."ext:zip"]
+description = "Build and zip Chrome & Firefox browser extension packages"
+dir = "extension"
+run = "bun run build.ts --zip"
+
+[tasks."ext:test"]
+description = "Run browser extension unit and build tests"
+dir = "extension"
+run = "bun test"
+
 [tasks."web:dev"]
 description = "Preview the static website locally (deployed to GitHub Pages by CI)"
 alias = ["www:dev"]
@@ -74,8 +89,8 @@ dir = "web/public"
 run = '''bun -e 'const s = Bun.serve({ port: 8787, async fetch(req) { const p = decodeURIComponent(new URL(req.url).pathname); const f = Bun.file("." + (p === "/" ? "/index.html" : p)); return (await f.exists()) ? new Response(f) : new Response("Not Found", { status: 404 }); } }); console.log("Previewing web/public at " + s.url);' '''
 
 [tasks.test]
-description = "Run all tests across active subprojects (CLI + Desktop)"
-depends = ["cli:test", "desktop:test"]
+description = "Run all tests across active subprojects (CLI + Desktop + Extension)"
+depends = ["cli:test", "desktop:test", "ext:test"]
 
 [tasks.doctor]
 description = "Check system dependencies (WebKitGTK, GStreamer, ffmpeg)"

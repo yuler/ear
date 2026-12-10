@@ -1,0 +1,11 @@
+{
+  "name": "ear-browser-extension",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun run build.ts",
+    "build:zip": "bun run build.ts --zip",
+    "test": "bun test"
+  }
+}

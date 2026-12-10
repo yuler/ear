@@ -323,15 +323,65 @@ pub fn select_best_caption_track(tracks: &[CaptionTrackInfo], title: &str) -> Op
     tracks.first().cloned()
 }
 
+pub fn caption_track_id(track: &CaptionTrackInfo) -> String {
+    let suffix = if track.kind.as_deref() == Some("asr") {
+        "asr"
+    } else {
+        "manual"
+    };
+    format!("{}:{suffix}", track.language_code)
+}
+
+pub fn select_caption_track(
+    tracks: &[CaptionTrackInfo],
+    title: &str,
+    preferred_track_id: Option<&str>,
+) -> Option<CaptionTrackInfo> {
+    if tracks.is_empty() {
+        return None;
+    }
+
+    if let Some(pref) = preferred_track_id.map(str::trim).filter(|s| !s.is_empty()) {
+        let pref_lower = pref.to_ascii_lowercase();
+        if let Some(t) = tracks
+            .iter()
+            .find(|t| caption_track_id(t).to_ascii_lowercase() == pref_lower)
+        {
+            return Some(t.clone());
+        }
+        if let Some(t) = tracks
+            .iter()
+            .find(|t| t.language_code.to_ascii_lowercase() == pref_lower && t.kind.is_none())
+        {
+            return Some(t.clone());
+        }
+        if let Some(t) = tracks
+            .iter()
+            .find(|t| t.language_code.to_ascii_lowercase() == pref_lower)
+        {
+            return Some(t.clone());
+        }
+        if let Some(t) = tracks
+            .iter()
+            .find(|t| t.language_code.to_ascii_lowercase().starts_with(&pref_lower))
+        {
+            return Some(t.clone());
+        }
+    }
+
+    select_best_caption_track(tracks, title)
+}
+
 pub fn fetch_and_save_captions(
     video_id: &str,
     title: &str,
     library_dir: &Path,
     player: &Value,
+    preferred_track_id: Option<&str>,
 ) -> Option<PathBuf> {
     let entry_folder = library_dir.join(video_id);
     let cap_file = entry_folder.join("captions.json");
-    if cap_file.exists() {
+    if preferred_track_id.is_none() && cap_file.exists() {
         if let Ok(meta) = fs::metadata(&cap_file) {
             if meta.len() > 0 {
                 return Some(cap_file);
@@ -340,7 +390,7 @@ pub fn fetch_and_save_captions(
     }
 
     let tracks = read_caption_tracks(player);
-    let chosen_track = select_best_caption_track(&tracks, title)?;
+    let chosen_track = select_caption_track(&tracks, title, preferred_track_id)?;
     let base_url = &chosen_track.base_url;
     let track_url = if base_url.contains("fmt=json3") {
         base_url.clone()
@@ -504,7 +554,7 @@ mod tests {
         fs::write(&cap_file, r#"{"cues":[]}"#).unwrap();
 
         let dummy_player = json!({});
-        let result = fetch_and_save_captions("test_vid_123", "Title", &temp_dir, &dummy_player);
+        let result = fetch_and_save_captions("test_vid_123", "Title", &temp_dir, &dummy_player, None);
         assert_eq!(result, Some(cap_file));
 
         let _ = fs::remove_dir_all(&temp_dir);

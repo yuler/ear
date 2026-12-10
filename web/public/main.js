@@ -135,7 +135,9 @@ function initLang() {
 function pickAssets(release) {
   const assets = {};
   for (const { name = "", browser_download_url: url } of release.assets || []) {
-    if (/macos.*\.zip$/i.test(name) || /\.dmg$/i.test(name)) assets.mac = url;
+    if (/ear-extension-chrome.*\.zip$/i.test(name)) assets.extChrome = url;
+    else if (/ear-extension-firefox.*\.zip$/i.test(name)) assets.extFirefox = url;
+    else if (/macos.*\.zip$/i.test(name) || /\.dmg$/i.test(name)) assets.mac = url;
     else if (/windows.*\.zip$/i.test(name) || /\.exe$/i.test(name)) assets.windows = url;
     else if (/linux.*\.tar\.gz$/i.test(name) || /\.AppImage$/i.test(name)) assets.linux = url;
   }
@@ -147,7 +149,13 @@ async function syncLatestRelease() {
     const res = await fetch(RELEASE_API, { headers: { Accept: "application/vnd.github+json" } });
     if (!res.ok) return;
     state.assets = pickAssets(await res.json());
-    const map = { mac: "dl-mac-link", windows: "dl-win-link", linux: "dl-linux-link" };
+    const map = {
+      mac: "dl-mac-link",
+      windows: "dl-win-link",
+      linux: "dl-linux-link",
+      extChrome: "dl-ext-chrome-link",
+      extFirefox: "dl-ext-firefox-link",
+    };
     for (const [os, id] of Object.entries(map)) {
       const el = $(id);
       if (el && state.assets[os]) el.href = state.assets[os];

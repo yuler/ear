@@ -21,6 +21,7 @@ jobs:
       desktop: ${{ steps.filter.outputs.desktop }}
       ios: ${{ steps.filter.outputs.ios }}
       web: ${{ steps.filter.outputs.web }}
+      extension: ${{ steps.filter.outputs.extension }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,6 +51,9 @@ jobs:
               - '.github/workflows/ios-release.yml'
             web:
               - 'web/**'
+              - '.github/workflows/ci.yml'
+            extension:
+              - 'extension/**'
               - '.github/workflows/ci.yml'
 
   cli:
@@ -149,9 +153,27 @@ jobs:
       - name: Web regressions
         run: node --test web/tests/*.test.cjs
 
+  extension:
+    name: Extension (Chrome & Firefox)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.extension == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Run Extension Tests & Build Zip
+        working-directory: extension
+        run: |
+          bun test
+          bun run build.ts --zip
+
   ci-status:
     name: Check & Test
-    needs: [detect-changes, cli, desktop, ios, web]
+    needs: [detect-changes, cli, desktop, ios, web, extension]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -171,6 +193,7 @@ jobs:
           DESKTOP_RES="${{ needs.desktop.result }}"
           IOS_RES="${{ needs.ios.result }}"
           WEB_RES="${{ needs.web.result }}"
+          EXT_RES="${{ needs.extension.result }}"
 
           echo "Change detection result: $DETECT_RES"
           if [ "$DETECT_RES" != "success" ]; then
@@ -182,10 +205,11 @@ jobs:
           echo "Desktop result: $DESKTOP_RES"
           echo "iOS result: $IOS_RES"
           echo "Web result: $WEB_RES"
+          echo "Extension result: $EXT_RES"
 
           # success / skipped are OK. failure, cancelled, and abandoned
           # (queued job never got a runner) must fail the gate.
-          for res in "$CLI_RES" "$DESKTOP_RES" "$IOS_RES" "$WEB_RES"; do
+          for res in "$CLI_RES" "$DESKTOP_RES" "$IOS_RES" "$WEB_RES" "$EXT_RES"; do
             if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
               echo "Error: One or more parallel CI jobs did not succeed (result=$res)." >&2
               exit 1
