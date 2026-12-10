@@ -135,7 +135,7 @@ test("fetchDiscoverItems invokes ear discover with mock spawn and parses result"
 
   try {
     const res = await fetchDiscoverItems();
-    expect(capturedArgs).toEqual(["discover"]);
+    expect(capturedArgs).toEqual(["discover", "--json"]);
     expect(res.items.length).toBe(3);
     expect(res.updatedAt).toBe("2026-11-11");
     expect(res.fromCache).toBe(false);
@@ -174,7 +174,7 @@ test("fetchDiscoverItems passes --refresh when refresh option is true", async ()
 
   try {
     const res = await fetchDiscoverItems({ refresh: true });
-    expect(capturedArgs).toEqual(["discover", "--refresh"]);
+    expect(capturedArgs).toEqual(["discover", "--json", "--refresh"]);
     expect(res.items.length).toBe(3);
   } finally {
     setEarSpawnHook(null);

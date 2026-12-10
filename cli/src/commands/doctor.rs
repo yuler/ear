@@ -1,4 +1,5 @@
 use super::ffmpeg_dep::{ffmpeg_install_command, resolve_ffmpeg};
+use crate::cli::DoctorArgs;
 use crate::emit::emit_json;
 use serde_json::json;
 use std::env;
@@ -437,9 +438,8 @@ pub fn check_ffmpeg(distro: &LinuxDistro) -> DependencyReport {
     }
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let is_json = args.iter().any(|a| a == "--json");
-    let is_preflight = args.iter().any(|a| a == "--preflight" || a == "-p");
+pub fn run(args: &DoctorArgs, is_json: bool) -> Result<(), String> {
+    let is_preflight = args.preflight;
 
     let distro = LinuxDistro::detect();
     let webkit = check_webkitgtk(&distro);

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 ///
 /// - macOS/Linux: symlink `~/.local/bin/ear` (or `$EAR_INSTALL_DIR/ear`) to the real exe.
 /// - Windows: add the exe's directory to the user-level PATH (no admin rights).
-pub fn run(_args: &[String]) -> Result<(), String> {
+pub fn run() -> Result<(), String> {
     let exe = env::current_exe()
         .and_then(|p| p.canonicalize())
         .map_err(|e| format!("Cannot resolve current executable: {e}"))?;

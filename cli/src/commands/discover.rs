@@ -3,6 +3,7 @@ use serde_json::json;
 use crate::cache::{
     current_time_secs, is_cache_valid, read_cache, write_cache, DiscoverCachePayload,
 };
+use crate::cli::DiscoverArgs;
 use crate::discover::{
     bundled_catalog, validate_and_convert_item, DiscoverIndex, DiscoverItem,
     RawDiscoverLanguageFile, DEFAULT_DISCOVER_BASE_URL, SUPPORTED_SCHEMA_VERSION,
@@ -10,19 +11,59 @@ use crate::discover::{
 use crate::emit::emit_json;
 use crate::youtube::http_get_text;
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let refresh = args.iter().any(|a| a == "--refresh" || a == "-r");
+fn emit_discover_output(
+    schema_version: u32,
+    updated_at: &str,
+    from_cache: bool,
+    items: &[DiscoverItem],
+    as_json: bool,
+) {
+    if as_json {
+        emit_json(json!({
+            "type": "result",
+            "schemaVersion": schema_version,
+            "updatedAt": updated_at,
+            "fromCache": from_cache,
+            "items": items
+        }));
+        return;
+    }
+
+    println!(
+        "Discover catalog ({} items, updated {}, {}):",
+        items.len(),
+        updated_at,
+        if from_cache { "cached" } else { "fresh" }
+    );
+    for item in items {
+        let total_sec = item.duration_ms / 1000;
+        let mins = total_sec / 60;
+        let secs = total_sec % 60;
+        println!(
+            "  [{}] {:11}  {:>2}:{:02}  {} — {}",
+            item.language,
+            item.video_id,
+            mins,
+            secs,
+            item.title,
+            item.author.as_deref().unwrap_or("YouTube")
+        );
+    }
+}
+
+pub fn run(args: &DiscoverArgs, as_json: bool) -> Result<(), String> {
+    let refresh = args.refresh;
 
     // In local repo development, local api/discover/ files always take precedence over cache
     if std::env::var("EAR_DISCOVER_URL").is_err() {
         if let Some((index, items)) = load_local_repo_catalog() {
-            emit_json(json!({
-                "type": "result",
-                "schemaVersion": index.schema_version,
-                "updatedAt": index.updated_at,
-                "fromCache": false,
-                "items": items
-            }));
+            emit_discover_output(
+                index.schema_version,
+                &index.updated_at,
+                false,
+                &items,
+                as_json,
+            );
             return Ok(());
         }
     }
@@ -32,13 +73,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if !refresh {
         if let Some(ref cache) = cached {
             if is_cache_valid(cache) {
-                emit_json(json!({
-                    "type": "result",
-                    "schemaVersion": cache.schema_version,
-                    "updatedAt": cache.updated_at,
-                    "fromCache": true,
-                    "items": cache.items
-                }));
+                emit_discover_output(
+                    cache.schema_version,
+                    &cache.updated_at,
+                    true,
+                    &cache.items,
+                    as_json,
+                );
                 return Ok(());
             }
         }
@@ -54,35 +95,35 @@ pub fn run(args: &[String]) -> Result<(), String> {
             };
             let _ = write_cache(&payload);
 
-            emit_json(json!({
-                "type": "result",
-                "schemaVersion": index.schema_version,
-                "updatedAt": index.updated_at,
-                "fromCache": false,
-                "items": items
-            }));
+            emit_discover_output(
+                index.schema_version,
+                &index.updated_at,
+                false,
+                &items,
+                as_json,
+            );
             Ok(())
         }
         Err(_fetch_err) => {
             // Fallback to old cache if available
             if let Some(cache) = cached {
-                emit_json(json!({
-                    "type": "result",
-                    "schemaVersion": cache.schema_version,
-                    "updatedAt": cache.updated_at,
-                    "fromCache": true,
-                    "items": cache.items
-                }));
+                emit_discover_output(
+                    cache.schema_version,
+                    &cache.updated_at,
+                    true,
+                    &cache.items,
+                    as_json,
+                );
                 Ok(())
             } else {
                 let (index, items) = bundled_catalog();
-                emit_json(json!({
-                    "type": "result",
-                    "schemaVersion": index.schema_version,
-                    "updatedAt": index.updated_at,
-                    "fromCache": false,
-                    "items": items
-                }));
+                emit_discover_output(
+                    index.schema_version,
+                    &index.updated_at,
+                    false,
+                    &items,
+                    as_json,
+                );
                 Ok(())
             }
         }

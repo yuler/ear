@@ -139,7 +139,7 @@ export async function earParse(
       return await new Promise<ParsedVideo>((resolve, reject) => {
         let resultVideo: ParsedVideo | null = null;
         let errMsg: string | null = null;
-        const child = spawnEar(bin, ["parse", input]);
+        const child = spawnEar(bin, ["parse", input, "--json"]);
         if (!child) {
           reject(new Error("process.spawn not supported in current environment"));
           return;
@@ -208,7 +208,7 @@ export async function earCaptions(url: string): Promise<CaptionCue[]> {
       return await new Promise<CaptionCue[]>((resolve, reject) => {
         let cues: CaptionCue[] | null = null;
         let errMsg: string | null = null;
-        const child = spawnEar(bin, ["captions", url]);
+        const child = spawnEar(bin, ["captions", url, "--json"]);
         if (!child) {
           reject(new Error("process.spawn not supported in current environment"));
           return;
@@ -269,7 +269,7 @@ export async function earStorage(dirPath: string): Promise<DiskSpaceInfo | null>
     try {
       const info = await new Promise<DiskSpaceInfo | null>((resolve, reject) => {
         let result: DiskSpaceInfo | null = null;
-        const child = spawnEar(bin, ["storage", dirPath]);
+        const child = spawnEar(bin, ["storage", dirPath, "--json"]);
         if (!child) {
           reject(new Error("process.spawn not supported in current environment"));
           return;
@@ -330,7 +330,7 @@ export async function earProbe(
     try {
       const map = await new Promise<Record<string, VideoDimensions>>((resolve, reject) => {
         let out: Record<string, VideoDimensions> | null = null;
-        const child = spawnEar(bin, ["probe", ...clean]);
+        const child = spawnEar(bin, ["probe", ...clean, "--json"]);
         if (!child) {
           reject(new Error("process.spawn not supported in current environment"));
           return;
@@ -391,8 +391,8 @@ export async function earDownload(
   const bins = earBinaryCandidates();
   const args = [
     "download",
-    "--video-id",
     params.videoId,
+    "--json",
     "--quality",
     params.qualityId,
     "--output",

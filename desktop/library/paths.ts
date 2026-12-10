@@ -129,7 +129,7 @@ export async function revealInFileManager(filePath: string): Promise<boolean> {
 
   // 1. Try ear CLI (handles macOS open -R, Windows explorer /select, Linux D-Bus ShowItems)
   try {
-    const res = await process.run("ear", ["files", filePath]);
+    const res = await process.run("ear", ["open", filePath]);
     if (res.code === 0) return true;
   } catch {
     // try direct fallbacks
