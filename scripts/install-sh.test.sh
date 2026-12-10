@@ -87,7 +87,14 @@ case "${1:-}" in
   *) echo "$MOCK_OS" ;;
 esac
 EOS
-chmod +x "$MOCK_BIN/curl" "$MOCK_BIN/uname"
+# Mock ditto (absent on Linux CI): only `ditto -x -k <zip> <dir>`, backed by unzip.
+cat > "$MOCK_BIN/ditto" <<EOS
+#!/bin/sh
+echo "\$*" >> "$TMP_ROOT/ditto.log"
+[ "\$1" = "-x" ] && [ "\$2" = "-k" ] || exit 2
+unzip -q "\$3" -d "\$4"
+EOS
+chmod +x "$MOCK_BIN/curl" "$MOCK_BIN/uname" "$MOCK_BIN/ditto"
 
 # run_install <os> <arch> [args...]; sets $HOME_DIR (fresh unless REUSE_HOME=1), $OUT, $RC.
 run_install() {
@@ -144,6 +151,7 @@ run_install Darwin arm64
 MAC_APP="$HOME_DIR/Applications/Ear.app"
 test -x "$MAC_APP/Contents/MacOS/Ear" || fail "macos app"
 test "$(readlink "$HOME_DIR/.local/bin/ear")" = "$MAC_APP/Contents/Helpers/ear" || fail "macos cli link"
+grep -q "^-x -k .*Ear-$VER-macos-aarch64.zip" "$TMP_ROOT/ditto.log" || fail "macos zip extracted with ditto"
 
 # 5b. macOS writable Applications dir, replacing existing app
 mkdir -p "$TMP_ROOT/Applications/Ear.app" && touch "$TMP_ROOT/Applications/Ear.app/stale"
