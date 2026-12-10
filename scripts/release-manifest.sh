@@ -21,7 +21,12 @@ else
   jq 'del(.updater)' desktop/nsh.json > desktop/nsh.json.tmp
   mv desktop/nsh.json.tmp desktop/nsh.json
 fi
-nsh update-manifest dist/Ear-*.tar.gz dist/Ear-*.zip "${package_args[@]}" "${key_args[@]}" --entry desktop/ --notes dist/release_notes.md -o dist/
+# Desktop archives only: standalone CLI packages (Ear-cli-*) are not app updates.
+archives=()
+for f in dist/Ear-*.tar.gz dist/Ear-*.zip; do
+  case "$f" in dist/Ear-cli-*) ;; *) archives+=("$f") ;; esac
+done
+nsh update-manifest "${archives[@]}" "${package_args[@]}" "${key_args[@]}" --entry desktop/ --notes dist/release_notes.md -o dist/
 # Verify the actual generated manifest, before tagging or publishing anything.
 if [ "$mode" = full ]; then
   jq -e 'has("package") | not' dist/latest.json >/dev/null
