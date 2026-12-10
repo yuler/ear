@@ -104,6 +104,32 @@ const SHARED_UI_STYLES = `
   color: var(--amber-fg);
 }
 
+.refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--pop-line);
+  background: var(--pop-well);
+  color: var(--dim);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.refresh-btn:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--accent, #2f7cf6);
+}
+
+.refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .badge-dev {
   font-size: 9.5px;
   font-weight: 700;

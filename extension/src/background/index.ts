@@ -237,9 +237,17 @@ function pingHost(): Promise<{ connected: boolean; version?: string; libraryDir?
   });
 }
 
-function parseVideo(url: string, videoId: string): Promise<{ ok: boolean; video?: ParsedVideo; error?: string; disconnected?: boolean }> {
-  const cached = parsedCache.get(videoId);
-  if (cached) return Promise.resolve({ ok: true, video: cached });
+function parseVideo(
+  url: string,
+  videoId: string,
+  force = false,
+): Promise<{ ok: boolean; video?: ParsedVideo; error?: string; disconnected?: boolean }> {
+  if (force) {
+    parsedCache.delete(videoId);
+  } else {
+    const cached = parsedCache.get(videoId);
+    if (cached) return Promise.resolve({ ok: true, video: cached });
+  }
 
   const port = ensurePort();
   if (!port) return Promise.resolve({ ok: false, disconnected: true, error: "Ear Native Host not connected" });
@@ -329,7 +337,7 @@ ext.runtime.onMessage.addListener((msg: any, _sender: any, sendResponse: (res: u
   }
 
   if (msg.type === "video:parse") {
-    parseVideo(msg.url, msg.videoId).then(sendResponse);
+    parseVideo(msg.url, msg.videoId, Boolean(msg.force)).then(sendResponse);
     return true;
   }
 

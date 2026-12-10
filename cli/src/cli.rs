@@ -1,0 +1,411 @@
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "ear",
+    version = env!("CARGO_PKG_VERSION"),
+    about = "Ear CLI — YouTube video, audio, and subtitle engine",
+    long_about = "Ear CLI is the core engine behind Ear Desktop and the Ear browser extension.\n\nUse it directly from the terminal for human-readable output, or pass --json\nfor machine-readable JSON / NDJSON event streams."
+)]
+pub struct Cli {
+    /// Output machine-readable JSON (or NDJSON event stream for long-running commands)
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Commands {
+    /// Parse a YouTube video's metadata, available qualities, and subtitle tracks
+    #[command(after_help = "Examples:\n  ear parse https://www.youtube.com/watch?v=dQw4w9WgXcQ\n  ear parse dQw4w9WgXcQ --json")]
+    Parse(ParseArgs),
+
+    /// Fetch and format subtitles for a YouTube video or timedtext URL
+    #[command(after_help = "Examples:\n  ear captions dQw4w9WgXcQ --lang en --format srt\n  ear captions dQw4w9WgXcQ --json")]
+    Captions(CaptionsArgs),
+
+    /// Download YouTube video/audio and subtitles to local disk or the Ear library
+    #[command(after_help = "Examples:\n  ear download https://www.youtube.com/watch?v=dQw4w9WgXcQ -q 720p\n  ear download dQw4w9WgXcQ -q audio -o ~/Downloads/audio.m4a")]
+    Download(DownloadArgs),
+
+    /// List or refresh curated YouTube learning videos
+    #[command(after_help = "Examples:\n  ear discover\n  ear discover --refresh --json")]
+    Discover(DiscoverArgs),
+
+    /// Start the local LAN mirror server for iOS pairing and media sync
+    #[command(after_help = "Examples:\n  ear serve\n  ear serve --port 32783 --name \"My Mac\"")]
+    Serve(ServeArgs),
+
+    /// Check local dependencies (ffmpeg, yt-dlp, curl, and environment health)
+    #[command(alias = "check", after_help = "Examples:\n  ear doctor\n  ear doctor --preflight --json")]
+    Doctor(DoctorArgs),
+
+    /// Install, uninstall, or inspect the Ear browser extension and native host
+    #[command(alias = "ext", after_help = "Examples:\n  ear extension install\n  ear extension install --browser firefox\n  ear extension status")]
+    Extension {
+        #[command(subcommand)]
+        command: Option<ExtensionCommands>,
+    },
+
+    /// Open a URL in the browser or reveal a file/directory in the native file manager
+    #[command(after_help = "Examples:\n  ear open ~/Downloads/video.mp4\n  ear open https://ear.yuler.dev")]
+    Open(OpenArgs),
+
+    /// Generate or install shell completions (bash, zsh, fish, powershell)
+    #[command(after_help = "Examples:\n  ear completion install\n  ear completion install zsh\n  ear completion generate fish")]
+    Completion {
+        #[command(subcommand)]
+        command: CompletionCommands,
+    },
+
+    /// Link the `ear` CLI into PATH (macOS/Linux symlink or Windows user PATH)
+    #[command(
+        name = "install-cli",
+        after_help = "Examples:\n  ear install-cli\n  EAR_INSTALL_DIR=/usr/local/bin ear install-cli"
+    )]
+    InstallCli,
+
+    /// Query available disk space for a directory (internal client command)
+    #[command(hide = true)]
+    Storage(StorageArgs),
+
+    /// Probe local MP4 video dimensions (internal client command)
+    #[command(hide = true)]
+    Probe(ProbeArgs),
+
+    /// Run the browser Native Messaging stdio bridge (internal client command)
+    #[command(name = "native-host", hide = true)]
+    NativeHost,
+}
+
+#[derive(Debug, Args)]
+pub struct ParseArgs {
+    /// YouTube video URL or 11-character video ID
+    #[arg(allow_hyphen_values = true)]
+    pub target: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CaptionFormat {
+    /// Human-readable timestamped transcript
+    Text,
+    /// SubRip (.srt) subtitle format
+    Srt,
+    /// WebVTT (.vtt) subtitle format
+    Vtt,
+    /// Raw YouTube timedtext json3 response
+    Raw,
+}
+
+#[derive(Debug, Args)]
+pub struct CaptionsArgs {
+    /// YouTube video URL, 11-character video ID, or timedtext track URL
+    #[arg(allow_hyphen_values = true)]
+    pub target: String,
+
+    /// Output format when --json is not set
+    #[arg(short = 'f', long, value_enum, default_value_t = CaptionFormat::Text)]
+    pub format: CaptionFormat,
+
+    /// Preferred subtitle language code (e.g. en, ja, zh-Hans)
+    #[arg(short = 'l', long)]
+    pub lang: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum QualityArg {
+    #[value(name = "1080p")]
+    Q1080p,
+    #[value(name = "720p")]
+    Q720p,
+    #[value(name = "480p")]
+    Q480p,
+    #[value(name = "360p")]
+    Q360p,
+    #[value(name = "240p")]
+    Q240p,
+    #[value(name = "audio")]
+    Audio,
+}
+
+impl QualityArg {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            QualityArg::Q1080p => "1080p",
+            QualityArg::Q720p => "720p",
+            QualityArg::Q480p => "480p",
+            QualityArg::Q360p => "360p",
+            QualityArg::Q240p => "240p",
+            QualityArg::Audio => "audio",
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+pub struct DownloadArgs {
+    /// YouTube video URL or 11-character video ID
+    #[arg(allow_hyphen_values = true)]
+    pub target: String,
+
+    /// Target video resolution or audio-only mode
+    #[arg(short = 'q', long, value_enum, default_value_t = QualityArg::Q720p)]
+    pub quality: QualityArg,
+
+    /// Output file path (defaults to ~/Downloads/<id>.<ext>)
+    #[arg(short = 'o', long)]
+    pub output: Option<PathBuf>,
+
+    /// Number of parallel range download workers (1-16)
+    #[arg(short = 'c', long, default_value_t = 4, value_parser = clap::value_parser!(usize))]
+    pub concurrency: usize,
+
+    /// Specific caption track ID or language code to download (e.g. en, a.en)
+    #[arg(long)]
+    pub caption_track: Option<String>,
+
+    /// Skip downloading subtitles
+    #[arg(long)]
+    pub no_captions: bool,
+
+    /// Override the Ear library directory for metadata sync
+    #[arg(long)]
+    pub library_dir: Option<PathBuf>,
+
+    /// Skip updating Ear library metadata (internal client flag)
+    #[arg(long, hide = true)]
+    pub no_library_sync: bool,
+
+    /// Pre-resolved direct video stream URL (internal client flag)
+    #[arg(long, hide = true)]
+    pub video_url: Option<String>,
+
+    /// Pre-resolved direct audio stream URL (internal client flag)
+    #[arg(long, hide = true)]
+    pub audio_url: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct DiscoverArgs {
+    /// Bypass local cache and fetch the latest catalog from remote
+    #[arg(short = 'r', long)]
+    pub refresh: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ServeArgs {
+    /// Bind to a specific TCP port instead of probing the default range
+    #[arg(long)]
+    pub port: Option<u16>,
+
+    /// Explicit LAN IP / host to advertise for iOS pairing
+    #[arg(long)]
+    pub host: Option<String>,
+
+    /// Display name for this Ear desktop host
+    #[arg(long)]
+    pub name: Option<String>,
+
+    /// Override the Ear library directory to serve
+    #[arg(long)]
+    pub library_dir: Option<PathBuf>,
+
+    /// Override the pairing state file path
+    #[arg(long)]
+    pub state_file: Option<PathBuf>,
+
+    /// Read newline-delimited JSON control commands from stdin (internal client flag)
+    #[arg(long, hide = true)]
+    pub control_stdin: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct DoctorArgs {
+    /// Run quick preflight check (ffmpeg only)
+    #[arg(short = 'p', long)]
+    pub preflight: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum BrowserArg {
+    Chrome,
+    Chromium,
+    Edge,
+    Brave,
+    Vivaldi,
+    Firefox,
+    All,
+}
+
+impl BrowserArg {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BrowserArg::Chrome => "chrome",
+            BrowserArg::Chromium => "chromium",
+            BrowserArg::Edge => "edge",
+            BrowserArg::Brave => "brave",
+            BrowserArg::Vivaldi => "vivaldi",
+            BrowserArg::Firefox => "firefox",
+            BrowserArg::All => "all",
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ExtensionCommands {
+    /// Register the Ear Native Messaging host and download the browser extension bundle
+    Install {
+        /// Target browser to configure (defaults to all detected browsers)
+        #[arg(short = 'b', long, value_enum)]
+        browser: Option<BrowserArg>,
+
+        /// Override the Chrome extension ID allowed to connect
+        #[arg(long)]
+        extension_id: Option<String>,
+
+        /// Release tag to download the extension bundle from (e.g. v0.0.73)
+        #[arg(long)]
+        version: Option<String>,
+
+        /// Only register the native host manifest without downloading the extension bundle
+        #[arg(long)]
+        host_only: bool,
+    },
+
+    /// Remove the Ear Native Messaging host manifests
+    #[command(alias = "remove")]
+    Uninstall {
+        /// Target browser to remove (defaults to all detected browsers)
+        #[arg(short = 'b', long, value_enum)]
+        browser: Option<BrowserArg>,
+    },
+
+    /// Show current browser extension and native host installation status
+    Status,
+}
+
+#[derive(Debug, Args)]
+pub struct OpenArgs {
+    /// File path, directory path, or HTTP(S) URL to open/reveal
+    pub target: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ShellArg {
+    Bash,
+    Zsh,
+    Fish,
+    Powershell,
+}
+
+impl ShellArg {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ShellArg::Bash => "bash",
+            ShellArg::Zsh => "zsh",
+            ShellArg::Fish => "fish",
+            ShellArg::Powershell => "powershell",
+        }
+    }
+
+    pub fn to_clap_shell(self) -> clap_complete::Shell {
+        match self {
+            ShellArg::Bash => clap_complete::Shell::Bash,
+            ShellArg::Zsh => clap_complete::Shell::Zsh,
+            ShellArg::Fish => clap_complete::Shell::Fish,
+            ShellArg::Powershell => clap_complete::Shell::PowerShell,
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CompletionCommands {
+    /// Install shell completions into the standard user completion directory
+    Install {
+        /// Target shell (auto-detected from $SHELL if omitted)
+        #[arg(value_enum)]
+        shell: Option<ShellArg>,
+    },
+
+    /// Remove installed shell completions
+    Uninstall {
+        /// Target shell (auto-detected from $SHELL if omitted)
+        #[arg(value_enum)]
+        shell: Option<ShellArg>,
+    },
+
+    /// Print the raw completion script to stdout
+    Generate {
+        /// Target shell
+        #[arg(value_enum)]
+        shell: ShellArg,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct StorageArgs {
+    /// Directory path to inspect (defaults to ~/Downloads)
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ProbeArgs {
+    /// Local media file paths to probe
+    #[arg(required = true)]
+    pub paths: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn clap_command_tree_is_valid() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn parses_global_json_before_or_after_subcommand() {
+        let a = Cli::try_parse_from(["ear", "--json", "parse", "dQw4w9WgXcQ"]).unwrap();
+        assert!(a.json);
+        assert!(matches!(a.command, Commands::Parse(p) if p.target == "dQw4w9WgXcQ"));
+
+        let b = Cli::try_parse_from(["ear", "parse", "dQw4w9WgXcQ", "--json"]).unwrap();
+        assert!(b.json);
+        assert!(matches!(b.command, Commands::Parse(p) if p.target == "dQw4w9WgXcQ"));
+    }
+
+    #[test]
+    fn accepts_hyphen_prefixed_youtube_id() {
+        let parsed = Cli::try_parse_from(["ear", "download", "-AbCdEfGhIj", "-q", "1080p"]).unwrap();
+        match parsed.command {
+            Commands::Download(d) => {
+                assert_eq!(d.target, "-AbCdEfGhIj");
+                assert_eq!(d.quality, QualityArg::Q1080p);
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_completion_subcommands() {
+        let cli = Cli::try_parse_from(["ear", "completion", "install", "zsh"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Commands::Completion {
+                command: CompletionCommands::Install {
+                    shell: Some(ShellArg::Zsh)
+                }
+            }
+        ));
+    }
+
+    #[test]
+    fn parses_install_cli_subcommand() {
+        let cli = Cli::try_parse_from(["ear", "install-cli"]).unwrap();
+        assert!(matches!(cli.command, Commands::InstallCli));
+    }
+}

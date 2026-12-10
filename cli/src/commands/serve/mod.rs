@@ -8,6 +8,7 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 
+use crate::cli::ServeArgs;
 use crate::emit::emit_json;
 use catalog::MediaCatalog;
 use port::{bind_mirror_port, remembered_port};
@@ -15,24 +16,12 @@ use serde::Deserialize;
 use serde_json::json;
 use state::{default_library_dir, detect_lan_ip, MirrorState, ServerSnapshot};
 use std::io::{self, BufRead};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
 const MAX_CONCURRENT_CONNECTIONS: usize = 64;
-
-#[derive(Debug, Default)]
-struct ServeOptions {
-    /// Set only when the user passed `--port`. Absent means probe the window.
-    port: Option<u16>,
-    host: Option<String>,
-    name: Option<String>,
-    library_dir: Option<PathBuf>,
-    state_file: Option<PathBuf>,
-    control_stdin: bool,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,10 +59,9 @@ impl Drop for ActiveConnectionGuard {
     }
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let opts = parse_args(args)?;
-    let library_dir = opts.library_dir.unwrap_or_else(default_library_dir);
-    let state_file = opts.state_file.unwrap_or_else(|| {
+pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
+    let library_dir = opts.library_dir.clone().unwrap_or_else(default_library_dir);
+    let state_file = opts.state_file.clone().unwrap_or_else(|| {
         library_dir
             .parent()
             .unwrap_or(&library_dir)
@@ -86,33 +74,52 @@ pub fn run(args: &[String]) -> Result<(), String> {
         None
     };
     let (listener, actual_port) = bind_mirror_port(opts.port, remembered)?;
-    let advertised_host = opts.host.unwrap_or_else(detect_lan_ip);
+    let advertised_host = opts.host.clone().unwrap_or_else(detect_lan_ip);
 
     let catalog = Arc::new(MediaCatalog::new(library_dir));
     let mirror_state = Arc::new(Mutex::new(MirrorState::load_or_init(
         state_file,
-        opts.name,
+        opts.name.clone(),
         advertised_host,
         actual_port,
     )?));
     let running = Arc::new(AtomicBool::new(true));
     let active_connections = Arc::new(AtomicUsize::new(0));
 
-    let emit_snapshot = Arc::new(|snap: ServerSnapshot| {
-        emit_json(json!({
-            "v": 1,
-            "type": "state",
-            "state": snap,
-        }));
+    let emit_snapshot = Arc::new(move |snap: ServerSnapshot| {
+        if as_json {
+            emit_json(json!({
+                "v": 1,
+                "type": "state",
+                "state": snap,
+            }));
+        } else {
+            println!(
+                "Pairing code updated: {} (paired devices: {}, videos: {})",
+                snap.code,
+                snap.devices.len(),
+                snap.library_count
+            );
+        }
     });
 
     let initial_count = catalog.scan().len();
     let initial = mirror_state.lock().unwrap().snapshot(initial_count);
-    emit_json(json!({
-        "v": 1,
-        "type": "ready",
-        "state": initial,
-    }));
+    if as_json {
+        emit_json(json!({
+            "v": 1,
+            "type": "ready",
+            "state": initial,
+        }));
+    } else {
+        println!(
+            "Ear LAN mirror server listening on http://{}:{}",
+            initial.host, initial.port
+        );
+        println!("  Host name:    {}", initial.server_name);
+        println!("  Pairing code: {}", initial.code);
+        println!("  Videos:       {}", initial.library_count);
+    }
 
     // Background ticker rotates the 4-digit pairing code every 2 minutes (while unlocked).
     {
@@ -228,44 +235,4 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
 
     Ok(())
-}
-
-fn parse_args(args: &[String]) -> Result<ServeOptions, String> {
-    let mut opts = ServeOptions::default();
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--port" => {
-                let raw = args.get(i + 1).ok_or("--port requires a value")?;
-                opts.port = Some(raw.parse::<u16>().map_err(|_| format!("Invalid port: {raw}"))?);
-                i += 2;
-            }
-            "--host" => {
-                opts.host = Some(args.get(i + 1).ok_or("--host requires a value")?.clone());
-                i += 2;
-            }
-            "--name" => {
-                opts.name = Some(args.get(i + 1).ok_or("--name requires a value")?.clone());
-                i += 2;
-            }
-            "--library-dir" => {
-                opts.library_dir = Some(PathBuf::from(
-                    args.get(i + 1).ok_or("--library-dir requires a value")?,
-                ));
-                i += 2;
-            }
-            "--state-file" => {
-                opts.state_file = Some(PathBuf::from(
-                    args.get(i + 1).ok_or("--state-file requires a value")?,
-                ));
-                i += 2;
-            }
-            "--control-stdin" => {
-                opts.control_stdin = true;
-                i += 1;
-            }
-            other => return Err(format!("Unknown serve argument: {other}")),
-        }
-    }
-    Ok(opts)
 }

@@ -1,3 +1,4 @@
+use crate::cli::ProbeArgs;
 use crate::emit::emit_json;
 use serde_json::{json, Value};
 use std::fs::File;
@@ -223,25 +224,35 @@ pub fn probe_video_dimensions(path: &Path) -> Option<VideoDimensions> {
     probe_mp4_dimensions(path).or_else(|| probe_with_ffprobe(path))
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let results: Vec<Value> = args
-        .iter()
-        .filter(|p| !p.trim().is_empty())
-        .map(|raw| {
-            let dims = probe_video_dimensions(Path::new(raw));
-            json!({
-                "path": raw,
-                "width": dims.map(|d| d.width),
-                "height": dims.map(|d| d.height),
+pub fn run(args: &ProbeArgs, as_json: bool) -> Result<(), String> {
+    if as_json {
+        let results: Vec<Value> = args
+            .paths
+            .iter()
+            .filter(|p| !p.trim().is_empty())
+            .map(|raw| {
+                let dims = probe_video_dimensions(Path::new(raw));
+                json!({
+                    "path": raw,
+                    "width": dims.map(|d| d.width),
+                    "height": dims.map(|d| d.height),
+                })
             })
-        })
-        .collect();
+            .collect();
 
-    emit_json(json!({
-        "v": 1,
-        "type": "probe",
-        "results": results,
-    }));
+        emit_json(json!({
+            "v": 1,
+            "type": "probe",
+            "results": results,
+        }));
+    } else {
+        for raw in args.paths.iter().filter(|p| !p.trim().is_empty()) {
+            match probe_video_dimensions(Path::new(raw)) {
+                Some(d) => println!("{raw}: {}x{}", d.width, d.height),
+                None => println!("{raw}: unknown"),
+            }
+        }
+    }
     Ok(())
 }
 
