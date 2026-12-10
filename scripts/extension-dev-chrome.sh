@@ -6,7 +6,6 @@ EXT_DIR="$ROOT/extension/dist/chrome"
 EAR_BIN="$ROOT/cli/target/debug/ear"
 EXT_ID="${EAR_CHROME_EXTENSION_ID:-lffjnhinhgajghpabghgnjckiepbmgkn}"
 PROFILE_DIR="${EAR_EXTENSION_DEV_PROFILE:-${TMPDIR:-/tmp}/ear-extension-dev}"
-START_URL="${1:-https://www.youtube.com/}"
 
 if [[ ! -d "$EXT_DIR" ]]; then
   echo "Extension dist missing at $EXT_DIR. Run 'mise run extension:build' first." >&2
@@ -75,4 +74,4 @@ exec "$CHROME" \
   --load-extension="$EXT_DIR" \
   --no-first-run \
   --no-default-browser-check \
-  "$START_URL"
+  "$@"
