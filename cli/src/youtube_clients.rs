@@ -154,7 +154,8 @@ pub(crate) fn player_has_direct_streams(player: &Value) -> bool {
 pub(crate) struct PlayerBundle {
     pub vision: Option<Value>,
     pub watch: Option<Value>,
-    pub fallback: Option<Value>,
+    pub ios: Option<Value>,
+    pub android: Option<Value>,
 }
 
 impl PlayerBundle {
@@ -174,84 +175,76 @@ impl PlayerBundle {
         let has_captions = vision.as_ref().is_some_and(|p| !read_caption_tracks(p).is_empty())
             || watch.as_ref().is_some_and(|p| !read_caption_tracks(p).is_empty());
 
-        let mut fallback: Option<Value> = None;
+        let mut ios: Option<Value> = None;
+        let mut android: Option<Value> = None;
         if !has_streams || !has_captions {
-            let ios = fetch_ios_player(video_id, visitor_data.as_deref());
+            ios = fetch_ios_player(video_id, visitor_data.as_deref());
             let ios_complete = ios.as_ref().is_some_and(|p| {
                 (has_streams || player_has_direct_streams(p))
                     && (has_captions || !read_caption_tracks(p).is_empty())
             });
-            if ios_complete {
-                fallback = ios;
-            } else {
-                let android = fetch_android_player(video_id, visitor_data.as_deref());
-                fallback = match (ios, android) {
-                    (Some(i), Some(a)) => {
-                        let a_better = (!player_has_direct_streams(&i) && player_has_direct_streams(&a))
-                            || (read_caption_tracks(&i).is_empty() && !read_caption_tracks(&a).is_empty());
-                        if a_better { Some(a) } else { Some(i) }
-                    }
-                    (Some(i), None) => Some(i),
-                    (None, Some(a)) => Some(a),
-                    (None, None) => None,
-                };
+            if !ios_complete {
+                android = fetch_android_player(video_id, visitor_data.as_deref());
             }
         }
 
         Self {
             vision,
             watch,
-            fallback,
+            ios,
+            android,
         }
+    }
+
+    /// Fallback clients in preference order (`IOS` -> `ANDROID`).
+    fn fallbacks(&self) -> [Option<&Value>; 2] {
+        [self.ios.as_ref(), self.android.as_ref()]
     }
 
     pub fn has_any(&self) -> bool {
-        self.vision.is_some() || self.watch.is_some() || self.fallback.is_some()
+        self.vision.is_some()
+            || self.watch.is_some()
+            || self.fallbacks().iter().any(Option::is_some)
     }
 
     pub fn video_details(&self) -> Option<&Value> {
-        self.vision
-            .as_ref()
-            .and_then(|p| p.get("videoDetails"))
-            .or_else(|| self.fallback.as_ref().and_then(|p| p.get("videoDetails")))
-            .or_else(|| self.watch.as_ref().and_then(|p| p.get("videoDetails")))
+        std::iter::once(self.vision.as_ref())
+            .chain(self.fallbacks())
+            .chain(std::iter::once(self.watch.as_ref()))
+            .flatten()
+            .find_map(|p| p.get("videoDetails"))
     }
 
     pub fn streaming_player(&self) -> Option<&Value> {
-        for candidate in [&self.vision, &self.fallback, &self.watch] {
-            if let Some(p) = candidate {
-                if player_has_direct_streams(p) {
-                    return Some(p);
-                }
-            }
-        }
-        self.vision
-            .as_ref()
-            .or(self.fallback.as_ref())
-            .or(self.watch.as_ref())
+        let ordered = || {
+            std::iter::once(self.vision.as_ref())
+                .chain(self.fallbacks())
+                .chain(std::iter::once(self.watch.as_ref()))
+        };
+        ordered()
+            .flatten()
+            .find(|p| player_has_direct_streams(p))
+            .or_else(|| ordered().flatten().next())
     }
 
     pub fn caption_tracks(&self) -> Vec<CaptionTrackInfo> {
-        for candidate in [&self.vision, &self.watch, &self.fallback] {
-            if let Some(p) = candidate {
-                let tracks = read_caption_tracks(p);
-                if !tracks.is_empty() {
-                    return tracks;
-                }
-            }
-        }
-        Vec::new()
+        self.caption_player_with_tracks()
+            .map(read_caption_tracks)
+            .unwrap_or_default()
+    }
+
+    /// First client (`VISIONOS` -> `watch` HTML -> `IOS` -> `ANDROID`) that has caption tracks.
+    fn caption_player_with_tracks(&self) -> Option<&Value> {
+        std::iter::once(self.vision.as_ref())
+            .chain(std::iter::once(self.watch.as_ref()))
+            .chain(self.fallbacks())
+            .flatten()
+            .find(|p| !read_caption_tracks(p).is_empty())
     }
 
     pub fn caption_player(&self) -> Option<&Value> {
-        for candidate in [&self.vision, &self.watch, &self.fallback] {
-            if let Some(p) = candidate {
-                if !read_caption_tracks(p).is_empty() {
-                    return Some(p);
-                }
-            }
-        }
-        self.streaming_player()
+        self.caption_player_with_tracks()
+            .or_else(|| self.streaming_player())
     }
 }
 
@@ -265,7 +258,7 @@ mod tests {
             "videoDetails": { "title": "Sample" },
             "streamingData": { "adaptiveFormats": [{ "url": "https://cdn.example/v.mp4" }] }
         });
-        let fallback = json!({
+        let ios = json!({
             "captions": {
                 "playerCaptionsTracklistRenderer": {
                     "captionTracks": [{
@@ -279,12 +272,76 @@ mod tests {
         let bundle = PlayerBundle {
             vision: Some(vision),
             watch: None,
-            fallback: Some(fallback),
+            ios: Some(ios),
+            android: None,
         };
         assert!(bundle.has_any());
         assert!(bundle.streaming_player().is_some());
         let tracks = bundle.caption_tracks();
         assert_eq!(tracks.len(), 1);
         assert_eq!(tracks[0].language_code, "en");
+    }
+
+    fn streams_only(url: &str) -> Value {
+        json!({ "streamingData": { "adaptiveFormats": [{ "url": url }] } })
+    }
+
+    fn captions_only(lang: &str) -> Value {
+        json!({
+            "captions": {
+                "playerCaptionsTracklistRenderer": {
+                    "captionTracks": [{
+                        "baseUrl": "https://www.youtube.com/api/timedtext?v=abc",
+                        "languageCode": lang,
+                        "name": { "simpleText": lang }
+                    }]
+                }
+            }
+        })
+    }
+
+    fn first_stream_url(player: &Value) -> Option<&str> {
+        player
+            .get("streamingData")?
+            .get("adaptiveFormats")?
+            .get(0)?
+            .get("url")?
+            .as_str()
+    }
+
+    #[test]
+    fn complementary_ios_and_android_fallbacks_are_both_kept() {
+        // IOS only has direct streams, ANDROID only has captions.
+        let bundle = PlayerBundle {
+            vision: Some(json!({ "playabilityStatus": { "status": "LOGIN_REQUIRED" } })),
+            watch: None,
+            ios: Some(streams_only("https://cdn.example/ios.mp4")),
+            android: Some(captions_only("en")),
+        };
+        assert_eq!(
+            bundle.streaming_player().and_then(first_stream_url),
+            Some("https://cdn.example/ios.mp4")
+        );
+        let tracks = bundle.caption_tracks();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].language_code, "en");
+
+        // Reverse: IOS only has captions, ANDROID only has direct streams.
+        let bundle = PlayerBundle {
+            vision: None,
+            watch: Some(json!({ "playabilityStatus": { "status": "LOGIN_REQUIRED" } })),
+            ios: Some(captions_only("ja")),
+            android: Some(streams_only("https://cdn.example/android.mp4")),
+        };
+        assert_eq!(
+            bundle.streaming_player().and_then(first_stream_url),
+            Some("https://cdn.example/android.mp4")
+        );
+        let tracks = bundle.caption_tracks();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].language_code, "ja");
+        assert!(bundle
+            .caption_player()
+            .is_some_and(|p| !read_caption_tracks(p).is_empty()));
     }
 }
