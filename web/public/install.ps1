@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 # Ear installer for Windows (Desktop + CLI, per-user, no administrator rights)
 # Usage:
@@ -14,6 +14,7 @@ function Install-Ear {
   $ReleasesUrl = "https://github.com/$Repo/releases"
   $InstallDir = Join-Path $env:LOCALAPPDATA "Ear"
   $DataDir = Join-Path $env:APPDATA "dev.yuler.ear"
+  $AssetBinDir = Join-Path $InstallDir "nsh\assets\@ear"
   $BinDir = Join-Path $InstallDir "bin"
   $Shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Ear.lnk"
   $ProgressPreference = "SilentlyContinue"
@@ -38,7 +39,10 @@ function Install-Ear {
     Assert-NotRunning
     if (Test-Path $InstallDir) { Remove-Item -Recurse -Force $InstallDir }
     if (Test-Path $Shortcut) { Remove-Item -Force $Shortcut }
-    $kept = Get-UserPathEntries | Where-Object { $_.TrimEnd("\") -ne $BinDir -and $_.TrimEnd("\") -ne $InstallDir }
+    $kept = Get-UserPathEntries | Where-Object {
+      $entry = $_.TrimEnd("\")
+      $entry -ne $AssetBinDir -and $entry -ne $BinDir -and $entry -ne $InstallDir
+    }
     [Environment]::SetEnvironmentVariable("Path", ($kept -join ";"), "User")
     if ($env:EAR_PURGE -eq "1") {
       if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir }
@@ -101,7 +105,7 @@ function Install-Ear {
     Assert-NotRunning
     $Stage = Join-Path $TempDir "stage"
     Expand-Archive -Path $ZipPath -DestinationPath $Stage -Force
-    # Releases up to v0.0.77 ship only Ear.exe (the CLI itself); newer bundles add bin\ear.exe.
+    # Releases up to v0.0.77 ship only Ear.exe (the CLI itself); newer bundles separate the CLI into a subdirectory.
     if (-not (Test-Path -LiteralPath (Join-Path $Stage "Ear.exe"))) {
       throw "Unexpected package layout: Ear.exe not found. Aborting install."
     }
@@ -113,9 +117,12 @@ function Install-Ear {
   }
 
   $Exe = Join-Path $InstallDir "Ear.exe"
-  # Bundled CLI in bin\ when present; otherwise the root Ear.exe, which is the CLI in older releases.
-  $CliExe = Join-Path $BinDir "ear.exe"
-  if (-not (Test-Path -LiteralPath $CliExe)) { $CliExe = $Exe }
+  # Bundled CLI in nsh\assets\@ear\ (current) or bin\ (v0.0.80–v0.0.83); fallback to root Ear.exe on older releases.
+  $CliExe = @(
+    (Join-Path $AssetBinDir "ear.exe"),
+    (Join-Path $BinDir "ear.exe"),
+    $Exe
+  ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
   $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
   $link.TargetPath = $Exe
   $link.WorkingDirectory = $InstallDir

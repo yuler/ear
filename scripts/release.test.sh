@@ -207,7 +207,7 @@ expect_kv "$plan" make_latest false
 wf="$root/.github/workflows/release.yml"
 for asset in 'Ear-cli-${VERSION}-linux-x86_64.tar.gz' 'Ear-cli-${VERSION}-macos-aarch64.tar.gz' 'Ear-cli-$($env:VERSION)-windows-x86_64.zip' \
   'Ear-cli-${{ needs.prepare.outputs.version }}-*.tar.gz' 'Ear-cli-${{ needs.prepare.outputs.version }}-*.zip' \
-  'cp desktop/icon.png .nsh/out/Ear/ear.png' '.nsh/out/Ear/bin/ear.exe' "'bin/ear.exe'" "'Ear.exe'" \
+  'cp desktop/icon.png .nsh/out/Ear/ear.png' '.nsh/out/Ear/nsh/assets/@ear/ear' '.nsh/out/Ear/nsh/assets/@ear/ear.exe' "'nsh/assets/@ear/ear.exe'" "'Ear.exe'" \
   'dorny/paths-filter@v3' \
   'bash scripts/release-plan.sh' \
   'make_latest: ${{ needs.prepare.outputs.make_latest }}' \

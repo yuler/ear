@@ -61,8 +61,8 @@ export function bundledCliCandidates(os: string = platform.os, home: string | un
   if (os === "macos") {
     return ["/Applications/Ear.app/Contents/Helpers/ear", ...(home ? [`${home}/Applications/Ear.app/Contents/Helpers/ear`] : [])];
   }
-  if (os === "windows") return ["ear.exe"];
-  return home ? [`${home}/.local/share/ear/Ear/ear`] : [];
+  if (os === "windows") return ["asset:/@ear/ear.exe", "ear.exe"];
+  return ["asset:/@ear/ear", ...(home ? [`${home}/.local/share/ear/Ear/ear`] : [])];
 }
 
 export async function refreshCliState(): Promise<CliState> {

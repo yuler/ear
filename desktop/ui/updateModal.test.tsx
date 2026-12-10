@@ -33,6 +33,9 @@ test("UpdateModal shows package size and download speed", async () => {
   await app.press("Trigger Update");
   await app.waitFor("当前版本 v0.0.22 → v0.0.25 · 12.4 MB");
 
+  await app.press("稍后再说");
+  await app.waitFor("Modal Closed");
+
   await app.press("Simulate Download");
   await app.waitFor("12.4 MB / 48.0 MB · 12.4 MB/s");
   expect(app.texts().some((t) => t.includes("下载中 26%"))).toBe(true);
@@ -48,7 +51,13 @@ test("UpdateModal blocks shift+/ and F1 so ShortcutsModal cannot stack underneat
   expect(app.texts().some((t) => t.includes("快捷键指南"))).toBe(false);
   expect(app.texts().some((t) => t.includes("发现新版本 v0.0.25"))).toBe(true);
 
-  await app.press("Open Shortcuts");
+  let covered = false;
+  try {
+    await app.press("Open Shortcuts");
+  } catch {
+    covered = true;
+  }
+  expect(covered).toBe(true);
   expect(app.texts().some((t) => t.includes("快捷键指南"))).toBe(false);
 
   await app.keyboard.press("escape");

@@ -222,8 +222,10 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          cp cli/target/release/ear .nsh/out/Ear/ear
-          chmod +x .nsh/out/Ear/ear
+          mkdir -p .nsh/out/Ear/nsh/assets/@ear
+          cp cli/target/release/ear .nsh/out/Ear/nsh/assets/@ear/ear
+          chmod +x .nsh/out/Ear/nsh/assets/@ear/ear
+          ln -sfn nsh/assets/@ear/ear .nsh/out/Ear/ear
           mv .nsh/out/Ear/Ear .nsh/out/Ear/Ear.bin
           cp scripts/linux-launcher.sh .nsh/out/Ear/Ear
           chmod +x .nsh/out/Ear/Ear
@@ -264,9 +266,10 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          # The CLI goes in bin\: Windows is case-insensitive, so ear.exe beside Ear.exe would overwrite it.
-          New-Item -ItemType Directory -Force -Path ".nsh/out/Ear/bin" | Out-Null
-          Copy-Item "cli/target/release/ear.exe" -Destination ".nsh/out/Ear/bin/ear.exe"
+          # The CLI goes in nsh/assets/@ear\: avoids case-insensitive collision with Ear.exe
+          # and lets Desktop invoke it via nsh's asset:/@ear/ear.exe capability without PATH.
+          New-Item -ItemType Directory -Force -Path ".nsh/out/Ear/nsh/assets/@ear" | Out-Null
+          Copy-Item "cli/target/release/ear.exe" -Destination ".nsh/out/Ear/nsh/assets/@ear/ear.exe"
           Compress-Archive -Path ".nsh/out/Ear/*" -DestinationPath "Ear-$($env:VERSION)-windows-x86_64.zip"
           Compress-Archive -Path "cli/target/release/ear.exe" -DestinationPath "Ear-cli-$($env:VERSION)-windows-x86_64.zip"
 
@@ -281,7 +284,7 @@ jobs:
           $names = $zip.Entries | ForEach-Object { $_.FullName.Replace('\', '/') }
           $zip.Dispose()
           $names | ForEach-Object { Write-Host $_ }
-          foreach ($want in @('Ear.exe', 'bin/ear.exe')) {
+          foreach ($want in @('Ear.exe', 'nsh/assets/@ear/ear.exe')) {
             if ($names -cnotcontains $want) { throw "Windows bundle is missing $want" }
           }
 
