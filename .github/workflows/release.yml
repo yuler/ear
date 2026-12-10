@@ -132,7 +132,7 @@ jobs:
   build-desktop:
     name: Build Desktop (${{ matrix.platform }})
     needs: prepare
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.target == 'macos' && vars.CI_USE_SELF_HOSTED_MAC == 'true' && fromJSON('["self-hosted","macOS","ARM64","ear"]') || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -155,6 +155,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Rust Cache
+        if: ${{ !(matrix.target == 'macos' && vars.CI_USE_SELF_HOSTED_MAC == 'true') }}
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: cli -> target

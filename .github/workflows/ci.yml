@@ -72,6 +72,7 @@ jobs:
           bash scripts/install-prod.test.sh
           bash scripts/install-sh.test.sh
           bash scripts/macos-launcher.test.sh
+          bash scripts/ci-mac-runner.test.sh
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -109,7 +110,7 @@ jobs:
     name: iOS (Native SwiftUI)
     needs: detect-changes
     if: needs.detect-changes.outputs.ios == 'true'
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_USE_SELF_HOSTED_MAC == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","macOS","ARM64","ear"]') || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -124,13 +125,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
-            https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          if xcodegen --version >/dev/null 2>&1; then
+            echo "Using preinstalled xcodegen: $(command -v xcodegen)"
+            exit 0
+          fi
+          XCODEGEN_VERSION="2.48.0"
+          CACHE_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/xcodegen/$XCODEGEN_VERSION"
+          if [[ ! -x "$CACHE_DIR/xcodegen/bin/xcodegen" ]]; then
+            mkdir -p "$CACHE_DIR"
+            curl -fsSL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/xcodegen.zip" \
+              "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+            unzip -qo "$RUNNER_TEMP/xcodegen.zip" -d "$CACHE_DIR"
+          fi
+          echo "$CACHE_DIR/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Run iOS Unit Tests on Simulator
         run: bash scripts/ios-test.sh
+
+      - name: Shut down iOS simulators
+        if: always()
+        run: xcrun simctl shutdown all >/dev/null 2>&1 || true
 
   web:
     name: Web (Landing)
