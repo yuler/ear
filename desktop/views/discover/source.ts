@@ -95,7 +95,7 @@ export async function fetchDiscoverItems(options?: {
   const bins = earBinaryCandidates();
   let lastErr = "ear binary not available";
 
-  const args = ["discover"];
+  const args = ["discover", "--json"];
   if (options?.refresh) {
     args.push("--refresh");
   }

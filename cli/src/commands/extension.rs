@@ -1,3 +1,4 @@
+use crate::cli::ExtensionCommands;
 use crate::commands::extension_bundle::download_and_unpack_extension;
 use crate::emit::emit_json;
 use serde_json::{json, Value};
@@ -42,63 +43,36 @@ pub struct BrowserTarget {
     pub reg_key: &'static str,
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let sub = args.first().map(|s| s.as_str()).unwrap_or("status");
-    let mut browser_filter: Option<String> = None;
-    let mut extension_id = resolved_chrome_extension_id();
-    let mut version_tag: Option<String> = None;
-    let mut host_only = false;
-    let mut as_json = false;
-
-    let mut i = 1;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--browser" | "-b" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    browser_filter = Some(v.to_ascii_lowercase());
-                }
-            }
-            "--extension-id" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    if !v.trim().is_empty() {
-                        extension_id = v.trim().to_string();
-                    }
-                }
-            }
-            "--version" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    if !v.trim().is_empty() {
-                        version_tag = Some(v.trim().to_string());
-                    }
-                }
-            }
-            "--host-only" | "--no-download" => host_only = true,
-            "--json" => as_json = true,
-            _ => {}
-        }
-        i += 1;
-    }
-
-    match sub {
-        "install" => cmd_install(
-            browser_filter.as_deref(),
-            &extension_id,
-            version_tag.as_deref(),
+pub fn run(command: ExtensionCommands, as_json: bool) -> Result<(), String> {
+    match command {
+        ExtensionCommands::Install {
+            browser,
+            extension_id,
+            version,
             host_only,
-            as_json,
-        ),
-        "uninstall" | "remove" => cmd_uninstall(browser_filter.as_deref(), as_json),
-        "status" => cmd_status(as_json),
-        "-h" | "--help" | "help" => {
-            println!("Usage: ear extension <install|uninstall|status> [--browser chrome|firefox|all] [--extension-id <id>] [--version <tag>] [--host-only] [--json]");
-            Ok(())
+        } => {
+            let resolved_ext_id = extension_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(resolved_chrome_extension_id);
+            let version_tag = version
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            cmd_install(
+                browser.map(|b| b.as_str()),
+                &resolved_ext_id,
+                version_tag,
+                host_only,
+                as_json,
+            )
         }
-        _ => Err(format!(
-            "Unknown extension subcommand: {sub}. Expected install, uninstall, or status."
-        )),
+        ExtensionCommands::Uninstall { browser } => {
+            cmd_uninstall(browser.map(|b| b.as_str()), as_json)
+        }
+        ExtensionCommands::Status => cmd_status(as_json),
     }
 }
 

@@ -24,7 +24,7 @@ test("earParse invokes Ear CLI binary and streams progress before resolving vide
   const progressStages: string[] = [];
   setEarSpawnHook((bin: string, args: string[]) => {
     expect(["ear", "./ear", "./ear.exe"]).toContain(bin);
-    expect(args).toEqual(["parse", "https://www.youtube.com/watch?v=mockId12345"]);
+    expect(args).toEqual(["parse", "https://www.youtube.com/watch?v=mockId12345", "--json"]);
 
     return {
       on(event: string, handler: (data: any) => void) {

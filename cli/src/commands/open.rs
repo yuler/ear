@@ -1,3 +1,6 @@
+use crate::cli::OpenArgs;
+use crate::emit::emit_json;
+use serde_json::json;
 use std::env;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -9,43 +12,37 @@ use std::process::{Command, Stdio};
 /// - Windows: `explorer /select,<file>` to reveal in File Explorer, `explorer <dir>` for folders.
 /// - Linux: FreeDesktop D-Bus ShowItems (Nautilus/Files, Dolphin, etc.),
 ///   nautilus/dolphin/cosmic-files --select, with fallback to gio open / xdg-open.
-pub fn run(target: &str) -> Result<(), String> {
-    let raw = target.trim();
+pub fn run(args: &OpenArgs, as_json: bool) -> Result<(), String> {
+    let raw = args.target.trim();
     if raw.is_empty() {
         return Err("Target path cannot be empty".to_string());
     }
 
-    // Strip optional flag like --reveal or -r if passed
-    let clean_target = if let Some(stripped) = raw.strip_prefix("--reveal ") {
-        stripped.trim()
-    } else if let Some(stripped) = raw.strip_prefix("-r ") {
-        stripped.trim()
-    } else {
-        raw
-    };
-
     // If target is an HTTP/HTTPS URL, open with the default browser
-    if clean_target.starts_with("http://") || clean_target.starts_with("https://") {
-        return open_url(clean_target);
+    if raw.starts_with("http://") || raw.starts_with("https://") {
+        open_url(raw)?;
+        if as_json {
+            emit_json(json!({ "v": 1, "type": "open", "target": raw }));
+        }
+        return Ok(());
     }
 
-    let resolved = resolve_path(clean_target);
+    let resolved = resolve_path(raw);
     let path = Path::new(&resolved);
 
     #[cfg(target_os = "macos")]
-    {
-        open_macos(path)
-    }
+    open_macos(path)?;
 
     #[cfg(target_os = "windows")]
-    {
-        open_windows(path)
-    }
+    open_windows(path)?;
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        open_linux(path)
+    open_linux(path)?;
+
+    if as_json {
+        emit_json(json!({ "v": 1, "type": "open", "target": resolved }));
     }
+    Ok(())
 }
 
 pub fn resolve_path(raw: &str) -> String {
@@ -286,7 +283,7 @@ mod tests {
 
     #[test]
     fn test_run_empty_target_errors() {
-        assert!(run("").is_err());
-        assert!(run("   ").is_err());
+        assert!(run(&OpenArgs { target: String::new() }, false).is_err());
+        assert!(run(&OpenArgs { target: "   ".to_string() }, false).is_err());
     }
 }

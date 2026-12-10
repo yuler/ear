@@ -3,6 +3,7 @@ pub mod library_sync;
 pub mod source;
 pub mod transfer;
 
+use crate::cli::DownloadArgs;
 use crate::commands::download::checkpoint::PartCheckpoint;
 use crate::commands::download::library_sync::{
     fetch_and_save_captions, get_default_downloads_dir, get_library_dir, sync_entry_error,
@@ -133,92 +134,56 @@ fn is_process_alive(pid: u32) -> bool {
     }
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let mut video_id = String::new();
-    let mut output_str = String::new();
-    let mut video_url: Option<String> = None;
-    let mut audio_url: Option<String> = None;
-    let mut quality = "720p".to_string();
-    let mut concurrency: usize = 4;
-    let mut no_captions = false;
-    let mut caption_track: Option<String> = None;
-    let mut no_library_sync = false;
-    let mut library_dir_override: Option<PathBuf> = None;
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--video-id" => {
-                i += 1;
-                video_id = args.get(i).cloned().unwrap_or_default();
-            }
-            "--output" | "-o" => {
-                i += 1;
-                output_str = args.get(i).cloned().unwrap_or_default();
-            }
-            "--library-dir" => {
-                i += 1;
-                let dir = args.get(i).cloned().unwrap_or_default();
-                if !dir.is_empty() {
-                    library_dir_override = Some(PathBuf::from(dir));
-                }
-            }
-            "--no-library-sync" => {
-                no_library_sync = true;
-            }
-            "--quality" | "-q" => {
-                i += 1;
-                quality = args.get(i).cloned().unwrap_or_else(|| "720p".to_string());
-            }
-            "--concurrency" | "-c" => {
-                i += 1;
-                if let Some(c) = args.get(i).and_then(|s| s.parse::<usize>().ok()) {
-                    concurrency = c.clamp(1, 16);
-                }
-            }
-            "--no-captions" => {
-                no_captions = true;
-            }
-            "--caption-track" => {
-                i += 1;
-                let track = args.get(i).cloned().unwrap_or_default();
-                if !track.is_empty() {
-                    caption_track = Some(track);
-                }
-            }
-            "--video-url" => {
-                i += 1;
-                let v = args.get(i).cloned().unwrap_or_default();
-                if !v.is_empty() {
-                    video_url = Some(v);
-                }
-            }
-            "--audio-url" => {
-                i += 1;
-                let a = args.get(i).cloned().unwrap_or_default();
-                if !a.is_empty() {
-                    audio_url = Some(a);
-                }
-            }
-            arg if !arg.starts_with('-') && video_id.is_empty() => {
-                if let Some(id) = extract_video_id(arg) {
-                    video_id = id;
-                } else {
-                    video_id = arg.to_string();
-                }
-            }
-            // YouTube IDs are base64url and may start with '-' (e.g. `-AbCdEfGhIj`);
-            // known flags are matched above, so a valid 11-char ID here is the target.
-            arg if video_id.is_empty() && is_valid_id(arg) => {
-                video_id = arg.to_string();
-            }
-            _ => {}
-        }
-        i += 1;
+fn format_human_bytes(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 * 1024 {
+        format!("{:.2} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+    } else if bytes >= 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    } else if bytes >= 1024 {
+        format!("{:.0} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} B")
     }
+}
+
+pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
+    let raw_target = args.target.trim();
+    let video_id = if let Some(id) = extract_video_id(raw_target) {
+        id
+    } else {
+        raw_target.to_string()
+    };
+    let mut output_str = args
+        .output
+        .as_ref()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let mut video_url = args
+        .video_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let mut audio_url = args
+        .audio_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let quality = args.quality.as_str().to_string();
+    let concurrency: usize = args.concurrency.clamp(1, 16);
+    let no_captions = args.no_captions;
+    let caption_track = args
+        .caption_track
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let no_library_sync = args.no_library_sync;
+    let library_dir_override = args.library_dir.clone();
 
     if video_id.is_empty() && video_url.is_none() && audio_url.is_none() {
-        return Err("Missing video ID or URL. Usage: ear download <URL|ID> [-o <path>] [-q <q>] [-c <concurrency>]".to_string());
+        return Err("Missing video ID or URL.".to_string());
     }
 
     if !video_id.is_empty() && !is_valid_id(&video_id) {
@@ -296,16 +261,29 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
     }
 
-    emit_json(json!({
-        "v": 1,
-        "type": "progress",
-        "stage": "starting",
-        "percent": 2.0,
-        "downloadedBytes": 0,
-        "totalBytes": 0,
-        "speedBps": 0,
-        "etaSeconds": null
-    }));
+    if as_json {
+        emit_json(json!({
+            "v": 1,
+            "type": "progress",
+            "stage": "starting",
+            "percent": 2.0,
+            "downloadedBytes": 0,
+            "totalBytes": 0,
+            "speedBps": 0,
+            "etaSeconds": null
+        }));
+    } else {
+        eprintln!(
+            "Downloading {} ({}) -> {}",
+            if video_title.is_empty() {
+                video_id.as_str()
+            } else {
+                video_title.as_str()
+            },
+            quality,
+            output_path.display()
+        );
+    }
 
     let v_size = video_url.as_deref().and_then(probe_remote_size);
     let a_size = audio_url.as_deref().and_then(probe_remote_size);
@@ -365,16 +343,35 @@ pub fn run(args: &[String]) -> Result<(), String> {
             let rounded_pct = (pct * 10.0).round() / 10.0;
             let speed_bps = smoothed_speed.round() as u64;
 
-            emit_json(json!({
-                "v": 1,
-                "type": "progress",
-                "stage": "downloading",
-                "percent": rounded_pct,
-                "downloadedBytes": cur_bytes,
-                "totalBytes": total_bytes,
-                "speedBps": speed_bps,
-                "etaSeconds": eta_seconds
-            }));
+            if as_json {
+                emit_json(json!({
+                    "v": 1,
+                    "type": "progress",
+                    "stage": "downloading",
+                    "percent": rounded_pct,
+                    "downloadedBytes": cur_bytes,
+                    "totalBytes": total_bytes,
+                    "speedBps": speed_bps,
+                    "etaSeconds": eta_seconds
+                }));
+            } else {
+                let speed_str = if speed_bps > 0 {
+                    format!("{}/s", format_human_bytes(speed_bps))
+                } else {
+                    "—".to_string()
+                };
+                let size_str = if total_bytes > 0 {
+                    format!(
+                        "{} / {}",
+                        format_human_bytes(cur_bytes),
+                        format_human_bytes(total_bytes)
+                    )
+                } else {
+                    format_human_bytes(cur_bytes)
+                };
+                eprint!("\r  {:>5.1}%  {}  {}   ", rounded_pct, size_str, speed_str);
+                let _ = std::io::stderr().flush();
+            }
 
             if let Some(ref lib) = rep_lib_dir {
                 if !rep_vid.is_empty() {
@@ -496,16 +493,20 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if video_url.is_some() || audio_url.is_some() {
         match (video_url.is_some(), audio_url.is_some()) {
             (true, true) => {
-                emit_json(json!({
-                    "v": 1,
-                    "type": "progress",
-                    "stage": "merging",
-                    "percent": 96.0,
-                    "downloadedBytes": total_bytes,
-                    "totalBytes": total_bytes,
-                    "speedBps": 0,
-                    "etaSeconds": 1
-                }));
+                if as_json {
+                    emit_json(json!({
+                        "v": 1,
+                        "type": "progress",
+                        "stage": "merging",
+                        "percent": 96.0,
+                        "downloadedBytes": total_bytes,
+                        "totalBytes": total_bytes,
+                        "speedBps": 0,
+                        "etaSeconds": 1
+                    }));
+                } else {
+                    eprintln!("\n  Merging video and audio streams with ffmpeg...");
+                }
                 let Some(ffmpeg_bin) = resolve_ffmpeg() else {
                     if let Some(ref lib) = library_dir {
                         if !video_id.is_empty() {
@@ -609,15 +610,24 @@ pub fn run(args: &[String]) -> Result<(), String> {
             }
         }
 
-        emit_json(json!({
-            "v": 1,
-            "type": "done",
-            "percent": 100.0,
-            "path": output_path.to_string_lossy(),
-            "sizeBytes": final_size,
-            "videoWidth": final_dims.map(|d| d.0),
-            "videoHeight": final_dims.map(|d| d.1)
-        }));
+        if as_json {
+            emit_json(json!({
+                "v": 1,
+                "type": "done",
+                "percent": 100.0,
+                "path": output_path.to_string_lossy(),
+                "sizeBytes": final_size,
+                "videoWidth": final_dims.map(|d| d.0),
+                "videoHeight": final_dims.map(|d| d.1)
+            }));
+        } else {
+            eprintln!();
+            println!(
+                "Saved {} ({})",
+                output_path.display(),
+                format_human_bytes(final_size)
+            );
+        }
         return Ok(());
     }
 
@@ -657,15 +667,23 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 final_dims,
             );
         }
-        emit_json(json!({
-            "v": 1,
-            "type": "done",
-            "percent": 100.0,
-            "path": output_path.to_string_lossy(),
-            "sizeBytes": size,
-            "videoWidth": final_dims.map(|d| d.0),
-            "videoHeight": final_dims.map(|d| d.1)
-        }));
+        if as_json {
+            emit_json(json!({
+                "v": 1,
+                "type": "done",
+                "percent": 100.0,
+                "path": output_path.to_string_lossy(),
+                "sizeBytes": size,
+                "videoWidth": final_dims.map(|d| d.0),
+                "videoHeight": final_dims.map(|d| d.1)
+            }));
+        } else {
+            println!(
+                "Saved {} ({})",
+                output_path.display(),
+                format_human_bytes(size)
+            );
+        }
         return Ok(());
     }
 
@@ -676,10 +694,25 @@ pub fn run(args: &[String]) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn sample_args(target: &str) -> DownloadArgs {
+        DownloadArgs {
+            target: target.to_string(),
+            quality: crate::cli::QualityArg::Q720p,
+            output: None,
+            concurrency: 4,
+            caption_track: None,
+            no_captions: false,
+            library_dir: None,
+            no_library_sync: false,
+            video_url: None,
+            audio_url: None,
+        }
+    }
+
     #[test]
     fn test_rejects_invalid_video_id_path_traversal() {
-        let args = vec!["../../etc/passwd".to_string()];
-        let err = run(&args).expect_err("path traversal video_id must be rejected");
+        let args = sample_args("../../etc/passwd");
+        let err = run(&args, true).expect_err("path traversal video_id must be rejected");
         assert!(
             err.contains("Invalid video ID"),
             "unexpected error message: {err}"
@@ -687,9 +720,9 @@ mod tests {
     }
 
     #[test]
-    fn test_rejects_invalid_video_id_flag() {
-        let args = vec!["--video-id".to_string(), "../bad".to_string()];
-        let err = run(&args).expect_err("invalid --video-id must be rejected");
+    fn test_rejects_invalid_video_id_short() {
+        let args = sample_args("../bad");
+        let err = run(&args, true).expect_err("invalid video ID must be rejected");
         assert!(
             err.contains("Invalid video ID"),
             "unexpected error message: {err}"
@@ -702,16 +735,11 @@ mod tests {
             "ear_no_sync_{}",
             crate::commands::download::library_sync::now_millis()
         ));
-        let args = vec![
-            "--video-id".to_string(),
-            "dQw4w9WgXcQ".to_string(),
-            "--library-dir".to_string(),
-            temp_dir.to_string_lossy().to_string(),
-            "--no-library-sync".to_string(),
-            "--output".to_string(),
-            temp_dir.join("test.mp4").to_string_lossy().to_string(),
-        ];
-        let _ = run(&args);
+        let mut args = sample_args("dQw4w9WgXcQ");
+        args.library_dir = Some(temp_dir.clone());
+        args.no_library_sync = true;
+        args.output = Some(temp_dir.join("test.mp4"));
+        let _ = run(&args, true);
         let entry_file = temp_dir.join("dQw4w9WgXcQ.json");
         assert!(
             !entry_file.exists(),

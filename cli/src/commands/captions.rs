@@ -1,9 +1,7 @@
+use crate::cli::{CaptionFormat, CaptionsArgs};
 use crate::emit::emit_json;
 use crate::types::CaptionCue;
-use crate::youtube::{
-    extract_player_response, extract_video_id, extract_visitor_data, fetch_visionos_player,
-    http_get_text, read_caption_tracks, WATCH_UA,
-};
+use crate::youtube::{extract_video_id, http_get_text, PlayerBundle, WATCH_UA};
 use serde::Deserialize;
 use serde_json::json;
 use std::io::{self, Write};
@@ -101,34 +99,23 @@ pub fn cues_to_vtt(cues: &[CaptionCue]) -> String {
     out
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let mut target_input = String::new();
-    let mut format = "json".to_string(); // "json" | "srt" | "vtt" | "raw"
-    let mut lang: Option<String> = None;
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--format" | "-f" => {
-                i += 1;
-                if let Some(f) = args.get(i) {
-                    format = f.to_lowercase();
-                }
-            }
-            "--lang" | "-l" => {
-                i += 1;
-                lang = args.get(i).cloned();
-            }
-            arg if !arg.starts_with('-') && target_input.is_empty() => {
-                target_input = arg.to_string();
-            }
-            _ => {}
-        }
-        i += 1;
+pub fn cues_to_text(cues: &[CaptionCue]) -> String {
+    let mut out = String::new();
+    for cue in cues {
+        let total_sec = cue.start_ms / 1000;
+        let m = total_sec / 60;
+        let s = total_sec % 60;
+        out.push_str(&format!("[{m:02}:{s:02}] {}\n", cue.text));
     }
+    out
+}
+
+pub fn run(args: &CaptionsArgs, as_json: bool) -> Result<(), String> {
+    let target_input = args.target.trim().to_string();
+    let lang = args.lang.as_deref().map(str::trim).filter(|s| !s.is_empty());
 
     if target_input.is_empty() {
-        return Err("Usage: ear captions <URL|VIDEO_ID|TRACK_URL> [--format json|srt|vtt|raw] [--lang <code>]".to_string());
+        return Err("Missing video URL, video ID, or caption track URL".to_string());
     }
 
     let caption_url = if target_input.contains("timedtext") || target_input.contains("api/timedtext") {
@@ -137,25 +124,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         target_input
     } else if let Some(video_id) = extract_video_id(&target_input) {
-        let watch_url = format!("https://www.youtube.com/watch?v={video_id}");
-        let mut visitor_data: Option<String> = None;
-        let mut watch_player = None;
-        if let Ok(html) = http_get_text(&watch_url, WATCH_UA) {
-            visitor_data = extract_visitor_data(&html);
-            watch_player = extract_player_response(&html);
-        }
-        let vision_player = fetch_visionos_player(&video_id, visitor_data.as_deref());
-        let mut tracks = vision_player.as_ref().map(read_caption_tracks).unwrap_or_default();
-        if tracks.is_empty() {
-            if let Some(wp) = watch_player.as_ref() {
-                tracks = read_caption_tracks(wp);
-            }
-        }
+        let bundle = PlayerBundle::fetch(&video_id);
+        let tracks = bundle.caption_tracks();
         if tracks.is_empty() {
             return Err(format!("No caption tracks found for video {video_id}"));
         }
 
-        let selected = if let Some(ref req_lang) = lang {
+        let selected = if let Some(req_lang) = lang {
             tracks.iter().find(|t| t.language_code.eq_ignore_ascii_case(req_lang))
         } else {
             // Prefer manual English first, then auto English, then any manual, then first available
@@ -186,31 +161,38 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err("Captions response is empty".to_string());
     }
 
-    match format.as_str() {
-        "raw" => {
+    if as_json {
+        let cues = parse_json3_cues(&text)?;
+        emit_json(json!({
+            "v": 1,
+            "type": "captions",
+            "cues": cues
+        }));
+        return Ok(());
+    }
+
+    match args.format {
+        CaptionFormat::Raw => {
             print!("{text}");
             let _ = io::stdout().flush();
             Ok(())
         }
-        "srt" => {
+        CaptionFormat::Srt => {
             let cues = parse_json3_cues(&text)?;
             print!("{}", cues_to_srt(&cues));
             let _ = io::stdout().flush();
             Ok(())
         }
-        "vtt" => {
+        CaptionFormat::Vtt => {
             let cues = parse_json3_cues(&text)?;
             print!("{}", cues_to_vtt(&cues));
             let _ = io::stdout().flush();
             Ok(())
         }
-        _ => {
+        CaptionFormat::Text => {
             let cues = parse_json3_cues(&text)?;
-            emit_json(json!({
-                "v": 1,
-                "type": "captions",
-                "cues": cues
-            }));
+            print!("{}", cues_to_text(&cues));
+            let _ = io::stdout().flush();
             Ok(())
         }
     }

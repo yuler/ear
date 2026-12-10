@@ -50,6 +50,7 @@ export interface PopoverCallbacks {
   onToggleRemember: (checked: boolean) => void;
   onDownload: () => void;
   onRetryConnect: () => void;
+  onRefresh: () => void;
 }
 
 function esc(s: string): string {
@@ -186,7 +187,10 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
     ${model.parseError ? `<div class="err-banner">${esc(model.parseError)}</div>` : ""}
     ${dl?.status === "error" && dl.message ? `<div class="err-banner">${esc(dl.message)}</div>` : ""}
     <div class="pop-sec">
-      <div class="pop-label"><span>清晰度 / 格式</span><span>${model.parsing ? "ear parse…" : "ear parse"}</span></div>
+      <div class="pop-label">
+        <span>清晰度 / 格式</span>
+        <button class="refresh-btn" data-act="refresh" ${model.parsing ? "disabled" : ""} title="重新解析视频画质与字幕">↻ ${model.parsing ? "解析中…" : "重新解析"}</button>
+      </div>
       <div class="pill-row">${qualityPills}</div>
     </div>
     <div class="pop-sec">
@@ -213,4 +217,5 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
     cb.onToggleRemember((e.currentTarget as HTMLInputElement).checked);
   });
   container.querySelector('[data-act="download"]')?.addEventListener("click", () => cb.onDownload());
+  container.querySelector('[data-act="refresh"]')?.addEventListener("click", () => cb.onRefresh());
 }

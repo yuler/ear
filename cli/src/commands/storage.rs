@@ -1,3 +1,4 @@
+use crate::cli::StorageArgs;
 use crate::commands::open::resolve_path;
 use crate::emit::emit_json;
 use serde_json::json;
@@ -145,23 +146,30 @@ fn query_disk_space(path: &Path) -> Result<DiskSpace, String> {
     })
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
+pub fn run(args: &StorageArgs, as_json: bool) -> Result<(), String> {
     let raw = args
-        .first()
-        .map(|s| s.trim())
+        .path
+        .as_deref()
+        .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(String::from)
         .unwrap_or_else(default_downloads_path);
     let resolved = resolve_path(&raw);
     let space = query_disk_space(Path::new(&resolved))?;
 
-    emit_json(json!({
-        "v": 1,
-        "type": "storage",
-        "path": resolved,
-        "availableBytes": space.available_bytes,
-        "totalBytes": space.total_bytes,
-    }));
+    if as_json {
+        emit_json(json!({
+            "v": 1,
+            "type": "storage",
+            "path": resolved,
+            "availableBytes": space.available_bytes,
+            "totalBytes": space.total_bytes,
+        }));
+    } else {
+        let avail_gb = space.available_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+        let total_gb = space.total_bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+        println!("{resolved}: {avail_gb:.1} GB available / {total_gb:.1} GB total");
+    }
     Ok(())
 }
 
