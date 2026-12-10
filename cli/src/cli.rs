@@ -78,7 +78,11 @@ pub enum Commands {
 
     /// Run the browser Native Messaging stdio bridge (internal client command)
     #[command(name = "native-host", hide = true)]
-    NativeHost,
+    NativeHost {
+        /// Browser-supplied caller metadata (e.g. Chrome origin, `--parent-window=...`, Firefox manifest path)
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, hide = true)]
+        _browser_args: Vec<String>,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -407,5 +411,37 @@ mod tests {
     fn parses_install_cli_subcommand() {
         let cli = Cli::try_parse_from(["ear", "install-cli"]).unwrap();
         assert!(matches!(cli.command, Commands::InstallCli));
+    }
+
+    #[test]
+    fn parses_native_host_with_browser_args() {
+        let plain = Cli::try_parse_from(["ear", "native-host"]).unwrap();
+        assert!(matches!(plain.command, Commands::NativeHost { .. }));
+
+        let chrome = Cli::try_parse_from([
+            "ear",
+            "native-host",
+            "chrome-extension://lffjnhinhgajghpabghgnjckiepbmgkn/",
+        ])
+        .unwrap();
+        assert!(matches!(chrome.command, Commands::NativeHost { .. }));
+
+        let chrome_win = Cli::try_parse_from([
+            "ear",
+            "native-host",
+            "chrome-extension://lffjnhinhgajghpabghgnjckiepbmgkn/",
+            "--parent-window=12345",
+        ])
+        .unwrap();
+        assert!(matches!(chrome_win.command, Commands::NativeHost { .. }));
+
+        let firefox = Cli::try_parse_from([
+            "ear",
+            "native-host",
+            "/Users/yule/Library/Application Support/Mozilla/NativeMessagingHosts/dev.yuler.ear.json",
+            "ear@yuler.dev",
+        ])
+        .unwrap();
+        assert!(matches!(firefox.command, Commands::NativeHost { .. }));
     }
 }
