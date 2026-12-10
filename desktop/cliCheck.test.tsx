@@ -20,8 +20,14 @@ test("bundled CLI paths per platform", () => {
     "/Applications/Ear.app/Contents/Helpers/ear",
     "/h/Applications/Ear.app/Contents/Helpers/ear",
   ]);
-  expect(bundledCliCandidates("linux", "/h")).toEqual(["/h/.local/share/ear/Ear/ear"]);
-  expect(bundledCliCandidates("windows", "/h")).toEqual(["ear.exe"]);
+  expect(bundledCliCandidates("linux", "/h")).toEqual([
+    "asset:/@ear/ear",
+    "/h/.local/share/ear/Ear/ear",
+  ]);
+  expect(bundledCliCandidates("windows", "/h")).toEqual([
+    "asset:/@ear/ear.exe",
+    "ear.exe",
+  ]);
 });
 
 test("missing CLI shows the prompt and a Settings Install button that runs install-cli and refreshes", async () => {

@@ -1,5 +1,5 @@
 [tools]
-"github:longbridge/nsh" = "0.7.1"
+"github:longbridge/nsh" = "0.9.0"
 xcodegen = { version = "2.48.0", os = ["macos"] }
 
 [env]

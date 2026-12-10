@@ -84,6 +84,10 @@ export function earBinaryCandidates(
     if (home) {
       list.push(`${home}/Applications/Ear.app/Contents/Helpers/ear`);
     }
+  } else if (platform === "windows") {
+    list.push("asset:/@ear/ear.exe", "ear.exe");
+  } else {
+    list.push("asset:/@ear/ear");
   }
   if (home) {
     list.push(`${home}/.local/bin/ear`);

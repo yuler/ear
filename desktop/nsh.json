@@ -72,6 +72,8 @@
       "execute": [
         "ear",
         "/Applications/Ear.app/Contents/Helpers/ear",
+        "asset:/@ear/ear",
+        "asset:/@ear/ear.exe",
         "ear.exe",
         "yt-dlp",
         "ffmpeg",

@@ -72,7 +72,12 @@ export function UpdateModalFixture() {
       <Button onPress={triggerUpdate}>
         <Text>Trigger Update</Text>
       </Button>
-      <Button onPress={simulateDownload}>
+      <Button
+        onPress={() => {
+          triggerUpdate();
+          simulateDownload();
+        }}
+      >
         <Text>Simulate Download</Text>
       </Button>
       <Button onPress={toggleShortcutsModal}>

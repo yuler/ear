@@ -171,8 +171,13 @@ test("earBinaryCandidates includes macOS app bundle Helpers/ear paths on macos o
 
   const linuxCandidates = earBinaryCandidates("linux", "/home/alice");
   expect(linuxCandidates).toContain("ear");
+  expect(linuxCandidates).toContain("asset:/@ear/ear");
   expect(linuxCandidates).toContain("/home/alice/.local/bin/ear");
   expect(linuxCandidates).not.toContain("/Applications/Ear.app/Contents/Helpers/ear");
+
+  const winCandidates = earBinaryCandidates("windows", "C:\\Users\\alice");
+  expect(winCandidates).toContain("asset:/@ear/ear.exe");
+  expect(winCandidates).toContain("ear.exe");
 });
 
 test("earStorage parses storage JSON output from ear CLI", async () => {
