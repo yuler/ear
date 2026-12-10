@@ -432,3 +432,11 @@ fn pairing_lockout_stays_locked_until_manual_recovery_and_migrates_legacy_tokens
 
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn control_stdin_implies_json_event_output() {
+    assert!(!should_emit_json_events(false, false));
+    assert!(should_emit_json_events(true, false));
+    assert!(should_emit_json_events(false, true));
+    assert!(should_emit_json_events(true, true));
+}

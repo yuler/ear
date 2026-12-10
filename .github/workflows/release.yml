@@ -191,9 +191,10 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD: ${{ needs.prepare.outputs.build }}
         run: |
           set -euo pipefail
-          jq --arg v "$VERSION" '.version = $v' desktop/nsh.json > desktop/nsh.json.tmp && mv desktop/nsh.json.tmp desktop/nsh.json
+          jq --arg v "$VERSION" --argjson b "$BUILD" '.version = $v | .build = $b' desktop/nsh.json > desktop/nsh.json.tmp && mv desktop/nsh.json.tmp desktop/nsh.json
           awk -v v="$VERSION" '!done && /^version = "/ { $0 = "version = \"" v "\""; done=1 } { print }' cli/Cargo.toml > cli/Cargo.toml.tmp && mv cli/Cargo.toml.tmp cli/Cargo.toml
           grep -q "^version = \"$VERSION\"$" cli/Cargo.toml
 
@@ -421,9 +422,10 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD: ${{ needs.prepare.outputs.build }}
         run: |
           set -euo pipefail
-          jq --arg v "$VERSION" '.version = $v' desktop/nsh.json > desktop/nsh.json.tmp && mv desktop/nsh.json.tmp desktop/nsh.json
+          jq --arg v "$VERSION" --argjson b "$BUILD" '.version = $v | .build = $b' desktop/nsh.json > desktop/nsh.json.tmp && mv desktop/nsh.json.tmp desktop/nsh.json
 
       - name: Build Signed OTA Package & Manifest
         if: needs.prepare.outputs.run_desktop == 'true'
