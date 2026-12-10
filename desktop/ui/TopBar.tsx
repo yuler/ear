@@ -135,9 +135,10 @@ export function TopBar(props: {
             placement="bottom"
             align="start"
             offset={4}
-            closeOnPressOutside={false}
             onOpenChange={(e) => {
-              if (!e.open && e.reason === "cancel") props.onDismissPreview();
+              if (!e.open && (e.reason === "cancel" || e.reason === "pressOutside")) {
+                props.onDismissPreview();
+              }
             }}
             popupClass="rounded-xl border border-line bg-popover shadow-2xl"
             popupStyle={{ width: triggerWidth() ?? 760 }}

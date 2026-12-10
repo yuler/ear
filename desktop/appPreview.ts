@@ -224,16 +224,16 @@ export function createPreviewController(url: Signal<string>) {
       const cur = active();
       if (cur) setKey(trackMap, cur.videoId, id);
     },
-    /** Hides the card for the current link until another one comes. */
+    /**
+     * Escape, the card's X, the field's X and a press outside: closes the card
+     * and empties the field. The link stays dismissed, so the clipboard check
+     * on reactivation does not bring it back; pasting or typing a link does.
+     */
     dismiss: () => {
       const cur = active();
-      if (cur) {
-        dismissedVideoId.set(cur.videoId);
-        if (cur.source === "discover") {
-          seededPreview.set(null);
-          if (url().trim() === cur.rawUrl) url.set("");
-        }
-      }
+      if (cur) dismissedVideoId.set(cur.videoId);
+      seededPreview.set(null);
+      url.set("");
     },
     /** The user typed a link: a dismissed link may show again. */
     undismiss: () => dismissedVideoId.set(null),
