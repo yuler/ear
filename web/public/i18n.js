@@ -57,13 +57,13 @@ const I18N = {
     install_note: "Installs Ear Desktop and the ear CLI together. No admin rights needed.",
     ext_title: "Browser Extension",
     ext_sub: "Download directly from the YouTube player bar into your local Ear library via Ear CLI",
-    ext_chrome_sub: "Chromium browsers · .zip",
-    ext_firefox_sub: "Manifest V3 · .zip",
-    ext_guide_summary: "3-step setup guide (Load unpacked + link CLI)",
+    ext_note: "Requires ear CLI. Auto-detects Chrome / Edge / Brave / Firefox, downloads the unpacked extension, and registers the host.",
+    ext_guide_summary: "3-step setup guide & manual .zip links",
     ext_guide_steps:
-      "<li>Unzip the package, enable Developer Mode in your browser extensions page, and load the unpacked folder</li>" +
-      "<li>Run <code>ear extension install</code> once in your terminal to register Chrome, Edge, Brave, or Firefox</li>" +
+      "<li>Run <code>ear extension install</code> in your terminal to download, unpack, and register the native host</li>" +
+      "<li>Open your browser extensions page (Chrome / Edge / Brave: <code>chrome://extensions</code> → Developer Mode → Load unpacked; Firefox: <code>about:debugging#/runtime/this-firefox</code> → Load Temporary Add-on → <code>manifest.json</code>) and pick the printed folder</li>" +
       "<li>Open any YouTube video and click <code>⬇ Ear</code> on the player bar to quick-download or choose quality/subtitles</li>",
+    ext_fallback_label: "Manual .zip download:",
 
     faq_title: "FAQ",
     faq_1_q: "How do Ear and Ear Mirror work together?",
