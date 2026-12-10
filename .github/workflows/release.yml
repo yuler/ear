@@ -94,7 +94,7 @@ jobs:
               - 'scripts/ios-xcodegen.sh'
               - 'scripts/resolve-version.sh'
               - '.github/certs/AppleWWDRCAG3.cer'
-              - '.github/workflows/ios-release.yml'
+              - '.github/workflows/ios-testflight.yml'
 
       - name: Resolve Scopes, Version & Metadata
         id: vars
@@ -324,7 +324,7 @@ jobs:
     name: Upload iOS TestFlight
     needs: prepare
     if: needs.prepare.outputs.run_ios == 'true'
-    uses: ./.github/workflows/ios-release.yml
+    uses: ./.github/workflows/ios-testflight.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
       ref: ${{ github.sha }}

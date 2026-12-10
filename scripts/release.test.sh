@@ -217,9 +217,9 @@ done
 # The CLI must never be copied next to the desktop Ear.exe (case-insensitive collision).
 if grep -qF -- '.nsh/out/Ear/ear.exe' "$wf"; then exit 1; fi
 # iOS workflow must not auto-trigger on arbitrary v* tag pushes.
-ios_wf="$root/.github/workflows/ios-release.yml"
+ios_wf="$root/.github/workflows/ios-testflight.yml"
 if grep -qE '^[[:space:]]*tags:[[:space:]]*$' "$ios_wf"; then
-  echo "Unexpected push tags trigger in ios-release.yml" >&2
+  echo "Unexpected push tags trigger in ios-testflight.yml" >&2
   exit 1
 fi
 printf 'Release policy regressions passed (%s mode cases; signed OTA, full, stale artifact, missing keys, fail-closed manifest, scoped routing).\n' "$count"
