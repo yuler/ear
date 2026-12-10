@@ -9,10 +9,11 @@ struct VideoDetailView: View {
     let session: PlayerSession
     let pullDown: PlayerPullDownState
     let safeAreaInsets: EdgeInsets
+    let appColorScheme: ColorScheme
+    let onSelectVideo: (String) -> Void
     let onDismiss: () -> Void
     let onToast: (String) -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
@@ -28,9 +29,12 @@ struct VideoDetailView: View {
     @State private var noteSheetSentence: Sentence?
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
-    private var theme: EarTheme { EarTheme(colorScheme: colorScheme) }
+    private var theme: EarTheme { EarTheme(colorScheme: appColorScheme) }
     private var showSubtitles: Bool { engine.settings.showSubtitles }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
+    private var upNextItems: [MirrorItemView] {
+        engine.library.filter { $0.videoId != videoId && $0.status == .ready }
+    }
     private var isPortraitVideo: Bool { PlayerLayoutMath.isPortraitMedia(item?.mediaAspect) }
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
@@ -90,6 +94,9 @@ struct VideoDetailView: View {
                         layout: layout,
                         safeAreaInsets: safeAreaInsets,
                         containerSize: CGSize(width: safeW, height: fullH),
+                        item: item,
+                        upNextItems: upNextItems,
+                        engine: engine,
                         mediaAspect: item?.mediaAspect,
                         currentSentence: session.currentSentence,
                         currentTokens: session.activeTokens,
@@ -131,8 +138,10 @@ struct VideoDetailView: View {
                                 customVideoHeight = nil
                             }
                             PlayerStageHeightMath.clearPreferredHeight(isPortraitVideo: isPortraitVideo)
-                        }
+                        },
+                        onSelectVideo: onSelectVideo
                     )
+                    .environment(\.colorScheme, appColorScheme)
                     .offset(x: safeAreaInsets.leading)
                     .transition(.opacity)
                 }
@@ -227,6 +236,7 @@ struct VideoDetailView: View {
             rawCues: session.rawCues,
             sentences: session.sentences,
             notes: session.studyState.notes,
+            appColorScheme: appColorScheme,
             copy: copy,
             infoPresented: $infoPresented,
             rawSubsPresented: $rawSubsPresented,

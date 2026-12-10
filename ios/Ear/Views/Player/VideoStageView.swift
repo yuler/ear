@@ -60,6 +60,9 @@ struct VideoStageView: View {
     @State private var blockerFocused = false
     @State private var blockerIntensity = SubtitleBlockerIntensity.load()
     @State private var seekBarFrame: CGRect = .zero
+    @State private var topBarFrame: CGRect = .zero
+    @State private var bottomBarFrame: CGRect = .zero
+    @State private var isScrubbing = false
 
     // Fullscreen brightness/volume vertical pan state
     @State private var verticalControlStartLevel: Float = 0.5
@@ -131,6 +134,7 @@ struct VideoStageView: View {
                 enabled: !blockerFocused && mediaURL != nil,
                 verticalPanEnabled: isFullscreen,
                 excludedPanFrame: showOverlay ? seekBarFrame : .zero,
+                excludedTouchFrames: showOverlay ? [topBarFrame, bottomBarFrame] : [],
                 onSingleTap: handleStageTap,
                 onDoubleTap: handleDoubleTap,
                 onLongPressChanged: handleLongPressChanged,
@@ -242,8 +246,22 @@ struct VideoStageView: View {
                         },
                         onChangeSentenceLength: onChangeSentenceLength,
                         onOpenRawSubtitles: onOpenRawSubtitles,
-                        onOpenVideoInfo: onOpenVideoInfo
+                        onOpenVideoInfo: onOpenVideoInfo,
+                        onBarInteraction: { bumpAutoHide() },
+                        onMenuTap: {
+                            hideTask?.cancel()
+                            controlsVisible = true
+                        }
                     )
+                    .background {
+                        GeometryReader { geo in
+                            let frame = geo.frame(in: .named("videoStageLocal"))
+                            Color.clear
+                                .onAppear { topBarFrame = frame }
+                                .onChange(of: frame) { _, newFrame in topBarFrame = newFrame }
+                                .onDisappear { topBarFrame = .zero }
+                        }
+                    }
                     .transition(.opacity)
                 }
 
@@ -270,8 +288,20 @@ struct VideoStageView: View {
                         seekBarFrame: $seekBarFrame,
                         onSeek: { sec in
                             onSeek(sec)
-                            bumpAutoHide()
+                            if !isScrubbing {
+                                bumpAutoHide()
+                            }
                         },
+                        onScrubbingChanged: { scrubbing in
+                            isScrubbing = scrubbing
+                            if scrubbing {
+                                hideTask?.cancel()
+                                controlsVisible = true
+                            } else {
+                                bumpAutoHide()
+                            }
+                        },
+                        onBarInteraction: { bumpAutoHide() },
                         onCycleRate: {
                             onCycleRate()
                             bumpAutoHide()
@@ -294,6 +324,15 @@ struct VideoStageView: View {
                         },
                         onToggleFullscreen: onToggleFullscreen
                     )
+                    .background {
+                        GeometryReader { geo in
+                            let frame = geo.frame(in: .named("videoStageLocal"))
+                            Color.clear
+                                .onAppear { bottomBarFrame = frame }
+                                .onChange(of: frame) { _, newFrame in bottomBarFrame = newFrame }
+                                .onDisappear { bottomBarFrame = .zero }
+                        }
+                    }
                     .transition(.opacity)
                 } else if !isFullscreen {
                     CollapsedProgressHairline(
@@ -436,19 +475,22 @@ struct VideoStageView: View {
     }
 
     private func bumpAutoHide() {
-        if isPlaying {
-            controlsVisible = true
+        controlsVisible = true
+        if isPlaying && !isScrubbing {
             scheduleAutoHide()
+        } else {
+            hideTask?.cancel()
         }
     }
 
     private func scheduleAutoHide() {
         hideTask?.cancel()
+        guard !isScrubbing else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(isFullscreen ? 3.0 : 2.6))
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                if isPlaying {
+                if isPlaying && !isScrubbing {
                     controlsVisible = false
                 }
             }

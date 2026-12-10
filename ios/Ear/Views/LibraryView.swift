@@ -215,10 +215,15 @@ struct LibraryView: View {
                         session: playerSession,
                         pullDown: playerPresentation.pullDown,
                         safeAreaInsets: safeInsets,
+                        appColorScheme: colorScheme,
+                        onSelectVideo: { nextVideoId in
+                            playerPresentation.present(videoId: nextVideoId, fromMiniPlayer: false, session: playerSession)
+                        },
                         onDismiss: { playerPresentation.dismissToMiniPlayer(session: playerSession) },
                         onToast: { showToast($0) }
                     )
                 }
+                .preferredColorScheme(playerPresentation.collapseProgress < 0.5 ? .dark : nil)
                 .zIndex(50)
             }
         }

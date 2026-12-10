@@ -23,6 +23,8 @@ struct VideoStageBottomBar: View {
     @Binding var seekBarFrame: CGRect
 
     let onSeek: (Double) -> Void
+    let onScrubbingChanged: (Bool) -> Void
+    let onBarInteraction: () -> Void
     let onCycleRate: () -> Void
     let onToggleMask: () -> Void
     let onToggleBlockerTap: () -> Void
@@ -43,7 +45,8 @@ struct VideoStageBottomBar: View {
                 sentences: sentences,
                 showSentencePreview: !maskAll,
                 brandColor: brandColor,
-                onSeek: onSeek
+                onSeek: onSeek,
+                onScrubbingChanged: onScrubbingChanged
             )
             .background {
                 GeometryReader { geo in
@@ -109,6 +112,10 @@ struct VideoStageBottomBar: View {
                 endPoint: .bottom
             )
             .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onBarInteraction()
         }
     }
 

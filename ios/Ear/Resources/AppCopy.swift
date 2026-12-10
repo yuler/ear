@@ -191,6 +191,8 @@ public struct AppCopy: Sendable {
     public var rawSubtitles: String { t("raw_subtitles") }
     public var videoInfo: String { t("video_info") }
     public var noCaptions: String { t("no_captions") }
+    public var upNextTitle: String { t("up_next") }
+    public var upNextEmpty: String { t("up_next_empty") }
     public var tapToReveal: String { t("tap_to_reveal") }
     public var mediaUnavailable: String { t("media_unavailable") }
     public var fullscreen: String { t("fullscreen") }
