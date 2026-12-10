@@ -176,13 +176,15 @@ DESKTOP
   info "Done! Open Ear from your application menu."
 }
 
-# Removes $INSTALL_DIR/ear only when it is ours: a symlink into an Ear install,
+# Removes an `ear` command at $1 only when it is ours: a symlink into an Ear
+# install (including the scripts/install-prod.sh layout in ~/.local/share/ear-app),
 # or a regular file whose `--version` starts with "ear ". Anything else is left alone.
-remove_cli() {
-  f="${INSTALL_DIR}/ear"
+remove_cli_at() {
+  f="$1"
   if [ -L "$f" ]; then
     case "$(readlink "$f")" in
-      */Ear.app/* | */.local/share/ear/Ear/* | "${HOME}"/.local/share/ear/*) rm -f "$f"; info "Removed ${f}" ;;
+      */Ear.app/* | */.local/share/ear/Ear/* | "${HOME}"/.local/share/ear/* | \
+        "${HOME}"/.local/share/ear-app | "${HOME}"/.local/share/ear-app/*) rm -f "$f"; info "Removed ${f}" ;;
       *) warn "${f} is a link to something else; leaving it" ;;
     esac
   elif [ -f "$f" ]; then
@@ -190,6 +192,23 @@ remove_cli() {
       "ear "*) rm -f "$f"; info "Removed ${f}" ;;
       *) warn "${f} does not look like Ear's CLI; leaving it" ;;
     esac
+  fi
+}
+
+remove_cli() {
+  remove_cli_at "${INSTALL_DIR}/ear"
+  # scripts/install-prod.sh always links ~/.local/bin/ear, even if EAR_INSTALL_DIR differs.
+  [ "${INSTALL_DIR}" = "${HOME}/.local/bin" ] || remove_cli_at "${HOME}/.local/bin/ear"
+}
+
+# scripts/install-prod.sh writes a wrapper script at ~/.local/bin/Ear that execs
+# ~/.local/share/ear-app/Ear. Remove it only if it is that wrapper.
+remove_prod_wrapper() {
+  f="${HOME}/.local/bin/Ear"
+  [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  if grep -Fq "exec \"${HOME}/.local/share/ear-app/Ear\"" "$f" 2>/dev/null; then
+    rm -f "$f"
+    info "Removed ${f}"
   fi
 }
 
@@ -202,8 +221,17 @@ uninstall() {
       data_dir="${HOME}/Library/Application Support/dev.yuler.ear" ;;
     Linux)
       apps_dir="${HOME}/.local/share/applications"
-      rm -rf "${HOME}/.local/share/ear"
+      # Only the app directory. ~/.local/share/ear may also hold the legacy
+      # library (~/.local/share/ear/library), which is user data and is kept.
+      rm -rf "${HOME}/.local/share/ear/Ear"
       rm -f "${apps_dir}/ear.desktop"
+      # scripts/install-prod.sh layout: app in ~/.local/share/ear-app and its desktop entry.
+      rm -rf "${HOME}/.local/share/ear-app"
+      prod_desktop="${apps_dir}/dev.yuler.ear.desktop"
+      if [ -f "$prod_desktop" ] && grep -Fq "${HOME}/.local/share/ear-app/" "$prod_desktop"; then
+        rm -f "$prod_desktop"
+      fi
+      remove_prod_wrapper
       if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
       fi

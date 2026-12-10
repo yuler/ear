@@ -201,13 +201,54 @@ DATA="$HOME_DIR/.local/share/dev.yuler.ear"
 mkdir -p "$DATA" && touch "$DATA/library.db"
 REUSE_HOME=1 run_install Linux x86_64 --uninstall
 [[ "$RC" -eq 0 ]] || fail "uninstall linux"
-test ! -e "$HOME_DIR/.local/share/ear" && test ! -e "$HOME_DIR/.local/share/applications/ear.desktop" \
+test ! -e "$HOME_DIR/.local/share/ear/Ear" && test ! -e "$HOME_DIR/.local/share/applications/ear.desktop" \
   && test ! -e "$HOME_DIR/.local/bin/ear" && test ! -L "$HOME_DIR/.local/bin/ear" || fail "uninstall left files"
 test -f "$DATA/library.db" || fail "uninstall removed data"
 REUSE_HOME=1 run_install Linux x86_64 --uninstall
 [[ "$RC" -eq 0 ]] || fail "uninstall rerun"
 REUSE_HOME=1 run_install Linux x86_64 --uninstall --purge
 [[ "$RC" -eq 0 ]] && test ! -e "$DATA" || fail "purge"
+unset REUSE_HOME
+
+# 10a. Legacy library ~/.local/share/ear/library is user data: kept by --uninstall and by --purge
+run_install Linux x86_64
+LEGACY="$HOME_DIR/.local/share/ear/library"
+DATA="$HOME_DIR/.local/share/dev.yuler.ear"
+mkdir -p "$LEGACY" "$DATA" && echo '{"videoId":"legacy-1"}' > "$LEGACY/legacy.json" && touch "$DATA/library.db"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+[[ "$RC" -eq 0 ]] || fail "legacy uninstall"
+test ! -e "$HOME_DIR/.local/share/ear/Ear" || fail "legacy uninstall left app"
+grep -q "legacy-1" "$LEGACY/legacy.json" || fail "uninstall removed legacy library"
+test -f "$DATA/library.db" || fail "uninstall removed data"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall --purge
+[[ "$RC" -eq 0 ]] && test ! -e "$DATA" || fail "legacy purge data"
+grep -q "legacy-1" "$LEGACY/legacy.json" || fail "purge removed legacy library"
+unset REUSE_HOME
+
+# 10a2. scripts/install-prod.sh layout on Linux: ~/.local/share/ear-app, dev.yuler.ear.desktop,
+# ~/.local/bin/ear -> ear-app/ear and the ~/.local/bin/Ear wrapper. Unrelated files are kept.
+run_install Linux x86_64 --uninstall
+PROD_APP="$HOME_DIR/.local/share/ear-app"
+LEGACY="$HOME_DIR/.local/share/ear/library"
+mkdir -p "$PROD_APP" "$LEGACY" "$HOME_DIR/.local/bin" "$HOME_DIR/.local/share/applications"
+touch "$PROD_APP/Ear" "$PROD_APP/ear" && echo legacy > "$LEGACY/legacy.json"
+ln -sf "$PROD_APP/ear" "$HOME_DIR/.local/bin/ear"
+printf '#!/usr/bin/env bash\nexec "%s/Ear" "$@"\n' "$PROD_APP" > "$HOME_DIR/.local/bin/Ear"
+printf '[Desktop Entry]\nExec=%s/Ear\n' "$PROD_APP" > "$HOME_DIR/.local/share/applications/dev.yuler.ear.desktop"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+[[ "$RC" -eq 0 ]] || fail "prod-layout uninstall"
+test ! -e "$PROD_APP" || fail "prod-layout app left"
+test ! -e "$HOME_DIR/.local/share/applications/dev.yuler.ear.desktop" || fail "prod-layout desktop left"
+test ! -L "$HOME_DIR/.local/bin/ear" || fail "prod-layout cli link left"
+test ! -e "$HOME_DIR/.local/bin/Ear" || fail "prod-layout wrapper left"
+grep -q "legacy" "$LEGACY/legacy.json" || fail "prod-layout uninstall removed legacy library"
+# Unrelated ~/.local/bin/Ear and dev.yuler.ear.desktop are left alone
+printf '#!/bin/sh\necho other\n' > "$HOME_DIR/.local/bin/Ear"
+printf '[Desktop Entry]\nExec=/opt/other/other\n' > "$HOME_DIR/.local/share/applications/dev.yuler.ear.desktop"
+REUSE_HOME=1 run_install Linux x86_64 --uninstall
+[[ "$RC" -eq 0 ]] || fail "prod-layout unrelated rerun"
+test -f "$HOME_DIR/.local/bin/Ear" || fail "unrelated ~/.local/bin/Ear removed"
+test -f "$HOME_DIR/.local/share/applications/dev.yuler.ear.desktop" || fail "unrelated dev.yuler.ear.desktop removed"
 unset REUSE_HOME
 
 # 10b. uninstall removes a --cli-only binary, on a fresh home with nothing installed too
