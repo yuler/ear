@@ -14,16 +14,19 @@
 
 ## 2. 核心设计决策
 
-| 维度             | 规则与机制                                                                                                                        |
-| :--------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
-| **触发范围**     | 仅限 `main` 主干分支的直接 push 或 PR 合并事件。特性分支与待合入 PR 仅运行 CI 校验，不打 Tag、不发布 Release。                       |
-| **路径过滤**     | 排除纯文档提交（`docs/**`、`*.md`、`.gitignore`）。涉及业务源码（`desktop/**`、`cli/**`、配置文件等）时触发全流程。                 |
-| **版本控制**     | 纯 Git Tag 驱动（无静态 VERSION 文件）：日常 CI 读取最新 Release Tag 自动递增 Patch，动态注入产物，不回写主干。                  |
-| **大版本演进**   | 跨 Milestone 或破坏性更新时，通过 GitHub Actions `workflow_dispatch`（输入目标 Tag 如 `v0.1.0`）或本地打 Tag，CI 自动顺延。       |
-| **质量门禁**     | 前置强制通过 `nsh check`、`cargo test`、`nsh test` 及编译预检；任意一步失败即刻阻断流程，绝不打 Tag。                             |
-| **并发调度**     | 设置 `cancel-in-progress: false` 串行排队；保证每次合入 main 的 Commit / PR 都有专属独立的版本号与 Release。                     |
-| **产物形态**     | 输出 Linux x86_64、macOS aarch64、Windows x86_64 完整安装包，并同步输出签名 OTA 包（`.nshpkg`，~200KB）。          |
-| **更新与元数据** | 生成官方签名清单 `latest.json` 与 `latest.json.sig`，由 `nsh/updater` 原生校验并展示更新日志。                    |
+| 维度             | 规则与机制                                                                                                                                                                                                 |
+| :--------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **触发范围**     | 仅限 `main` 主干分支的直接 push 或 PR 合并事件。特性分支与待合入 PR 仅运行 CI 校验，不打 Tag、不发布 Release。                                                                                            |
+| **路径过滤**     | 排除纯文档提交（`docs/**`、`*.md`、`.gitignore`）。业务变更按 scope 路由（`cli` / `desktop` / `extension` / `ios`），**不以「全仓库 diff 失败开放」当成全端发布**。                                       |
+| **版本控制**     | 纯 Git Tag 驱动（无静态 VERSION 文件）：日常 CI 读取最新 Release Tag 自动递增 Patch，动态注入产物，不回写主干。并行 run 抢到同一候选 tag 时递增到下一个空闲 patch。                                      |
+| **大版本演进**   | 跨 Milestone 或破坏性更新时，通过 GitHub Actions `workflow_dispatch`（输入目标 Tag 如 `v0.1.0`）或本地打 Tag，CI 自动顺延。                                                                                |
+| **质量门禁**     | 前置强制通过 `nsh check`、`cargo test`、`nsh test` 及编译预检；任意一步失败即刻阻断流程，绝不发布 Desktop `latest`。                                                                                      |
+| **通道隔离**     | **Desktop（+CLI/插件）** 与 **iOS TestFlight** 分通道：Publish 不 `needs` TestFlight；两边独立 concurrency。Desktop 成败 ≠ TestFlight 成败。                                                                |
+| **纯 iOS**       | 只上传 TestFlight，并创建**不标 `latest`** 的 GitHub Release/tag；不构建 Desktop / CLI / 浏览器插件。                                                                                                       |
+| **Stale 重跑**   | 若 run 的 `github.sha` 已落后于当前 `origin/main` tip：跳过 Desktop/extension，禁止 `make_latest`；仅当仍有 iOS scope 时补传 TestFlight。                                                                   |
+| **并发与取舍**   | 不保证「每一个被挤掉的 pending Desktop run 都会补发」。硬约束是：`releases/latest` 不得被落后 SHA 或 iOS 重跑拧回旧 Desktop。中间 Desktop pending 仍可能被 GitHub concurrency 取消——可接受。              |
+| **产物形态**     | 输出 Linux x86_64、macOS aarch64、Windows x86_64 完整安装包，并同步输出签名 OTA 包（`.nshpkg`，~200KB）。                                                                                                   |
+| **更新与元数据** | 生成官方签名清单 `latest.json` 与 `latest.json.sig`，由 `nsh/updater` 原生校验并展示更新日志。仅 Desktop 通道在 `make_latest=true` 时更新 `releases/latest`。                                              |
 
 ---
 
@@ -40,12 +43,16 @@
          │
          ▼
   .github/workflows/release.yml
-         ├─ 1. Quality Gate (check & test)
-         ├─ 2. Version & Tag Resolution (Fetch latest tag -> Auto patch + 1 -> Create git tag)
-         ├─ 3. Desktop Matrix Build (Linux x86_64, macOS aarch64, Windows x86_64)
-         ├─ 4. Signed OTA Package Build (nsh publish -> .nshpkg)
-         ├─ 5. Signed Manifest Generation (nsh update-manifest -> latest.json + latest.json.sig)
-         └─ 6. GitHub Release Publication (softprops/action-gh-release)
+         ├─ prepare: scopes（git diff）+ stale 检测 + 预占 tag/version
+         ├─ Desktop 通道（仅 desktop/extension scope）
+         │    ├─ Quality Gate
+         │    ├─ Desktop Matrix Build
+         │    ├─ Extension Build（desktop 时一并凑齐 latest）
+         │    └─ Publish Release（concurrency: release-desktop-main）
+         │         — 不 needs iOS；可与 TestFlight 并行
+         └─ iOS 通道（仅 ios scope）
+              └─ Upload TestFlight（concurrency: ios-testflight）
+                   — 失败不影响 Desktop latest
 ```
 
 ---
