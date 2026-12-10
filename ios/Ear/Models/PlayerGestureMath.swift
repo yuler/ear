@@ -69,8 +69,8 @@ public enum PlayerGestureMath {
 
 /// Pure math & persistence for the mobile draggable video/subtitle height split.
 public enum PlayerStageHeightMath {
-    public static let minVideoHeight: CGFloat = 110
-    public static let maxLandscapeHeightRatio: CGFloat = 0.55
+    public static let minVideoHeight: CGFloat = 120
+    public static let maxLandscapeHeightRatio: CGFloat = 0.60
     public static let maxPortraitHeightRatio: CGFloat = 0.65
     public static let compactControlsThreshold: CGFloat = 155
 
@@ -92,10 +92,7 @@ public enum PlayerStageHeightMath {
     ) -> CGFloat {
         let isPortrait = PlayerLayoutMath.isPortraitMedia(mediaAspect)
         let ratio = isPortrait ? maxPortraitHeightRatio : maxLandscapeHeightRatio
-        let ratioCap = max(minVideoHeight, floor(max(0, containerHeight) * ratio))
-        guard containerWidth > 0 else { return ratioCap }
-        let natural = naturalHeight(forWidth: containerWidth, mediaAspect: mediaAspect)
-        return max(minVideoHeight, min(natural, ratioCap))
+        return max(minVideoHeight, floor(max(0, containerHeight) * ratio))
     }
 
     public static func clampHeight(

@@ -35,7 +35,6 @@ struct VideoStageView: View {
     let onBack: () -> Void
     let onTogglePlay: () -> Void
     let onPrevSentence: () -> Void
-    let onRepeatCurrent: () -> Void
     let onNextSentence: () -> Void
     let onToggleMask: () -> Void
     let onToggleSentencePause: () -> Void
@@ -53,7 +52,6 @@ struct VideoStageView: View {
     let onCommitBlockerRect: (SubtitleBlockerRect) -> Void
     let onOpenRawSubtitles: () -> Void
     let onOpenVideoInfo: () -> Void
-    let pullDown: PlayerPullDownState
 
     @State private var controlsVisible = true
     @State private var hideTask: Task<Void, Never>?
@@ -61,21 +59,22 @@ struct VideoStageView: View {
     @State private var seekBurstTask: Task<Void, Never>?
     @State private var blockerFocused = false
     @State private var blockerIntensity = SubtitleBlockerIntensity.load()
-    @State private var pullDownActive = false
-    @State private var pullDownRejected = false
     @State private var seekBarFrame: CGRect = .zero
 
-    // Fullscreen brightness/volume vertical drag state
-    @State private var verticalControlSide: FullscreenVerticalControlSide?
+    // Fullscreen brightness/volume vertical pan state
     @State private var verticalControlStartLevel: Float = 0.5
-    @State private var verticalControlRejected = false
     @State private var hudFeedback: FullscreenHUDFeedback?
     @State private var hudHideTask: Task<Void, Never>?
     @State private var volumeBridge = SystemVolumeBridge()
 
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var hasSentences: Bool { !sentences.isEmpty }
-    private var isCompactStage: Bool { !isFullscreen && PlayerStageHeightMath.isCompactControls(videoHeight: stageSize.height) }
+    private var visibleVideoHeight: CGFloat {
+        isFullscreen ? stageSize.height : max(0, stageSize.height - max(0, safeAreaInsets.top))
+    }
+    private var isCompactStage: Bool {
+        !isFullscreen && PlayerStageHeightMath.isCompactControls(videoHeight: visibleVideoHeight)
+    }
     private var showOverlay: Bool { !blockerFocused && !isBoosted2x && controlsVisible }
 
     var body: some View {
@@ -85,8 +84,8 @@ struct VideoStageView: View {
         let bottomInset = isFullscreen
             ? max(12, safeAreaInsets.bottom)
             : (showSubtitles ? 0 : max(0, safeAreaInsets.bottom))
-        let leadingInset = isFullscreen ? safeAreaInsets.leading : 0
-        let trailingInset = isFullscreen ? safeAreaInsets.trailing : 0
+        let leadingInset = safeAreaInsets.leading
+        let trailingInset = safeAreaInsets.trailing
 
         ZStack {
             Color.black
@@ -107,6 +106,8 @@ struct VideoStageView: View {
                     pipSurface: isFullscreen ? .fullscreen : .inlineStage
                 )
                 .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
+                .padding(.leading, isFullscreen ? 0 : leadingInset)
+                .padding(.trailing, isFullscreen ? 0 : trailingInset)
             } else if mediaLoadFailed {
                 ContentUnavailableView(copy.mediaUnavailable, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.white)
@@ -128,9 +129,14 @@ struct VideoStageView: View {
 
             VideoStageGestureLayer(
                 enabled: !blockerFocused && mediaURL != nil,
+                verticalPanEnabled: isFullscreen,
+                excludedPanFrame: showOverlay ? seekBarFrame : .zero,
                 onSingleTap: handleStageTap,
                 onDoubleTap: handleDoubleTap,
-                onLongPressChanged: handleLongPressChanged
+                onLongPressChanged: handleLongPressChanged,
+                onVerticalPanBegan: handleFullscreenVerticalPanBegan,
+                onVerticalPanChanged: handleFullscreenVerticalPanChanged,
+                onVerticalPanEnded: handleFullscreenVerticalPanEnded
             )
 
             if !isAudioOnly && blockerEnabled {
@@ -168,11 +174,10 @@ struct VideoStageView: View {
                 speedBoostLabel: copy.speedBoost2x
             )
 
-            if showOverlay && mediaURL != nil {
+            if showOverlay && mediaURL != nil && !isCompactStage {
                 VideoStageCenterControls(
                     isPlaying: isPlaying,
                     hasSentences: hasSentences,
-                    isCompactStage: isCompactStage,
                     isFullscreen: isFullscreen,
                     brandColor: theme.brand,
                     copy: copy,
@@ -182,10 +187,6 @@ struct VideoStageView: View {
                     },
                     onTogglePlay: {
                         onTogglePlay()
-                        bumpAutoHide()
-                    },
-                    onRepeatCurrent: {
-                        onRepeatCurrent()
                         bumpAutoHide()
                     },
                     onNextSentence: {
@@ -205,31 +206,34 @@ struct VideoStageView: View {
                         leadingInset: leadingInset,
                         trailingInset: trailingInset,
                         isFullscreen: isFullscreen,
-                        isCompactStage: isCompactStage,
-                        isRegularWidth: isRegularWidth,
                         isAudioOnly: isAudioOnly,
                         hasMedia: mediaURL != nil,
+                        hasSentences: hasSentences,
                         isMuted: isMuted,
-                        rate: rate,
+                        showSubtitles: showSubtitles,
+                        sentencePause: sentencePause,
                         pipSupported: pipController.isSupported,
                         pipPossible: pipController.isPossible,
                         pipActive: pipController.isActive,
                         showLayoutToggle: showLayoutToggle,
                         layoutMode: layoutMode,
                         sentenceLength: sentenceLength,
-                        brandColor: theme.brand,
                         copy: copy,
                         onBack: isFullscreen ? onToggleFullscreen : onBack,
-                        onCycleRate: {
-                            onCycleRate()
-                            bumpAutoHide()
-                        },
                         onToggleMute: {
                             onToggleMute()
                             bumpAutoHide()
                         },
                         onTogglePiP: {
                             onTogglePiP()
+                            bumpAutoHide()
+                        },
+                        onToggleSubtitles: {
+                            onToggleSubtitles()
+                            bumpAutoHide()
+                        },
+                        onToggleSentencePause: {
+                            onToggleSentencePause()
                             bumpAutoHide()
                         },
                         onToggleLayout: {
@@ -250,19 +254,14 @@ struct VideoStageView: View {
                         playbackTime: playbackTime,
                         durationSec: durationSec,
                         sentences: sentences,
+                        rate: rate,
                         maskAll: maskAll,
-                        sentencePause: sentencePause,
                         showSubtitles: showSubtitles,
                         blockerEnabled: blockerEnabled,
-                        isMuted: isMuted,
                         isAudioOnly: isAudioOnly,
                         hasMedia: mediaURL != nil,
                         isFullscreen: isFullscreen,
                         isCompactStage: isCompactStage,
-                        isRegularWidth: isRegularWidth,
-                        pipSupported: pipController.isSupported,
-                        pipPossible: pipController.isPossible,
-                        pipActive: pipController.isActive,
                         bottomInset: bottomInset,
                         leadingInset: leadingInset,
                         trailingInset: trailingInset,
@@ -273,16 +272,12 @@ struct VideoStageView: View {
                             onSeek(sec)
                             bumpAutoHide()
                         },
+                        onCycleRate: {
+                            onCycleRate()
+                            bumpAutoHide()
+                        },
                         onToggleMask: {
                             onToggleMask()
-                            bumpAutoHide()
-                        },
-                        onToggleSentencePause: {
-                            onToggleSentencePause()
-                            bumpAutoHide()
-                        },
-                        onToggleSubtitles: {
-                            onToggleSubtitles()
                             bumpAutoHide()
                         },
                         onToggleBlockerTap: {
@@ -296,14 +291,6 @@ struct VideoStageView: View {
                                 hideTask?.cancel()
                             }
                             UISelectionFeedbackGenerator().selectionChanged()
-                        },
-                        onToggleMute: {
-                            onToggleMute()
-                            bumpAutoHide()
-                        },
-                        onTogglePiP: {
-                            onTogglePiP()
-                            bumpAutoHide()
                         },
                         onToggleFullscreen: onToggleFullscreen
                     )
@@ -323,10 +310,6 @@ struct VideoStageView: View {
         .frame(width: width, height: height)
         .clipped()
         .coordinateSpace(name: "videoStageLocal")
-        .gesture(
-            stageDragGesture(containerWidth: width),
-            including: blockerFocused ? .subviews : .all
-        )
         .animation(.easeOut(duration: 0.2), value: showOverlay)
         .onChange(of: isPlaying) { _, playing in
             if playing {
@@ -342,8 +325,6 @@ struct VideoStageView: View {
             }
         }
         .onChange(of: isFullscreen) { _, entering in
-            verticalControlSide = nil
-            verticalControlRejected = false
             hudFeedback = nil
             if entering && isPlaying {
                 scheduleAutoHide()
@@ -359,82 +340,19 @@ struct VideoStageView: View {
         }
     }
 
-    private func stageDragGesture(containerWidth: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .named("videoStageLocal"))
-            .onChanged { value in
-                if isFullscreen {
-                    handleFullscreenVerticalDragChanged(value, containerWidth: containerWidth)
-                } else {
-                    handlePullDownChanged(value)
-                }
-            }
-            .onEnded { value in
-                if isFullscreen {
-                    handleFullscreenVerticalDragEnded()
-                } else {
-                    handlePullDownEnded(value)
-                }
-            }
+    private func handleFullscreenVerticalPanBegan(_ side: FullscreenVerticalControlSide) {
+        switch side {
+        case .brightness:
+            verticalControlStartLevel = FullscreenDeviceController.currentScreenBrightness()
+        case .volume:
+            verticalControlStartLevel = volumeBridge.currentVolume()
+        }
     }
 
-    private func handlePullDownChanged(_ value: DragGesture.Value) {
-        if !pullDownActive && !pullDownRejected {
-            guard PlayerPullDownDismissMath.shouldAcceptStart(
-                location: value.startLocation,
-                excluding: [seekBarFrame]
-            ),
-            PlayerPullDownDismissMath.isVerticalPullDown(translation: value.translation) else {
-                pullDownRejected = true
-                return
-            }
-            pullDownActive = true
-        }
-        guard pullDownActive else { return }
-        pullDown.handleChanged(value.translation.height)
-    }
-
-    private func handlePullDownEnded(_ value: DragGesture.Value) {
-        defer {
-            pullDownActive = false
-            pullDownRejected = false
-        }
-        guard pullDownActive else { return }
-        pullDown.handleEnded(
-            translationY: value.translation.height,
-            predictedY: value.predictedEndTranslation.height,
-            onDismiss: onBack
-        )
-    }
-
-    private func handleFullscreenVerticalDragChanged(_ value: DragGesture.Value, containerWidth: CGFloat) {
-        if verticalControlSide == nil && !verticalControlRejected {
-            if seekBarFrame.contains(value.startLocation) {
-                verticalControlRejected = true
-                return
-            }
-            let dy = abs(value.translation.height)
-            let dx = abs(value.translation.width)
-            guard dy >= dx * 1.2 else {
-                verticalControlRejected = true
-                return
-            }
-            let side = PlayerGestureMath.fullscreenVerticalSide(
-                locationX: value.startLocation.x,
-                width: max(1, containerWidth)
-            )
-            verticalControlSide = side
-            switch side {
-            case .brightness:
-                verticalControlStartLevel = FullscreenDeviceController.currentScreenBrightness()
-            case .volume:
-                verticalControlStartLevel = volumeBridge.currentVolume()
-            }
-        }
-
-        guard let side = verticalControlSide else { return }
+    private func handleFullscreenVerticalPanChanged(_ side: FullscreenVerticalControlSide, translationY: CGFloat) {
         let nextLevel = PlayerGestureMath.adjustedLevel(
             startLevel: verticalControlStartLevel,
-            translationY: value.translation.height
+            translationY: translationY
         )
         switch side {
         case .brightness:
@@ -446,9 +364,7 @@ struct VideoStageView: View {
         hudHideTask?.cancel()
     }
 
-    private func handleFullscreenVerticalDragEnded() {
-        verticalControlSide = nil
-        verticalControlRejected = false
+    private func handleFullscreenVerticalPanEnded() {
         hudHideTask?.cancel()
         hudHideTask = Task {
             try? await Task.sleep(for: .milliseconds(650))

@@ -243,9 +243,12 @@ struct PlayerOverlayContainer<Content: View>: View {
 
     var body: some View {
         GeometryReader { geo in
+            let insets = geo.safeAreaInsets
             let p = min(1, max(0, max(collapseProgress, pullDown.collapseProgress)))
-            let fullH = max(1, geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
-            let fullW = max(1, geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing)
+            let fullH = max(1, geo.size.height + insets.top + insets.bottom)
+            let fullW = max(1, geo.size.width + insets.leading + insets.trailing)
+            let alignX = (insets.trailing - insets.leading) * 0.5
+            let alignY = (insets.bottom - insets.top) * 0.5
             let miniBarHeight: CGFloat = 66
             let targetWidth = min(isRegularWidth ? 460 : fullW - 24, fullW - 24)
             let targetScale = max(0.18, min(0.85, min(targetWidth / fullW, miniBarHeight / fullH)))
@@ -262,16 +265,16 @@ struct PlayerOverlayContainer<Content: View>: View {
             ZStack {
                 Color.black
                     .opacity(scrimOpacity)
-                    .ignoresSafeArea()
+                    .frame(width: fullW, height: fullH)
+                    .offset(x: alignX, y: alignY)
                     .allowsHitTesting(false)
 
-                content(geo.safeAreaInsets)
+                content(insets)
                     .frame(width: fullW, height: fullH)
-                    .ignoresSafeArea()
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     .shadow(color: .black.opacity(p > 0.01 ? 0.24 : 0), radius: 18, y: 8)
                     .scaleEffect(scale)
-                    .offset(x: offsetX, y: offsetY)
+                    .offset(x: alignX + offsetX, y: alignY + offsetY)
                     .opacity(opacity)
             }
             .allowsHitTesting(collapseProgress < 0.5)
