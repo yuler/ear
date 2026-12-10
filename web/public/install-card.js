@@ -1,4 +1,4 @@
-/* web/public/install-card.js — one-line install card: OS-aware command, tabs, copy */
+/* web/public/install-card.js — one-line install & extension command cards: OS-aware tabs, copy */
 (function () {
   const CMDS = {
     sh: "curl -fsSL https://ear.yuler.dev/install.sh | sh",
@@ -6,7 +6,6 @@
   };
   const ua = navigator.userAgent || "";
   let os = /Windows/i.test(ua) ? "ps" : "sh";
-  let timer;
 
   function select(next, focus) {
     os = next;
@@ -24,36 +23,44 @@
     return (en && window.I18N?.en?.install_copied) || status.dataset.copiedZh;
   }
 
-  async function copy() {
-    const status = document.getElementById("install-status");
-    try {
-      await navigator.clipboard.writeText(CMDS[os]);
-    } catch (_) {
-      const sel = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(document.getElementById("install-cmd"));
-      sel.removeAllRanges();
-      sel.addRange(range);
-      if (!document.execCommand?.("copy")) return;
-    }
-    status.textContent = copiedText(status);
-    clearTimeout(timer);
-    timer = setTimeout(() => (status.textContent = ""), 2000);
+  function bindCopy(btnId, cmdId, statusId) {
+    const btn = document.getElementById(btnId);
+    const cmd = document.getElementById(cmdId);
+    const status = document.getElementById(statusId);
+    if (!btn || !cmd || !status) return;
+    let timer;
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(cmd.textContent.trim());
+      } catch (_) {
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(cmd);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        if (!document.execCommand?.("copy")) return;
+      }
+      status.textContent = copiedText(status);
+      clearTimeout(timer);
+      timer = setTimeout(() => (status.textContent = ""), 2000);
+    });
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     const card = document.getElementById("install-card");
-    if (!card) return;
-    select(os, false);
-    const tabs = [...card.querySelectorAll(".install-tab")];
-    tabs.forEach((tab) => {
-      tab.addEventListener("click", () => select(tab.dataset.os, false));
-      tab.addEventListener("keydown", (e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        select(tabs.find((t) => t !== tab).dataset.os, true);
+    if (card) {
+      select(os, false);
+      const tabs = [...card.querySelectorAll(".install-tab")];
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => select(tab.dataset.os, false));
+        tab.addEventListener("keydown", (e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          select(tabs.find((t) => t !== tab).dataset.os, true);
+        });
       });
-    });
-    document.getElementById("install-copy").addEventListener("click", copy);
+      bindCopy("install-copy", "install-cmd", "install-status");
+    }
+    bindCopy("ext-copy", "ext-cmd", "ext-status");
   });
 })();

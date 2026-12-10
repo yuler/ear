@@ -301,28 +301,32 @@
             <svg class="i"><use href="/icons.svg#i-phone"/></svg><strong>iPhone</strong><span>TestFlight</span>
           </a>
         </div>
-        <div class="ext-strip">
+        <div class="ext-strip" id="ext-card">
           <div class="ext-head">
             <strong data-i18n="ext_title">浏览器插件</strong>
             <span data-i18n="ext_sub">在 YouTube 播放器控制栏一键调用本地 Ear CLI 下载入库</span>
           </div>
-          <div class="ext-links">
-            <a class="ext-btn" id="dl-ext-chrome-link" href="https://github.com/yuler/ear/releases/latest">
-              <svg class="i"><use href="/icons.svg#i-download"/></svg>
-              <span><strong>Chrome / Edge / Brave</strong><small data-i18n="ext_chrome_sub">Chromium 通用 · .zip</small></span>
-            </a>
-            <a class="ext-btn" id="dl-ext-firefox-link" href="https://github.com/yuler/ear/releases/latest">
-              <svg class="i"><use href="/icons.svg#i-download"/></svg>
-              <span><strong>Firefox</strong><small data-i18n="ext_firefox_sub">Manifest V3 · .zip</small></span>
-            </a>
+          <div class="install-row">
+            <code class="install-cmd" id="ext-cmd" tabindex="0">ear extension install</code>
+            <button type="button" class="install-copy" id="ext-copy" aria-describedby="ext-status">
+              <span data-i18n="install_copy">复制</span>
+            </button>
           </div>
+          <p class="install-note" data-i18n="ext_note">需先安装 ear CLI；自动检测 Chrome / Edge / Brave / Firefox，下载解压插件并完成绑定。</p>
+          <span class="install-status" id="ext-status" role="status" aria-live="polite" data-copied-zh="已复制"></span>
           <details class="ext-guide">
-            <summary data-i18n="ext_guide_summary">查看 3 步安装指引（解压加载 + 绑定 CLI）</summary>
+            <summary data-i18n="ext_guide_summary">查看 3 步安装指引与手动下载链接</summary>
             <ol data-i18n="ext_guide_steps">
-              <li>下载并解压 <code>.zip</code>，在浏览器扩展页开启「开发者模式」并加载已解压的目录</li>
-              <li>在终端运行一次 <code>ear extension install</code>，自动绑定 Chrome / Edge / Brave / Firefox</li>
+              <li>在终端运行 <code>ear extension install</code>，自动下载解压插件并绑定本地浏览器</li>
+              <li>打开浏览器扩展页（Chrome / Edge / Brave：<code>chrome://extensions</code> 开启「开发者模式」并加载已解压的目录；Firefox：<code>about:debugging#/runtime/this-firefox</code> 临时载入 <code>manifest.json</code>），选择终端输出的目录</li>
               <li>打开任意 YouTube 视频，点击播放器右下角 <code>⬇ Ear</code> 一键快下或展开选画质/字幕</li>
             </ol>
+            <p class="ext-fallback">
+              <span data-i18n="ext_fallback_label">手动下载 .zip：</span>
+              <a id="dl-ext-chrome-link" href="https://github.com/yuler/ear/releases/latest">Chrome / Edge / Brave</a>
+              <span aria-hidden="true">·</span>
+              <a id="dl-ext-firefox-link" href="https://github.com/yuler/ear/releases/latest">Firefox</a>
+            </p>
           </details>
         </div>
       </div>
