@@ -18,6 +18,7 @@ import {
   EAR_MARK_FLOW_START,
 } from "./ui/EarMark";
 import { MESSAGES } from "./ui/i18n";
+import { SHELL_MESSAGES } from "./ui/shellI18n";
 import { setEarSpawnHook, type SpawnChildLike } from "./youtube/earClient";
 import type { CaptionTrack } from "./youtube/types";
 
@@ -274,6 +275,47 @@ test("selectFromDiscover populates the search bar with preview config and clears
   // Typing plain search text does not trigger a preview card.
   url.set("slow english");
   expect(preview.active()).toBe(null);
+});
+
+test("dismissing a clipboard link empties the field and keeps it dismissed until the link is pasted again", () => {
+  const link = "https://www.youtube.com/watch?v=1f-dOiTSUAI";
+  const url = signal("");
+  const preview = createPreviewController(url);
+
+  url.set(link);
+  expect(preview.active()?.videoId).toBe("1f-dOiTSUAI");
+
+  preview.dismiss();
+  expect(preview.active()).toBe(null);
+  expect(url()).toBe("");
+
+  // Pasting the same link again shows the card.
+  preview.undismiss();
+  url.set(link);
+  expect(preview.active()?.videoId).toBe("1f-dOiTSUAI");
+});
+
+test("Escape and the card's X close the clipboard card and empty the search field", async () => {
+  const link = "https://www.youtube.com/watch?v=1f-dOiTSUAI";
+  const placeholder = SHELL_MESSAGES.en.linkPlaceholder;
+  const app = await open("./App.tsx", { clipboard: link });
+  await app.waitFor("From your clipboard");
+  expect(app.value(`text:${link}`)).toBe(link);
+
+  // Choosing a quality inside the card keeps it open.
+  await app.press("text:720p");
+  expect(app.shows("text:From your clipboard")).toBe(true);
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("text:From your clipboard"));
+  expect(app.value(`text:${placeholder}`)).toBe("");
+
+  // Pasting the link again brings the card back; the card's X closes it the same way.
+  await app.type(`text:${placeholder}`, link);
+  await app.waitFor("From your clipboard");
+  await app.press(`label:${SHELL_MESSAGES.en.dismiss}`);
+  await app.waitUntil(() => !app.shows("text:From your clipboard"));
+  expect(app.value(`text:${placeholder}`)).toBe("");
 });
 
 test("app configuration: single instance, icon, and window size limits", () => {

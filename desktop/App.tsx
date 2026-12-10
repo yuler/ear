@@ -406,10 +406,7 @@ function App() {
           url.set(v);
           if (isLinkText(v)) preview.undismiss();
         }}
-        onClearUrl={() => {
-          preview.dismiss();
-          url.set("");
-        }}
+        onClearUrl={preview.dismiss}
         onInputRef={(ref) => {
           urlInputRef = ref;
         }}
