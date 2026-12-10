@@ -1,4 +1,4 @@
-name: iOS TestFlight
+name: "ios:testflight"
 
 on:
   workflow_call:
