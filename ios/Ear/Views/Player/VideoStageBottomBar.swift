@@ -1,24 +1,19 @@
 import SwiftUI
 import UIKit
 
-/// Bottom overlay bar for `VideoStageView` (seek bar, time label, study toggles, and fullscreen control).
+/// Bottom overlay bar for `VideoStageView`: seek bar above an aligned row of time + speed/study/fullscreen controls.
 struct VideoStageBottomBar: View {
     let playbackTime: PlaybackTimeState
     let durationSec: Double
     let sentences: [Sentence]
+    let rate: PlaybackRate
     let maskAll: Bool
-    let sentencePause: Bool
     let showSubtitles: Bool
     let blockerEnabled: Bool
-    let isMuted: Bool
     let isAudioOnly: Bool
     let hasMedia: Bool
     let isFullscreen: Bool
     let isCompactStage: Bool
-    let isRegularWidth: Bool
-    let pipSupported: Bool
-    let pipPossible: Bool
-    let pipActive: Bool
     let bottomInset: CGFloat
     let leadingInset: CGFloat
     let trailingInset: CGFloat
@@ -28,21 +23,20 @@ struct VideoStageBottomBar: View {
     @Binding var seekBarFrame: CGRect
 
     let onSeek: (Double) -> Void
+    let onCycleRate: () -> Void
     let onToggleMask: () -> Void
-    let onToggleSentencePause: () -> Void
-    let onToggleSubtitles: () -> Void
     let onToggleBlockerTap: () -> Void
-    let onToggleMute: () -> Void
-    let onTogglePiP: () -> Void
     let onToggleFullscreen: () -> Void
 
     private var hasSentences: Bool { !sentences.isEmpty }
 
     var body: some View {
-        let btnSize: CGFloat = isFullscreen ? 32 : 28
-        let corner: CGFloat = isFullscreen ? 8 : 7
+        let btnHeight: CGFloat = isFullscreen ? 36 : 32
+        let corner: CGFloat = isFullscreen ? 9 : 8
+        let horizontalPad = max(16, leadingInset + 12)
+        let trailingPad = max(16, trailingInset + 12)
 
-        VStack(spacing: isCompactStage ? 3 : 6) {
+        VStack(spacing: isCompactStage ? 4 : 8) {
             VideoSeekBar(
                 playbackTime: playbackTime,
                 durationSec: durationSec,
@@ -63,82 +57,40 @@ struct VideoStageBottomBar: View {
                 }
             }
 
-            HStack(spacing: isFullscreen ? 10 : 7) {
+            HStack(spacing: 8) {
                 VideoTimeLabel(playbackTime: playbackTime, durationSec: durationSec, isFullscreen: isFullscreen)
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
+
+                rateButton(height: btnHeight, corner: corner)
 
                 if !isFullscreen && (!showSubtitles || hasSentences) {
                     barButton(
                         icon: maskAll ? "eye.slash.fill" : "eye.fill",
                         active: maskAll,
-                        size: btnSize,
+                        size: btnHeight,
                         corner: corner,
                         label: copy.blindMask,
                         action: onToggleMask
                     )
-
-                    barButton(
-                        icon: sentencePause ? "text.line.last.and.arrowtriangle.forward" : "text.justify.left",
-                        active: sentencePause,
-                        size: btnSize,
-                        corner: corner,
-                        label: copy.sentencePause,
-                        action: onToggleSentencePause
-                    )
                 }
 
-                if !isFullscreen {
-                    barButton(
-                        icon: showSubtitles ? "captions.bubble.fill" : "captions.bubble",
-                        active: showSubtitles,
-                        size: btnSize,
-                        corner: corner,
-                        label: showSubtitles ? copy.hideSubtitles : copy.showSubtitles,
-                        action: onToggleSubtitles
-                    )
-                }
-
-                if !isAudioOnly && (isFullscreen || !isCompactStage) {
+                if !isAudioOnly {
                     barButton(
                         icon: blockerEnabled ? "rectangle.bottomhalf.inset.filled" : "rectangle.dashed",
                         active: blockerEnabled,
-                        size: btnSize,
+                        size: btnHeight,
                         corner: corner,
                         label: copy.subtitleBlocker,
                         action: onToggleBlockerTap
                     )
                 }
 
-                if isFullscreen || isRegularWidth {
-                    barButton(
-                        icon: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                        active: isMuted,
-                        size: btnSize,
-                        corner: corner,
-                        label: isMuted ? copy.unmute : copy.mute,
-                        action: onToggleMute
-                    )
-
-                    if !isAudioOnly && hasMedia && pipSupported {
-                        barButton(
-                            icon: pipActive ? "pip.exit" : "pip.enter",
-                            active: pipActive,
-                            size: btnSize,
-                            corner: corner,
-                            label: copy.pictureInPicture,
-                            action: onTogglePiP
-                        )
-                        .disabled(!pipPossible && !pipActive)
-                        .opacity((pipPossible || pipActive) ? 1 : 0.45)
-                    }
-                }
-
                 if !isAudioOnly && hasMedia {
                     barButton(
                         icon: isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                         active: false,
-                        size: btnSize,
+                        size: btnHeight,
                         corner: corner,
                         label: isFullscreen ? copy.exitFullscreen : copy.fullscreen,
                         action: onToggleFullscreen
@@ -146,10 +98,10 @@ struct VideoStageBottomBar: View {
                 }
             }
         }
-        .padding(.leading, max(12, leadingInset + 12))
-        .padding(.trailing, max(12, trailingInset + 12))
+        .padding(.leading, horizontalPad)
+        .padding(.trailing, trailingPad)
         .padding(.top, isCompactStage ? 10 : 18)
-        .padding(.bottom, (isCompactStage ? 5 : 8) + bottomInset)
+        .padding(.bottom, (isCompactStage ? 6 : 10) + bottomInset)
         .background {
             LinearGradient(
                 colors: [.clear, .black.opacity(0.5), .black.opacity(0.84)],
@@ -158,6 +110,23 @@ struct VideoStageBottomBar: View {
             )
             .allowsHitTesting(false)
         }
+    }
+
+    private func rateButton(height: CGFloat, corner: CGFloat) -> some View {
+        let active = rate != .x1_0
+        return Button {
+            onCycleRate()
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            Text(rate.label)
+                .font(.system(size: isFullscreen ? 13 : 12, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(active ? brandColor : .white.opacity(0.92))
+                .padding(.horizontal, 8)
+                .frame(minWidth: isFullscreen ? 46 : 42, minHeight: height, maxHeight: height)
+                .background(.white.opacity(active ? 0.18 : 0.10), in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func barButton(
@@ -170,11 +139,12 @@ struct VideoStageBottomBar: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(active ? brandColor : .white.opacity(0.9))
+                .font(.system(size: isFullscreen ? 14 : 13, weight: .semibold))
+                .foregroundStyle(active ? brandColor : .white.opacity(0.92))
                 .frame(width: size, height: size)
-                .background(.white.opacity(active ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: corner))
+                .background(.white.opacity(active ? 0.18 : 0.10), in: RoundedRectangle(cornerRadius: corner, style: .continuous))
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 }

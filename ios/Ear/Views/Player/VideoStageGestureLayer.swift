@@ -1,20 +1,28 @@
 import SwiftUI
 import UIKit
 
-/// Reliable UIKit-backed tap / double-tap / long-press layer for the video stage.
-/// Separates single tap (toggle controls), double tap with location (left/center/right 1/3),
-/// and press-and-hold (temporary 2x speed) without fighting SwiftUI drag gestures.
+/// Reliable UIKit-backed tap / double-tap / long-press / fullscreen vertical-pan layer for the video stage.
+/// Keeping all stage touch recognizers inside one UIView avoids SwiftUI DragGesture vs UIKit tap conflicts
+/// (especially in fullscreen where tapping must always toggle controls cleanly).
 struct VideoStageGestureLayer: UIViewRepresentable {
     var enabled: Bool = true
+    var verticalPanEnabled: Bool = false
+    var excludedPanFrame: CGRect = .zero
     let onSingleTap: () -> Void
     let onDoubleTap: (DoubleTapSeekZone, CGPoint) -> Void
     let onLongPressChanged: (Bool) -> Void
+    let onVerticalPanBegan: (FullscreenVerticalControlSide) -> Void
+    let onVerticalPanChanged: (FullscreenVerticalControlSide, CGFloat) -> Void
+    let onVerticalPanEnded: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             onSingleTap: onSingleTap,
             onDoubleTap: onDoubleTap,
-            onLongPressChanged: onLongPressChanged
+            onLongPressChanged: onLongPressChanged,
+            onVerticalPanBegan: onVerticalPanBegan,
+            onVerticalPanChanged: onVerticalPanChanged,
+            onVerticalPanEnded: onVerticalPanEnded
         )
     }
 
@@ -36,14 +44,22 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         longPress.allowableMovement = 18
         longPress.cancelsTouchesInView = false
 
+        let verticalPan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleVerticalPan(_:)))
+        verticalPan.maximumNumberOfTouches = 1
+        verticalPan.cancelsTouchesInView = false
+        verticalPan.delegate = context.coordinator
+
         view.addGestureRecognizer(doubleTap)
         view.addGestureRecognizer(singleTap)
         view.addGestureRecognizer(longPress)
+        view.addGestureRecognizer(verticalPan)
 
         context.coordinator.singleTap = singleTap
         context.coordinator.doubleTap = doubleTap
         context.coordinator.longPress = longPress
-        context.coordinator.setEnabled(enabled)
+        context.coordinator.verticalPan = verticalPan
+        context.coordinator.excludedPanFrame = excludedPanFrame
+        context.coordinator.setEnabled(enabled, verticalPanEnabled: verticalPanEnabled)
         return view
     }
 
@@ -51,37 +67,77 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         context.coordinator.onSingleTap = onSingleTap
         context.coordinator.onDoubleTap = onDoubleTap
         context.coordinator.onLongPressChanged = onLongPressChanged
-        context.coordinator.setEnabled(enabled)
+        context.coordinator.onVerticalPanBegan = onVerticalPanBegan
+        context.coordinator.onVerticalPanChanged = onVerticalPanChanged
+        context.coordinator.onVerticalPanEnded = onVerticalPanEnded
+        context.coordinator.excludedPanFrame = excludedPanFrame
+        context.coordinator.setEnabled(enabled, verticalPanEnabled: verticalPanEnabled)
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onSingleTap: () -> Void
         var onDoubleTap: (DoubleTapSeekZone, CGPoint) -> Void
         var onLongPressChanged: (Bool) -> Void
+        var onVerticalPanBegan: (FullscreenVerticalControlSide) -> Void
+        var onVerticalPanChanged: (FullscreenVerticalControlSide, CGFloat) -> Void
+        var onVerticalPanEnded: () -> Void
+        var excludedPanFrame: CGRect = .zero
 
         weak var singleTap: UITapGestureRecognizer?
         weak var doubleTap: UITapGestureRecognizer?
         weak var longPress: UILongPressGestureRecognizer?
+        weak var verticalPan: UIPanGestureRecognizer?
+
         private var isLongPressing = false
+        private var activeVerticalSide: FullscreenVerticalControlSide?
 
         init(
             onSingleTap: @escaping () -> Void,
             onDoubleTap: @escaping (DoubleTapSeekZone, CGPoint) -> Void,
-            onLongPressChanged: @escaping (Bool) -> Void
+            onLongPressChanged: @escaping (Bool) -> Void,
+            onVerticalPanBegan: @escaping (FullscreenVerticalControlSide) -> Void,
+            onVerticalPanChanged: @escaping (FullscreenVerticalControlSide, CGFloat) -> Void,
+            onVerticalPanEnded: @escaping () -> Void
         ) {
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
             self.onLongPressChanged = onLongPressChanged
+            self.onVerticalPanBegan = onVerticalPanBegan
+            self.onVerticalPanChanged = onVerticalPanChanged
+            self.onVerticalPanEnded = onVerticalPanEnded
         }
 
-        func setEnabled(_ enabled: Bool) {
+        func setEnabled(_ enabled: Bool, verticalPanEnabled: Bool) {
             singleTap?.isEnabled = enabled
             doubleTap?.isEnabled = enabled
             longPress?.isEnabled = enabled
+            verticalPan?.isEnabled = enabled && verticalPanEnabled
             if !enabled && isLongPressing {
                 isLongPressing = false
                 onLongPressChanged(false)
             }
+            if !(enabled && verticalPanEnabled), activeVerticalSide != nil {
+                activeVerticalSide = nil
+                onVerticalPanEnded()
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === verticalPan,
+                  let pan = gestureRecognizer as? UIPanGestureRecognizer,
+                  let view = pan.view else {
+                return true
+            }
+            let location = pan.location(in: view)
+            // Preserve left-edge swipe-right to exit fullscreen.
+            if location.x <= PlayerPullDownDismissMath.edgeExclusionWidth {
+                return false
+            }
+            if !excludedPanFrame.isEmpty && excludedPanFrame.contains(location) {
+                return false
+            }
+            let velocity = pan.velocity(in: view)
+            return abs(velocity.y) >= abs(velocity.x) * 1.2
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
@@ -105,6 +161,28 @@ struct VideoStageGestureLayer: UIViewRepresentable {
                 if isLongPressing {
                     isLongPressing = false
                     onLongPressChanged(false)
+                }
+            default:
+                break
+            }
+        }
+
+        @objc func handleVerticalPan(_ recognizer: UIPanGestureRecognizer) {
+            guard let view = recognizer.view else { return }
+            switch recognizer.state {
+            case .began:
+                let loc = recognizer.location(in: view)
+                let side = PlayerGestureMath.fullscreenVerticalSide(locationX: loc.x, width: max(1, view.bounds.width))
+                activeVerticalSide = side
+                onVerticalPanBegan(side)
+            case .changed:
+                guard let side = activeVerticalSide else { return }
+                let translationY = recognizer.translation(in: view).y
+                onVerticalPanChanged(side, translationY)
+            case .ended, .cancelled, .failed:
+                if activeVerticalSide != nil {
+                    activeVerticalSide = nil
+                    onVerticalPanEnded()
                 }
             default:
                 break

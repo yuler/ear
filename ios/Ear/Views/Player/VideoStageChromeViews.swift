@@ -52,49 +52,52 @@ struct VideoStageAudioArtworkView: View {
     }
 }
 
+/// Navigation-only top bar matching system Navigation Bar Liquid Glass button metrics (44×44pt).
 struct VideoStageTopBar: View {
+    static let glassButtonSize: CGFloat = 44
+
     let title: String
     let topInset: CGFloat
     let leadingInset: CGFloat
     let trailingInset: CGFloat
     let isFullscreen: Bool
-    let isCompactStage: Bool
-    let isRegularWidth: Bool
     let isAudioOnly: Bool
     let hasMedia: Bool
+    let hasSentences: Bool
     let isMuted: Bool
-    let rate: PlaybackRate
+    let showSubtitles: Bool
+    let sentencePause: Bool
     let pipSupported: Bool
     let pipPossible: Bool
     let pipActive: Bool
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
     let sentenceLength: SentenceLengthMode
-    let brandColor: Color
     let copy: AppCopy
 
     let onBack: () -> Void
-    let onCycleRate: () -> Void
     let onToggleMute: () -> Void
     let onTogglePiP: () -> Void
+    let onToggleSubtitles: () -> Void
+    let onToggleSentencePause: () -> Void
     let onToggleLayout: () -> Void
     let onChangeSentenceLength: (SentenceLengthMode) -> Void
     let onOpenRawSubtitles: () -> Void
     let onOpenVideoInfo: () -> Void
 
     var body: some View {
-        let iconSize: CGFloat = isCompactStage ? 32 : 36
-        HStack(spacing: 10) {
+        let size = Self.glassButtonSize
+
+        HStack(spacing: 12) {
             Button(action: onBack) {
                 Image(systemName: isFullscreen ? "chevron.down" : "chevron.left")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: iconSize, height: iconSize)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 0.75))
-                    .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
-                    .environment(\.colorScheme, .dark)
+                    .frame(width: size, height: size)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .modifier(PlayerTopGlassCircle())
             .accessibilityLabel(isFullscreen ? copy.exitFullscreen : copy.back)
 
             Text(title)
@@ -104,32 +107,15 @@ struct VideoStageTopBar: View {
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Button {
-                onCycleRate()
-                UISelectionFeedbackGenerator().selectionChanged()
-            } label: {
-                Text(rate.label)
-                    .font(.system(size: isCompactStage ? 11 : 12, weight: .semibold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(rate != .x1_0 ? brandColor : .white)
-                    .padding(.horizontal, isCompactStage ? 8 : 10)
-                    .frame(height: isCompactStage ? 30 : 32)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.75))
-                    .environment(\.colorScheme, .dark)
-            }
-
-            if !isFullscreen {
-                trailingNavControls(iconSize: iconSize)
-            }
+            trailingNavControls(size: size)
         }
-        .padding(.leading, max(12, leadingInset + 12))
-        .padding(.trailing, max(12, trailingInset + 12))
-        .padding(.top, topInset + (isCompactStage ? 4 : 8))
-        .padding(.bottom, isCompactStage ? 8 : 16)
+        .padding(.leading, max(16, leadingInset + 12))
+        .padding(.trailing, max(16, trailingInset + 12))
+        .padding(.top, topInset + 6)
+        .padding(.bottom, 14)
         .background {
             LinearGradient(
-                colors: [.black.opacity(0.75), .black.opacity(0.28), .clear],
+                colors: [.black.opacity(0.76), .black.opacity(0.28), .clear],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -138,51 +124,67 @@ struct VideoStageTopBar: View {
     }
 
     @ViewBuilder
-    private func trailingNavControls(iconSize: CGFloat) -> some View {
-        if showLayoutToggle {
-            HStack(spacing: 2) {
+    private func trailingNavControls(size: CGFloat) -> some View {
+        if showLayoutToggle && !isFullscreen {
+            HStack(spacing: 0) {
                 Button(action: onToggleLayout) {
                     Image(systemName: layoutMode == .side ? "rectangle.split.1x2" : "rectangle.split.2x1")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Circle())
+                        .frame(width: size, height: size)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(layoutMode == .side ? copy.switchToStackedLayout : copy.switchToSideLayout)
 
                 Rectangle()
                     .fill(.white.opacity(0.2))
-                    .frame(width: 0.5, height: 16)
+                    .frame(width: 0.5, height: 18)
 
-                moreOptionsMenu(size: 32, chrome: false)
+                moreOptionsMenu(size: size, standaloneGlass: false)
             }
-            .padding(.horizontal, 4)
-            .frame(height: 36)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.75))
-            .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
-            .environment(\.colorScheme, .dark)
+            .frame(height: size)
+            .modifier(PlayerTopGlassCapsule())
         } else {
-            moreOptionsMenu(size: iconSize, chrome: true)
+            moreOptionsMenu(size: size, standaloneGlass: true)
         }
     }
 
-    private func moreOptionsMenu(size: CGFloat, chrome: Bool) -> some View {
+    private func moreOptionsMenu(size: CGFloat, standaloneGlass: Bool) -> some View {
         Menu {
-            if !isRegularWidth {
-                Button(action: onToggleMute) {
-                    Label(isMuted ? copy.unmute : copy.mute, systemImage: isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                }
-
-                if !isAudioOnly && hasMedia && pipSupported {
-                    Button(action: onTogglePiP) {
-                        Label(copy.pictureInPicture, systemImage: pipActive ? "pip.exit" : "pip.enter")
-                    }
-                    .disabled(!pipPossible && !pipActive)
-                }
-
-                Divider()
+            Button(action: onToggleMute) {
+                Label(
+                    isMuted ? copy.unmute : copy.mute,
+                    systemImage: isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill"
+                )
             }
+
+            if !isAudioOnly && hasMedia && pipSupported {
+                Button(action: onTogglePiP) {
+                    Label(copy.pictureInPicture, systemImage: pipActive ? "pip.exit" : "pip.enter")
+                }
+                .disabled(!pipPossible && !pipActive)
+            }
+
+            if !isFullscreen {
+                Button(action: onToggleSubtitles) {
+                    Label(
+                        showSubtitles ? copy.hideSubtitles : copy.showSubtitles,
+                        systemImage: showSubtitles ? "captions.bubble.fill" : "captions.bubble"
+                    )
+                }
+            }
+
+            if hasSentences {
+                Toggle(isOn: Binding(
+                    get: { sentencePause },
+                    set: { _ in onToggleSentencePause() }
+                )) {
+                    Label(copy.sentencePause, systemImage: "text.line.last.and.arrowtriangle.forward")
+                }
+            }
+
+            Divider()
 
             Picker(copy.sentenceLength, selection: Binding(
                 get: { sentenceLength },
@@ -204,44 +206,75 @@ struct VideoStageTopBar: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: size, height: size)
-                .background {
-                    if chrome {
-                        Circle().fill(.ultraThinMaterial)
-                    }
-                }
-                .overlay {
-                    if chrome {
-                        Circle().stroke(.white.opacity(0.18), lineWidth: 0.75)
-                    }
-                }
-                .shadow(color: chrome ? .black.opacity(0.28) : .clear, radius: chrome ? 6 : 0, y: chrome ? 2 : 0)
                 .contentShape(Circle())
+                .modifier(ConditionalPlayerTopGlassCircle(enabled: standaloneGlass))
+        }
+    }
+}
+
+private struct PlayerTopGlassCircle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: Circle())
+                .environment(\.colorScheme, .dark)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 0.75))
+                .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
                 .environment(\.colorScheme, .dark)
         }
     }
 }
 
-/// Center transport controls in the video overlay: Prev Sentence, Play/Pause, Repeat Current, Next Sentence.
+private struct ConditionalPlayerTopGlassCircle: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.modifier(PlayerTopGlassCircle())
+        } else {
+            content
+        }
+    }
+}
+
+private struct PlayerTopGlassCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.interactive(), in: Capsule())
+                .environment(\.colorScheme, .dark)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.75))
+                .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+                .environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+/// Symmetric 3-button center transport controls: Prev Sentence, Play/Pause (dead center), Next Sentence.
 struct VideoStageCenterControls: View {
     let isPlaying: Bool
     let hasSentences: Bool
-    let isCompactStage: Bool
     let isFullscreen: Bool
     let brandColor: Color
     let copy: AppCopy
 
     let onPrevSentence: () -> Void
     let onTogglePlay: () -> Void
-    let onRepeatCurrent: () -> Void
     let onNextSentence: () -> Void
 
     var body: some View {
-        let playSize: CGFloat = isFullscreen ? 60 : (isCompactStage ? 42 : 52)
-        let secondarySize: CGFloat = isFullscreen ? 44 : (isCompactStage ? 32 : 38)
-        let spacing: CGFloat = isFullscreen ? 26 : (isCompactStage ? 14 : 20)
+        let playSize: CGFloat = isFullscreen ? 62 : 54
+        let secondarySize: CGFloat = isFullscreen ? 46 : 40
+        let spacing: CGFloat = isFullscreen ? 32 : 24
 
         HStack(spacing: spacing) {
             if hasSentences {
@@ -255,7 +288,7 @@ struct VideoStageCenterControls: View {
 
             Button(action: onTogglePlay) {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font((isFullscreen ? Font.title : (isCompactStage ? Font.headline : Font.title2)).weight(.semibold))
+                    .font((isFullscreen ? Font.title : Font.title2).weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(width: playSize, height: playSize)
                     .background(brandColor, in: Circle())
@@ -264,13 +297,6 @@ struct VideoStageCenterControls: View {
             .accessibilityLabel(isPlaying ? copy.pause : copy.play)
 
             if hasSentences {
-                secondaryButton(
-                    icon: "arrow.counterclockwise",
-                    size: secondarySize,
-                    label: copy.repeatSentence,
-                    action: onRepeatCurrent
-                )
-
                 secondaryButton(
                     icon: "forward.end.fill",
                     size: secondarySize,
@@ -284,7 +310,7 @@ struct VideoStageCenterControls: View {
     private func secondaryButton(icon: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font((isFullscreen ? Font.body : (isCompactStage ? Font.caption : Font.subheadline)).weight(.semibold))
+                .font((isFullscreen ? Font.body : Font.subheadline).weight(.semibold))
                 .foregroundStyle(.white.opacity(0.95))
                 .frame(width: size, height: size)
                 .background(.black.opacity(0.45), in: Circle())

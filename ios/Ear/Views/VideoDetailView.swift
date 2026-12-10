@@ -60,7 +60,12 @@ struct VideoDetailView: View {
             let autoMode = PlayerLayoutMath.defaultMode(for: layout.posture)
 
             let isFullBleedStage = isFullscreen || !showSubtitles
-            let stageWidth: CGFloat = isFullBleedStage ? fullW : layout.videoWidth
+            let stageWidth: CGFloat = {
+                if isFullBleedStage || layout.inspectorPlacement == .belowVideo {
+                    return fullW
+                }
+                return layout.videoWidth + safeAreaInsets.leading
+            }()
             let stageHeight: CGFloat = {
                 if isFullBleedStage {
                     return fullH
@@ -70,19 +75,15 @@ struct VideoDetailView: View {
                 }
                 return layout.videoHeight + safeAreaInsets.top
             }()
-            let stageOffsetX: CGFloat = isFullBleedStage ? 0 : safeAreaInsets.leading
+            let stageLeadingInset: CGFloat = safeAreaInsets.leading
+            let stageTrailingInset: CGFloat = (isFullBleedStage || layout.inspectorPlacement == .belowVideo)
+                ? safeAreaInsets.trailing
+                : 0
 
             ZStack(alignment: .topLeading) {
-                // Opaque screen background: pure black top under status bar, opaque solid bottom.
-                VStack(spacing: 0) {
-                    Color.black
-                        .frame(height: isFullBleedStage ? fullH : stageHeight)
-                    if !isFullBleedStage {
-                        theme.ground
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                }
-                .frame(width: fullW, height: fullH)
+                // Edge-to-edge opaque background: black in full-bleed video mode, theme ground under studio panes.
+                (isFullBleedStage ? Color.black : theme.ground)
+                    .frame(width: fullW, height: fullH)
 
                 if !isFullscreen && showSubtitles {
                     VideoDetailStudioPane(
@@ -156,7 +157,12 @@ struct VideoDetailView: View {
                     blockerEnabled: session.studyState.blockerEnabled,
                     blockerRect: session.studyState.blockerRect,
                     stageSize: CGSize(width: stageWidth, height: stageHeight),
-                    safeAreaInsets: safeAreaInsets,
+                    safeAreaInsets: EdgeInsets(
+                        top: safeAreaInsets.top,
+                        leading: stageLeadingInset,
+                        bottom: safeAreaInsets.bottom,
+                        trailing: stageTrailingInset
+                    ),
                     isFullscreen: isFullscreen,
                     isRegularWidth: isRegularWidth,
                     pipController: session.pipController,
@@ -168,7 +174,6 @@ struct VideoDetailView: View {
                     onBack: { onDismiss() },
                     onTogglePlay: { session.togglePlay() },
                     onPrevSentence: { session.prevSentence() },
-                    onRepeatCurrent: { session.repeatCurrent() },
                     onNextSentence: { session.nextSentence() },
                     onToggleMask: { session.toggleMaskAll() },
                     onToggleSentencePause: { session.toggleSentencePause() },
@@ -185,10 +190,8 @@ struct VideoDetailView: View {
                     onToggleBlocker: { session.setBlockerEnabled($0) },
                     onCommitBlockerRect: { session.commitBlockerRect($0) },
                     onOpenRawSubtitles: { rawSubsPresented = true },
-                    onOpenVideoInfo: { infoPresented = true },
-                    pullDown: pullDown
+                    onOpenVideoInfo: { infoPresented = true }
                 )
-                .offset(x: stageOffsetX)
                 .zIndex(isFullscreen ? 10 : 1)
             }
             .animation(.easeInOut(duration: 0.24), value: isFullscreen)

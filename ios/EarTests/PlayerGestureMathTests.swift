@@ -67,17 +67,21 @@ final class PlayerGestureMathTests: XCTestCase {
         XCTAssertEqual(clampedLow, 0.0, accuracy: 0.001)
     }
 
-    func testStageHeightClampsByAspectRatioWithoutLetterboxWaste() {
+    func testStageHeightAllowsDownwardExpansionWithLetterboxingAndClampsBounds() {
         let containerH: CGFloat = 800
         let containerW: CGFloat = 393
-        // 16:9 landscape natural height on 393pt width = 221pt; never exceeds natural height
+        // 16:9 landscape video can expand downward up to 60% of container height = 480pt (letterboxed)
         XCTAssertEqual(
             PlayerStageHeightMath.maxVideoHeight(for: containerH, containerWidth: containerW, mediaAspect: 16.0 / 9.0),
-            221
+            480
         )
         XCTAssertEqual(
             PlayerStageHeightMath.clampHeight(400, containerHeight: containerH, containerWidth: containerW, mediaAspect: 16.0 / 9.0),
-            221
+            400
+        )
+        XCTAssertEqual(
+            PlayerStageHeightMath.clampHeight(600, containerHeight: containerH, containerWidth: containerW, mediaAspect: 16.0 / 9.0),
+            480
         )
         // 9:16 portrait video can expand up to 65% of container height = 520pt
         XCTAssertEqual(
@@ -89,9 +93,9 @@ final class PlayerGestureMathTests: XCTestCase {
             520
         )
         // Minimum height clamp
-        XCTAssertEqual(PlayerStageHeightMath.clampHeight(60, containerHeight: containerH), 110)
+        XCTAssertEqual(PlayerStageHeightMath.clampHeight(60, containerHeight: containerH), 120)
         XCTAssertEqual(PlayerStageHeightMath.clampHeight(180, containerHeight: containerH, containerWidth: containerW, mediaAspect: 16.0 / 9.0), 180)
-        XCTAssertTrue(PlayerStageHeightMath.isCompactControls(videoHeight: 110))
+        XCTAssertTrue(PlayerStageHeightMath.isCompactControls(videoHeight: 120))
         XCTAssertFalse(PlayerStageHeightMath.isCompactControls(videoHeight: 180))
     }
 
@@ -148,9 +152,24 @@ final class PlayerGestureMathTests: XCTestCase {
             isRegularHorizontal: false,
             isCompactVertical: false,
             mediaAspect: 16.0 / 9.0,
-            customVideoHeight: 420
+            customVideoHeight: 520
         )
-        XCTAssertEqual(clampedHighLandscape.videoHeight, 221)
+        XCTAssertEqual(
+            clampedHighLandscape.videoHeight,
+            PlayerStageHeightMath.maxVideoHeight(for: 760, containerWidth: 393, mediaAspect: 16.0 / 9.0)
+        )
+
+        let expandedLandscape = PlayerLayoutMath.computeLayout(
+            width: 393,
+            height: 760,
+            topSafeArea: 59,
+            bottomSafeArea: 34,
+            isRegularHorizontal: false,
+            isCompactVertical: false,
+            mediaAspect: 16.0 / 9.0,
+            customVideoHeight: 360
+        )
+        XCTAssertEqual(expandedLandscape.videoHeight, 360)
 
         let clampedHighPortrait = PlayerLayoutMath.computeLayout(
             width: 393,
