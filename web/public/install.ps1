@@ -101,8 +101,9 @@ function Install-Ear {
     Assert-NotRunning
     $Stage = Join-Path $TempDir "stage"
     Expand-Archive -Path $ZipPath -DestinationPath $Stage -Force
-    if (-not ((Test-Path (Join-Path $Stage "Ear.exe")) -and (Test-Path (Join-Path $Stage "bin\ear.exe")))) {
-      throw "Unexpected package layout: Ear.exe and bin\ear.exe are required. Aborting install."
+    # Releases up to v0.0.77 ship only Ear.exe (the CLI itself); newer bundles add bin\ear.exe.
+    if (-not (Test-Path -LiteralPath (Join-Path $Stage "Ear.exe"))) {
+      throw "Unexpected package layout: Ear.exe not found. Aborting install."
     }
     if (Test-Path $InstallDir) { Remove-Item -Recurse -Force $InstallDir }
     New-Item -ItemType Directory -Force -Path (Split-Path $InstallDir) | Out-Null
@@ -112,7 +113,9 @@ function Install-Ear {
   }
 
   $Exe = Join-Path $InstallDir "Ear.exe"
+  # Bundled CLI in bin\ when present; otherwise the root Ear.exe, which is the CLI in older releases.
   $CliExe = Join-Path $BinDir "ear.exe"
+  if (-not (Test-Path -LiteralPath $CliExe)) { $CliExe = $Exe }
   $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
   $link.TargetPath = $Exe
   $link.WorkingDirectory = $InstallDir
