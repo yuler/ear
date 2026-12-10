@@ -133,6 +133,7 @@ jobs:
     name: Build Desktop (${{ matrix.platform }})
     needs: prepare
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -164,6 +165,14 @@ jobs:
         with:
           install_args: github:longbridge/nsh
           cache_key_prefix: mise-nsh-v1
+
+      # nsh compiles a release runner per app (10+ min on macOS/Windows) and
+      # reuses it when its record is valid. Bump `v1` to drop the cache.
+      - name: Cache nsh release runner
+        uses: actions/cache@v4
+        with:
+          path: desktop/target/runner
+          key: nsh-runner-v1-${{ runner.os }}-${{ hashFiles('mise.toml', 'desktop/nsh.json') }}
 
       - name: Inject Release Version
         shell: bash
