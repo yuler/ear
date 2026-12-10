@@ -93,7 +93,7 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "release_title=$TAG — $COMMIT_SUBJECT" >> "$GITHUB_OUTPUT"
+          echo "release_title=$TAG" >> "$GITHUB_OUTPUT"
           echo "changelog=$TAG — $COMMIT_SUBJECT" >> "$GITHUB_OUTPUT"
 
   quality-gate:

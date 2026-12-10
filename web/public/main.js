@@ -148,7 +148,13 @@ async function syncLatestRelease() {
   try {
     const res = await fetch(RELEASE_API, { headers: { Accept: "application/vnd.github+json" } });
     if (!res.ok) return;
-    state.assets = pickAssets(await res.json());
+    const release = await res.json();
+    const versionEl = $("hero-version");
+    if (versionEl && release.tag_name) {
+      versionEl.textContent = release.tag_name;
+      versionEl.hidden = false;
+    }
+    state.assets = pickAssets(release);
     const map = {
       mac: "dl-mac-link",
       windows: "dl-win-link",
