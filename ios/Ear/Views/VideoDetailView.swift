@@ -8,6 +8,7 @@ struct VideoDetailView: View {
     let engine: MirrorEngine
     let session: PlayerSession
     let pullDown: PlayerPullDownState
+    let safeAreaInsets: EdgeInsets
     let onDismiss: () -> Void
     let onToast: (String) -> Void
 
@@ -20,7 +21,8 @@ struct VideoDetailView: View {
     @State private var customVideoHeight: CGFloat?
     @State private var isEditingInlineNote = false
 
-    @State private var fullscreenPresented = false
+    @State private var isFullscreen = false
+    @State private var fullscreenLockedByButton = false
     @State private var infoPresented = false
     @State private var rawSubsPresented = false
     @State private var noteSheetSentence: Sentence?
@@ -30,18 +32,24 @@ struct VideoDetailView: View {
     private var showSubtitles: Bool { engine.settings.showSubtitles }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
     private var isPortraitVideo: Bool { PlayerLayoutMath.isPortraitMedia(item?.mediaAspect) }
+    private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
     private var shortcutsDisabled: Bool {
-        isEditingInlineNote || infoPresented || rawSubsPresented || noteSheetSentence != nil || fullscreenPresented
+        isEditingInlineNote || infoPresented || rawSubsPresented || noteSheetSentence != nil || isFullscreen
     }
 
     var body: some View {
         GeometryReader { geo in
+            let fullW = max(1, geo.size.width)
+            let fullH = max(1, geo.size.height)
+            let safeW = max(1, fullW - safeAreaInsets.leading - safeAreaInsets.trailing)
+            let safeH = max(1, fullH - safeAreaInsets.top - safeAreaInsets.bottom)
+
             let layout = PlayerLayoutMath.computeLayout(
-                width: geo.size.width,
-                height: geo.size.height,
-                topSafeArea: geo.safeAreaInsets.top,
-                bottomSafeArea: geo.safeAreaInsets.bottom,
+                width: safeW,
+                height: safeH,
+                topSafeArea: safeAreaInsets.top,
+                bottomSafeArea: safeAreaInsets.bottom,
                 isRegularHorizontal: isRegularWidth,
                 isCompactVertical: verticalSizeClass == .compact,
                 mediaAspect: item?.mediaAspect,
@@ -51,118 +59,149 @@ struct VideoDetailView: View {
             )
             let autoMode = PlayerLayoutMath.defaultMode(for: layout.posture)
 
-            VideoDetailStudioPane(
-                layout: layout,
-                containerSize: geo.size,
-                currentSentence: session.currentSentence,
-                currentTokens: session.activeTokens,
-                sentences: session.sentences,
-                activeIndex: session.activeIndex,
-                playbackTime: session.playbackTime,
-                isPlaying: session.isPlaying,
-                maskAll: session.maskAll,
-                revealedIndices: session.revealedIndices,
-                revealedWords: session.revealedWords,
-                selectedWord: session.selectedWord,
-                studyState: session.studyState,
-                inspectorCollapsed: $inspectorCollapsed,
-                theme: theme,
-                copy: copy,
-                onWordPress: { cur, tokenIdx, raw, isMasked in
-                    session.handleWordPress(sentence: cur, tokenIdx: tokenIdx, raw: raw, sentenceMasked: isMasked)
-                },
-                onClearWord: { session.selectedWord = nil },
-                onStarWord: { session.toggleStarWord($0) },
-                onToggleBookmark: { session.toggleBookmark($0) },
-                onToggleReveal: { session.toggleRevealSentence($0) },
-                onRepeatSentence: { session.repeatCurrent() },
-                onCopySentence: { copySentence($0) },
-                onPlaySentence: { session.playSentence($0) },
-                onOpenNote: { noteSheetSentence = $0 },
-                onNoteChange: { idx, updated in session.updateNote(for: idx, text: updated) },
-                onNoteFocusChange: { isEditingInlineNote = $0 },
-                onOpenRawSubtitles: { rawSubsPresented = true },
-                onResizeStageChanged: { proposed in
-                    customVideoHeight = proposed
-                },
-                onResizeStageEnded: { finalHeight in
-                    customVideoHeight = finalHeight
-                    PlayerStageHeightMath.savePreferredHeight(finalHeight, isPortraitVideo: isPortraitVideo)
-                },
-                onResizeStageReset: {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
-                        customVideoHeight = nil
-                    }
-                    PlayerStageHeightMath.clearPreferredHeight(isPortraitVideo: isPortraitVideo)
-                },
-                stage: {
-                    VideoStageView(
-                        player: session.player,
-                        item: item,
-                        mediaURL: session.mediaURL,
-                        thumbURL: session.thumbURL,
-                        mediaLoadFailed: session.mediaLoadFailed,
-                        isPlaying: session.isPlaying,
-                        isMuted: session.isMuted,
-                        isBoosted2x: session.isBoosted2x,
-                        maskAll: session.maskAll,
-                        playbackTime: session.playbackTime,
-                        durationSec: session.durationSec,
-                        sentences: session.sentences,
-                        sentenceLength: session.studyState.sentenceLength,
-                        blockerEnabled: session.studyState.blockerEnabled,
-                        blockerRect: session.studyState.blockerRect,
-                        stageSize: CGSize(width: layout.videoWidth, height: layout.videoHeight),
-                        topSafeArea: geo.safeAreaInsets.top,
-                        pipController: session.pipController,
-                        showLayoutToggle: layout.canToggleLayout,
-                        layoutMode: layout.mode,
-                        showSubtitles: showSubtitles,
-                        theme: theme,
-                        copy: copy,
-                        onBack: { onDismiss() },
-                        onTogglePlay: { session.togglePlay() },
-                        onSeek: { session.seek(to: $0) },
-                        onSeekBy: { session.seek(by: $0) },
-                        onSetSpeedBoost: { session.setTempSpeedBoost($0) },
-                        onToggleMute: { session.toggleMute() },
-                        onTogglePiP: { session.pipController.togglePiP() },
-                        onFullscreen: { fullscreenPresented = true },
-                        onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
-                        onToggleSubtitles: { toggleSubtitles() },
-                        onChangeSentenceLength: { session.changeSentenceLength($0) },
-                        onToggleBlocker: { session.setBlockerEnabled($0) },
-                        onCommitBlockerRect: { session.commitBlockerRect($0) },
-                        onOpenRawSubtitles: { rawSubsPresented = true },
-                        onOpenVideoInfo: { infoPresented = true },
-                        pullDown: pullDown
-                    )
-                },
-                dock: {
-                    PlayerBottomDockView(
-                        isPlaying: session.isPlaying,
-                        hasMedia: session.mediaURL != nil,
-                        hasSentences: !session.sentences.isEmpty,
-                        maskAll: session.maskAll,
-                        sentencePause: session.sentencePause,
-                        rate: session.rate,
-                        isRegularWidth: isRegularWidth,
-                        isCompactHeight: layout.isCompactHeight,
-                        theme: theme,
-                        copy: copy,
-                        onToggleMask: { session.toggleMaskAll() },
-                        onPrevSentence: { session.prevSentence() },
-                        onTogglePlay: { session.togglePlay() },
-                        onRepeatCurrent: { session.repeatCurrent() },
-                        onNextSentence: { session.nextSentence() },
-                        onToggleSentencePause: { session.toggleSentencePause() },
-                        onCycleRate: { session.cycleRate() }
-                    )
+            let isFullBleedStage = isFullscreen || !showSubtitles
+            let stageWidth: CGFloat = isFullBleedStage ? fullW : layout.videoWidth
+            let stageHeight: CGFloat = {
+                if isFullBleedStage {
+                    return fullH
                 }
-            )
+                if layout.inspectorPlacement == .rightAboveTranscript {
+                    return fullH
+                }
+                return layout.videoHeight + safeAreaInsets.top
+            }()
+            let stageOffsetX: CGFloat = isFullBleedStage ? 0 : safeAreaInsets.leading
+
+            ZStack(alignment: .topLeading) {
+                // Opaque screen background: pure black top under status bar, opaque solid bottom.
+                VStack(spacing: 0) {
+                    Color.black
+                        .frame(height: isFullBleedStage ? fullH : stageHeight)
+                    if !isFullBleedStage {
+                        theme.ground
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .frame(width: fullW, height: fullH)
+
+                if !isFullscreen && showSubtitles {
+                    VideoDetailStudioPane(
+                        layout: layout,
+                        safeAreaInsets: safeAreaInsets,
+                        containerSize: CGSize(width: safeW, height: fullH),
+                        mediaAspect: item?.mediaAspect,
+                        currentSentence: session.currentSentence,
+                        currentTokens: session.activeTokens,
+                        sentences: session.sentences,
+                        activeIndex: session.activeIndex,
+                        playbackTime: session.playbackTime,
+                        isPlaying: session.isPlaying,
+                        maskAll: session.maskAll,
+                        revealedIndices: session.revealedIndices,
+                        revealedWords: session.revealedWords,
+                        selectedWord: session.selectedWord,
+                        studyState: session.studyState,
+                        inspectorCollapsed: $inspectorCollapsed,
+                        theme: theme,
+                        copy: copy,
+                        onWordPress: { cur, tokenIdx, raw, isMasked in
+                            session.handleWordPress(sentence: cur, tokenIdx: tokenIdx, raw: raw, sentenceMasked: isMasked)
+                        },
+                        onClearWord: { session.selectedWord = nil },
+                        onStarWord: { session.toggleStarWord($0) },
+                        onToggleBookmark: { session.toggleBookmark($0) },
+                        onToggleReveal: { session.toggleRevealSentence($0) },
+                        onRepeatSentence: { session.repeatCurrent() },
+                        onCopySentence: { copySentence($0) },
+                        onPlaySentence: { session.playSentence($0) },
+                        onOpenNote: { noteSheetSentence = $0 },
+                        onNoteChange: { idx, updated in session.updateNote(for: idx, text: updated) },
+                        onNoteFocusChange: { isEditingInlineNote = $0 },
+                        onOpenRawSubtitles: { rawSubsPresented = true },
+                        onResizeStageChanged: { proposed in
+                            customVideoHeight = proposed
+                        },
+                        onResizeStageEnded: { finalHeight in
+                            customVideoHeight = finalHeight
+                            PlayerStageHeightMath.savePreferredHeight(finalHeight, isPortraitVideo: isPortraitVideo)
+                        },
+                        onResizeStageReset: {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                                customVideoHeight = nil
+                            }
+                            PlayerStageHeightMath.clearPreferredHeight(isPortraitVideo: isPortraitVideo)
+                        }
+                    )
+                    .offset(x: safeAreaInsets.leading)
+                    .transition(.opacity)
+                }
+
+                // Single persistent VideoStageView: never unmounted across fullscreen or layout toggles.
+                VideoStageView(
+                    player: session.player,
+                    item: item,
+                    mediaURL: session.mediaURL,
+                    thumbURL: session.thumbURL,
+                    mediaLoadFailed: session.mediaLoadFailed,
+                    isPlaying: session.isPlaying,
+                    isMuted: session.isMuted,
+                    isBoosted2x: session.isBoosted2x,
+                    maskAll: session.maskAll,
+                    sentencePause: session.sentencePause,
+                    rate: session.rate,
+                    playbackTime: session.playbackTime,
+                    durationSec: session.durationSec,
+                    sentences: session.sentences,
+                    sentenceLength: session.studyState.sentenceLength,
+                    blockerEnabled: session.studyState.blockerEnabled,
+                    blockerRect: session.studyState.blockerRect,
+                    stageSize: CGSize(width: stageWidth, height: stageHeight),
+                    safeAreaInsets: safeAreaInsets,
+                    isFullscreen: isFullscreen,
+                    isRegularWidth: isRegularWidth,
+                    pipController: session.pipController,
+                    showLayoutToggle: layout.canToggleLayout,
+                    layoutMode: layout.mode,
+                    showSubtitles: showSubtitles,
+                    theme: theme,
+                    copy: copy,
+                    onBack: { onDismiss() },
+                    onTogglePlay: { session.togglePlay() },
+                    onPrevSentence: { session.prevSentence() },
+                    onRepeatCurrent: { session.repeatCurrent() },
+                    onNextSentence: { session.nextSentence() },
+                    onToggleMask: { session.toggleMaskAll() },
+                    onToggleSentencePause: { session.toggleSentencePause() },
+                    onCycleRate: { session.cycleRate() },
+                    onSeek: { session.seek(to: $0) },
+                    onSeekBy: { session.seek(by: $0) },
+                    onSetSpeedBoost: { session.setTempSpeedBoost($0) },
+                    onToggleMute: { session.toggleMute() },
+                    onTogglePiP: { session.pipController.togglePiP() },
+                    onToggleFullscreen: { toggleFullscreenByButton() },
+                    onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
+                    onToggleSubtitles: { toggleSubtitles() },
+                    onChangeSentenceLength: { session.changeSentenceLength($0) },
+                    onToggleBlocker: { session.setBlockerEnabled($0) },
+                    onCommitBlockerRect: { session.commitBlockerRect($0) },
+                    onOpenRawSubtitles: { rawSubsPresented = true },
+                    onOpenVideoInfo: { infoPresented = true },
+                    pullDown: pullDown
+                )
+                .offset(x: stageOffsetX)
+                .zIndex(isFullscreen ? 10 : 1)
+            }
+            .animation(.easeInOut(duration: 0.24), value: isFullscreen)
         }
-        .background(theme.well)
-        .modifier(PlayerDismissModifier(pullDown: pullDown, onDismiss: onDismiss))
+        .statusBarHidden(isFullscreen)
+        .persistentSystemOverlays(isFullscreen ? .hidden : .automatic)
+        .modifier(PlayerDismissModifier(pullDown: pullDown, onDismiss: {
+            if isFullscreen {
+                exitFullscreen(requestPortrait: true)
+            } else {
+                onDismiss()
+            }
+        }))
         .background {
             if !shortcutsDisabled {
                 PlayerKeyboardShortcutTriggers(
@@ -185,21 +224,87 @@ struct VideoDetailView: View {
             rawCues: session.rawCues,
             sentences: session.sentences,
             notes: session.studyState.notes,
-            theme: theme,
             copy: copy,
             infoPresented: $infoPresented,
             rawSubsPresented: $rawSubsPresented,
             noteSheetSentence: $noteSheetSentence,
-            fullscreenPresented: $fullscreenPresented,
             onSaveNote: { idx, updated in session.updateNote(for: idx, text: updated) }
         ))
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            handlePhysicalOrientationChange()
+        }
         .task(id: videoId) {
             customVideoHeight = PlayerStageHeightMath.loadPreferredHeight(isPortraitVideo: isPortraitVideo)
             await session.open(videoId: videoId, engine: engine)
         }
         .onDisappear {
+            if isFullscreen {
+                isFullscreen = false
+                fullscreenLockedByButton = false
+                FullscreenDeviceController.requestOrientation(enteringFullscreen: false, isPortraitVideo: isPortraitVideo)
+            }
             if session.isDetailPresented {
                 session.handleDetailDismissed(for: videoId)
+            }
+        }
+    }
+
+    private func toggleFullscreenByButton() {
+        if isFullscreen {
+            exitFullscreen(requestPortrait: true)
+        } else {
+            enterFullscreen(triggeredByRotation: false)
+        }
+    }
+
+    private func enterFullscreen(triggeredByRotation: Bool) {
+        guard !isFullscreen else { return }
+        fullscreenLockedByButton = !triggeredByRotation
+        withAnimation(.easeInOut(duration: 0.24)) {
+            isFullscreen = true
+        }
+        if !triggeredByRotation {
+            FullscreenDeviceController.requestOrientation(enteringFullscreen: true, isPortraitVideo: isPortraitVideo)
+        }
+    }
+
+    private func exitFullscreen(requestPortrait: Bool) {
+        guard isFullscreen else { return }
+        fullscreenLockedByButton = false
+        withAnimation(.easeInOut(duration: 0.24)) {
+            isFullscreen = false
+        }
+        if requestPortrait {
+            FullscreenDeviceController.requestOrientation(enteringFullscreen: false, isPortraitVideo: isPortraitVideo)
+        } else {
+            FullscreenDeviceController.releaseOrientationLock()
+        }
+    }
+
+    private func handlePhysicalOrientationChange() {
+        guard UIDevice.current.userInterfaceIdiom == .phone,
+              !isPortraitVideo,
+              !isAudioOnly,
+              session.mediaURL != nil,
+              !infoPresented,
+              !rawSubsPresented,
+              noteSheetSentence == nil else {
+            return
+        }
+
+        let orientation = UIDevice.current.orientation
+        if orientation.isLandscape {
+            if isFullscreen {
+                if fullscreenLockedByButton {
+                    fullscreenLockedByButton = false
+                    FullscreenDeviceController.releaseOrientationLock()
+                }
+            } else {
+                enterFullscreen(triggeredByRotation: true)
+            }
+        } else if orientation == .portrait {
+            if isFullscreen && !fullscreenLockedByButton {
+                exitFullscreen(requestPortrait: false)
             }
         }
     }

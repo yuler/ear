@@ -20,11 +20,28 @@ struct LibraryView: View {
     @State private var selectionMode = false
     @State private var selectedIds: Set<String> = []
     @State private var batchDeleteConfirmPresented = false
+    @State private var scrolledPastLibraryHeader = false
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: colorScheme) }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
     private var isUnpairedEmpty: Bool { engine.macs.isEmpty && activeItems.isEmpty }
+    private var hasTopHomeContent: Bool {
+        engine.continueLearningCandidate != nil || !syncingItems.isEmpty
+    }
+
+    private var activeNavigationTitle: String {
+        if selectionMode {
+            return copy.selectedCountLabel(selectedIds.count)
+        }
+        if isUnpairedEmpty || (activeItems.isEmpty && removedItems.isEmpty) {
+            return copy.recentlyTitle
+        }
+        if !hasTopHomeContent || scrolledPastLibraryHeader {
+            return copy.librarySectionTitle
+        }
+        return copy.recentlyTitle
+    }
 
     private var activeItems: [MirrorItemView] {
         engine.library.filter { $0.status != .removed }
@@ -77,7 +94,7 @@ struct LibraryView: View {
                         homeScrollView
                     }
                 }
-                .navigationTitle(copy.recentlyTitle)
+                .navigationTitle(activeNavigationTitle)
                 .toolbar { libraryToolbar }
                 .sheet(isPresented: $settingsPresented) {
                 SettingsSheetView(
@@ -191,12 +208,13 @@ struct LibraryView: View {
                     collapseProgress: playerPresentation.collapseProgress,
                     pullDown: playerPresentation.pullDown,
                     isRegularWidth: isRegularWidth
-                ) {
+                ) { safeInsets in
                     VideoDetailView(
                         videoId: videoId,
                         engine: engine,
                         session: playerSession,
                         pullDown: playerPresentation.pullDown,
+                        safeAreaInsets: safeInsets,
                         onDismiss: { playerPresentation.dismissToMiniPlayer(session: playerSession) },
                         onToast: { showToast($0) }
                     )
@@ -298,12 +316,28 @@ struct LibraryView: View {
                         onDeleteItem: handleDelete,
                         onOpenRemoved: { removedSheetPresented = true }
                     )
+                    .background(alignment: .top) {
+                        GeometryReader { headerGeo in
+                            Color.clear.preference(
+                                key: LibraryHeaderMinYPreferenceKey.self,
+                                value: headerGeo.frame(in: .named("homeScroll")).minY
+                            )
+                        }
+                        .frame(height: 1)
+                    }
                 }
                 .frame(maxWidth: metrics.contentMaxWidth ?? .infinity, alignment: .leading)
                 .padding(.horizontal, metrics.horizontalPadding)
                 .padding(.top, metrics.topPadding)
                 .padding(.bottom, playerSession.showMiniPlayer ? 96 : 34)
                 .frame(maxWidth: .infinity)
+            }
+            .coordinateSpace(name: "homeScroll")
+            .onPreferenceChange(LibraryHeaderMinYPreferenceKey.self) { minY in
+                let passed = hasTopHomeContent && !selectionMode && minY <= 8
+                if scrolledPastLibraryHeader != passed {
+                    scrolledPastLibraryHeader = passed
+                }
             }
             .background(theme.groupedGround)
             .refreshable {
@@ -494,5 +528,12 @@ struct LibraryView: View {
             guard !Task.isCancelled else { return }
             if toast?.id == message.id { toast = nil }
         }
+    }
+}
+
+private struct LibraryHeaderMinYPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }

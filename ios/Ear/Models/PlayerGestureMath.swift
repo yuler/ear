@@ -70,18 +70,45 @@ public enum PlayerGestureMath {
 /// Pure math & persistence for the mobile draggable video/subtitle height split.
 public enum PlayerStageHeightMath {
     public static let minVideoHeight: CGFloat = 110
-    public static let maxHeightRatio: CGFloat = 0.55
+    public static let maxLandscapeHeightRatio: CGFloat = 0.55
+    public static let maxPortraitHeightRatio: CGFloat = 0.65
     public static let compactControlsThreshold: CGFloat = 155
 
     private static let landscapeKey = "ear.player.customVideoHeight.landscape"
     private static let portraitKey = "ear.player.customVideoHeight.portrait"
 
-    public static func maxVideoHeight(for containerHeight: CGFloat) -> CGFloat {
-        max(minVideoHeight, floor(max(0, containerHeight) * maxHeightRatio))
+    public static func naturalHeight(forWidth width: CGFloat, mediaAspect: Double?) -> CGFloat {
+        let w = max(0, width)
+        if let aspect = mediaAspect, aspect.isFinite, aspect > 0 {
+            return (w / CGFloat(aspect)).rounded()
+        }
+        return (w * 9.0 / 16.0).rounded()
     }
 
-    public static func clampHeight(_ proposed: CGFloat, containerHeight: CGFloat) -> CGFloat {
-        let upper = maxVideoHeight(for: containerHeight)
+    public static func maxVideoHeight(
+        for containerHeight: CGFloat,
+        containerWidth: CGFloat = 0,
+        mediaAspect: Double? = nil
+    ) -> CGFloat {
+        let isPortrait = PlayerLayoutMath.isPortraitMedia(mediaAspect)
+        let ratio = isPortrait ? maxPortraitHeightRatio : maxLandscapeHeightRatio
+        let ratioCap = max(minVideoHeight, floor(max(0, containerHeight) * ratio))
+        guard containerWidth > 0 else { return ratioCap }
+        let natural = naturalHeight(forWidth: containerWidth, mediaAspect: mediaAspect)
+        return max(minVideoHeight, min(natural, ratioCap))
+    }
+
+    public static func clampHeight(
+        _ proposed: CGFloat,
+        containerHeight: CGFloat,
+        containerWidth: CGFloat = 0,
+        mediaAspect: Double? = nil
+    ) -> CGFloat {
+        let upper = maxVideoHeight(
+            for: containerHeight,
+            containerWidth: containerWidth,
+            mediaAspect: mediaAspect
+        )
         return min(upper, max(minVideoHeight, proposed.rounded()))
     }
 

@@ -75,6 +75,7 @@
 "no_videos_yet" = "No videos on your Mac yet";
 "note" = "Note";
 "note_placeholder" = "Add a note for this sentence...";
+"next_sentence" = "Next Sentence";
 "ns_camera_usage_description" = "Ear uses the camera to scan the pairing QR code displayed on Ear Desktop.";
 "ns_local_network_usage_description" = "Ear connects to Ear on your Mac or PC over the same Wi-Fi to mirror downloaded videos and captions for offline listening.";
 "offline_badge" = "Offline";
@@ -106,6 +107,7 @@
 "pill_offline" = "Mac Offline";
 "pill_watched" = "%lld%%";
 "play" = "Play";
+"previous_sentence" = "Previous Sentence";
 "prioritize_sync" = "Prioritize Sync";
 "pull_or_tap_refresh" = "Pull or tap to refresh";
 "quality" = "Quality";

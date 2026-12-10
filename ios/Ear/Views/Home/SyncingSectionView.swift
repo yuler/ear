@@ -269,22 +269,6 @@ private struct ActiveSyncRowView: View {
                             .scaleEffect(compact ? 0.55 : 0.68)
                     }
                 }
-
-            if !compact {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        Text("\(percent)%")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                            .padding(5)
-                    }
-                }
-            }
         }
         .background(Color.black)
     }

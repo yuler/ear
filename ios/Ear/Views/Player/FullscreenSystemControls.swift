@@ -84,6 +84,13 @@ enum FullscreenDeviceController {
         }
     }
 
+    static func releaseOrientationLock() {
+        guard let scene = activeWindowScene() else { return }
+        guard supportedOrientationMask != defaultOrientationMask else { return }
+        supportedOrientationMask = defaultOrientationMask
+        notifyOrientationUpdate(in: scene)
+    }
+
     private static func notifyOrientationUpdate(in scene: UIWindowScene) {
         for window in scene.windows {
             window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
