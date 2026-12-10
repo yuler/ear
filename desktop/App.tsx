@@ -190,8 +190,11 @@ function App() {
     });
   });
 
+  // Re-read when the window is re-activated or the user returns to Home
+  // (from Discover or from the player).
   effect(() => {
-    if (lifecycle() === "active" && settings().clipboardAuto) {
+    const onHome = activePage() === "library" && !playingEntry();
+    if (onHome && lifecycle() === "active" && settings().clipboardAuto) {
       void preview.checkClipboard();
     }
   });
