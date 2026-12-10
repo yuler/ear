@@ -51,6 +51,15 @@ const I18N = {
     p3_desc: "Desktop imports and drills; Ear Mirror just plays.",
 
     dl_title: 'Start now. <span class="grad-text">Learn by ear.</span>',
+    ext_title: "Browser Extension",
+    ext_sub: "Download directly from the YouTube player bar into your local Ear library via Ear CLI",
+    ext_chrome_sub: "Chromium browsers · .zip",
+    ext_firefox_sub: "Manifest V3 · .zip",
+    ext_guide_summary: "3-step setup guide (Load unpacked + link CLI)",
+    ext_guide_steps:
+      "<li>Unzip the package, enable Developer Mode in your browser extensions page, and load the unpacked folder</li>" +
+      "<li>Run <code>ear extension install</code> once in your terminal to register Chrome, Edge, Brave, or Firefox</li>" +
+      "<li>Open any YouTube video and click <code>⬇ Ear</code> on the player bar to quick-download or choose quality/subtitles</li>",
 
     faq_title: "FAQ",
     faq_1_q: "How do Ear and Ear Mirror work together?",

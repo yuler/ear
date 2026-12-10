@@ -244,14 +244,43 @@ jobs:
             Ear-${{ needs.prepare.outputs.version }}-*.zip
           if-no-files-found: error
 
+  build-extension:
+    name: Build Browser Extension (Chrome & Firefox)
+    needs: [quality-gate, prepare]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Test & Package Browser Extension
+        working-directory: extension
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          bun test
+          bun run build.ts --version "$VERSION" --zip
+
+      - name: Upload Extension Packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-extension
+          path: |
+            extension/dist/ear-extension-chrome.zip
+            extension/dist/ear-extension-firefox.zip
+          if-no-files-found: error
+
   publish-release:
     name: Publish Release & Manifest
-    needs: [quality-gate, prepare, build-desktop]
+    needs: [quality-gate, prepare, build-desktop, build-extension]
     if: >-
       always() &&
       needs.quality-gate.result == 'success' &&
       needs.prepare.result == 'success' &&
-      needs.build-desktop.result == 'success'
+      needs.build-desktop.result == 'success' &&
+      needs.build-extension.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

@@ -1,0 +1,349 @@
+import { ext } from "../shared/browser";
+import { getDefaults, saveDefaults } from "../shared/defaults";
+import {
+  captionTrackId,
+  extractYouTubeVideoId,
+  formatSpeed,
+  isWatchOrLiveUrl,
+  type DownloadState,
+  type ParsedVideo,
+} from "../shared/protocol";
+import { renderPopover, type PopoverModel } from "./popover";
+import { CONTENT_STYLES } from "./styles";
+
+const HOST_ID = "ear-yt-player-control";
+const LOCK_CLASS = "ear-keep-controls-visible";
+
+let mountEl: HTMLElement | null = null;
+let shadowRoot: ShadowRoot | null = null;
+let splitEl: HTMLElement | null = null;
+let progFillEl: HTMLElement | null = null;
+let mainBtnEl: HTMLButtonElement | null = null;
+let arrowBtnEl: HTMLButtonElement | null = null;
+let popEl: HTMLElement | null = null;
+
+let currentVideoId: string | null = null;
+let popoverOpen = false;
+let cliConnected = true;
+let parsing = false;
+let parsedVideo: ParsedVideo | null = null;
+let parseError: string | null = null;
+let selectedQuality = "720p";
+let selectedTrack: string | null = null;
+let rememberDefault = true;
+let downloadState: DownloadState | null = null;
+
+function ensureLockStyle() {
+  if (document.getElementById("ear-lock-controls-style")) return;
+  const style = document.createElement("style");
+  style.id = "ear-lock-controls-style";
+  style.textContent = `
+    .${LOCK_CLASS} .ytp-chrome-bottom,
+    .${LOCK_CLASS} .ytp-gradient-bottom {
+      opacity: 1 !important;
+      display: block !important;
+      pointer-events: auto !important;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function setControlsLocked(locked: boolean) {
+  const player = document.querySelector(".html5-video-player");
+  if (!player) return;
+  if (locked) {
+    ensureLockStyle();
+    player.classList.add(LOCK_CLASS);
+  } else {
+    player.classList.remove(LOCK_CLASS);
+  }
+}
+
+function getPageTitle(): string {
+  return (
+    document.querySelector("h1.ytd-watch-metadata yt-formatted-string")?.textContent?.trim() ||
+    document.title.replace(/ - YouTube$/, "").trim() ||
+    currentVideoId ||
+    ""
+  );
+}
+
+function updateSplitButton() {
+  if (!splitEl || !mainBtnEl || !arrowBtnEl || !progFillEl) return;
+
+  splitEl.classList.remove("done", "warn", "downloading", "open");
+  if (popoverOpen) splitEl.classList.add("open");
+  arrowBtnEl.textContent = popoverOpen ? "▾" : "▴";
+
+  if (!cliConnected) {
+    splitEl.classList.add("warn");
+    progFillEl.style.width = "0%";
+    mainBtnEl.textContent = "⚠ 连接 Ear";
+    return;
+  }
+
+  if (downloadState?.status === "downloading") {
+    splitEl.classList.add("downloading");
+    const pct = Math.min(100, Math.max(0, Math.round(downloadState.percent)));
+    progFillEl.style.width = `${pct}%`;
+    const speed = formatSpeed(downloadState.speedBps);
+    mainBtnEl.textContent = speed ? `${pct}% · ${speed}` : `${pct}%`;
+    return;
+  }
+
+  if (downloadState?.status === "done") {
+    splitEl.classList.add("done");
+    progFillEl.style.width = "0%";
+    mainBtnEl.textContent = "✓ 已入库";
+    return;
+  }
+
+  progFillEl.style.width = "0%";
+  mainBtnEl.textContent = "⬇ Ear";
+}
+
+function updatePopover() {
+  if (!popEl || !currentVideoId) return;
+  popEl.hidden = !popoverOpen;
+  if (!popoverOpen) return;
+
+  const model: PopoverModel = {
+    videoId: currentVideoId,
+    pageTitle: getPageTitle(),
+    cliConnected,
+    parsing,
+    parsed: parsedVideo,
+    parseError,
+    selectedQuality,
+    selectedTrack,
+    rememberDefault,
+    download: downloadState,
+  };
+
+  renderPopover(popEl, model, {
+    onSelectQuality: (q) => {
+      selectedQuality = q;
+      updatePopover();
+    },
+    onSelectTrack: (t) => {
+      selectedTrack = t;
+      updatePopover();
+    },
+    onToggleRemember: (checked) => {
+      rememberDefault = checked;
+    },
+    onDownload: () => {
+      void triggerDownload(false);
+    },
+    onRetryConnect: () => {
+      void checkConnectionAndParse();
+    },
+  });
+}
+
+function setPopoverOpen(open: boolean) {
+  popoverOpen = open;
+  setControlsLocked(open);
+  updateSplitButton();
+  updatePopover();
+  if (open) {
+    void checkConnectionAndParse();
+  }
+}
+
+async function checkConnectionAndParse() {
+  if (!currentVideoId) return;
+  const ping = await ext.runtime.sendMessage({ type: "cli:ping" }).catch(() => ({ connected: false }));
+  cliConnected = Boolean(ping?.connected);
+  updateSplitButton();
+  updatePopover();
+  if (!cliConnected || parsedVideo?.videoId === currentVideoId || parsing) return;
+
+  parsing = true;
+  parseError = null;
+  updatePopover();
+
+  const res = await ext.runtime
+    .sendMessage({ type: "video:parse", url: location.href, videoId: currentVideoId })
+    .catch(() => ({ ok: false, disconnected: true, error: "Ear Native Host unavailable" }));
+
+  parsing = false;
+  if (res?.disconnected) {
+    cliConnected = false;
+  } else if (res?.ok && res.video) {
+    parsedVideo = res.video as ParsedVideo;
+    if (!selectedTrack && parsedVideo.captionTracks && parsedVideo.captionTracks.length > 0) {
+      const manualEn = parsedVideo.captionTracks.find((t) => t.languageCode.startsWith("en") && t.kind !== "asr");
+      const anyEn = parsedVideo.captionTracks.find((t) => t.languageCode.startsWith("en"));
+      selectedTrack = captionTrackId(manualEn || anyEn || parsedVideo.captionTracks[0]);
+    }
+  } else {
+    parseError = res?.error || "解析视频信息失败";
+  }
+  updateSplitButton();
+  updatePopover();
+}
+
+async function triggerDownload(quickMode: boolean) {
+  if (!currentVideoId) return;
+  const ping = await ext.runtime.sendMessage({ type: "cli:ping" }).catch(() => ({ connected: false }));
+  if (!ping?.connected) {
+    cliConnected = false;
+    setPopoverOpen(true);
+    return;
+  }
+  cliConnected = true;
+
+  let quality = selectedQuality;
+  let captionTrack = selectedTrack;
+  if (quickMode) {
+    const defaults = await getDefaults();
+    quality = defaults.quality;
+    captionTrack = defaults.captionTrack;
+  } else if (rememberDefault) {
+    await saveDefaults({ quality, captionTrack });
+  }
+
+  const res = await ext.runtime
+    .sendMessage({ type: "video:download", videoId: currentVideoId, quality, captionTrack })
+    .catch(() => ({ ok: false, disconnected: true }));
+
+  if (res?.disconnected) {
+    cliConnected = false;
+    setPopoverOpen(true);
+    return;
+  }
+  if (res?.state) {
+    downloadState = res.state as DownloadState;
+  }
+  updateSplitButton();
+  updatePopover();
+}
+
+function createControlMount(): HTMLElement {
+  const host = document.createElement("div");
+  host.id = HOST_ID;
+  shadowRoot = host.attachShadow({ mode: "open" });
+
+  const style = document.createElement("style");
+  style.textContent = CONTENT_STYLES;
+  shadowRoot.appendChild(style);
+
+  splitEl = document.createElement("div");
+  splitEl.className = "ear-split";
+
+  progFillEl = document.createElement("div");
+  progFillEl.className = "prog-fill";
+  splitEl.appendChild(progFillEl);
+
+  mainBtnEl = document.createElement("button");
+  mainBtnEl.className = "ear-main-btn";
+  mainBtnEl.title = "一键默认模式下载到 Ear";
+  mainBtnEl.textContent = "⬇ Ear";
+  mainBtnEl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    void triggerDownload(true);
+  });
+
+  arrowBtnEl = document.createElement("button");
+  arrowBtnEl.className = "ear-arrow-btn";
+  arrowBtnEl.title = "展开画质与字幕选项";
+  arrowBtnEl.textContent = "▴";
+  arrowBtnEl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setPopoverOpen(!popoverOpen);
+  });
+
+  splitEl.appendChild(mainBtnEl);
+  splitEl.appendChild(arrowBtnEl);
+  shadowRoot.appendChild(splitEl);
+
+  popEl = document.createElement("div");
+  popEl.className = "ear-pop";
+  popEl.hidden = true;
+  popEl.addEventListener("click", (e) => e.stopPropagation());
+  shadowRoot.appendChild(popEl);
+
+  return host;
+}
+
+function mountIntoPlayerControls() {
+  if (!isWatchOrLiveUrl(location.href)) {
+    mountEl?.remove();
+    mountEl = null;
+    setControlsLocked(false);
+    return;
+  }
+
+  const rightControls = document.querySelector(".ytp-right-controls");
+  if (!rightControls) return;
+
+  if (!mountEl || !rightControls.contains(mountEl)) {
+    document.getElementById(HOST_ID)?.remove();
+    mountEl = createControlMount();
+    // Append at the very right end (immediately right of Fullscreen button)
+    rightControls.appendChild(mountEl);
+    updateSplitButton();
+    updatePopover();
+  }
+}
+
+async function syncCurrentVideo() {
+  const nextId = extractYouTubeVideoId(location.href);
+  if (nextId !== currentVideoId) {
+    currentVideoId = nextId;
+    parsedVideo = null;
+    parseError = null;
+    parsing = false;
+    downloadState = null;
+    setPopoverOpen(false);
+
+    const defaults = await getDefaults();
+    selectedQuality = defaults.quality;
+    selectedTrack = defaults.captionTrack;
+
+    if (currentVideoId) {
+      const state = await ext.runtime
+        .sendMessage({ type: "video:state", videoId: currentVideoId })
+        .catch(() => null);
+      if (state) {
+        if (state.parsed) parsedVideo = state.parsed;
+        if (state.download) downloadState = state.download;
+      }
+    }
+  }
+  mountIntoPlayerControls();
+  updateSplitButton();
+}
+
+// Listen for live progress updates from background
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ext.runtime.onMessage.addListener((msg: any) => {
+  if (msg?.type === "download:update" && msg.state?.videoId === currentVideoId) {
+    downloadState = msg.state as DownloadState;
+    updateSplitButton();
+    updatePopover();
+  }
+});
+
+// Close popover on Escape or outside click
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && popoverOpen) setPopoverOpen(false);
+});
+document.addEventListener("click", (e) => {
+  if (popoverOpen && mountEl && !e.composedPath().includes(mountEl)) {
+    setPopoverOpen(false);
+  }
+});
+
+window.addEventListener("yt-navigate-finish", () => void syncCurrentVideo());
+window.addEventListener("popstate", () => void syncCurrentVideo());
+
+const observer = new MutationObserver(() => {
+  if (isWatchOrLiveUrl(location.href) && !document.getElementById(HOST_ID)) {
+    mountIntoPlayerControls();
+  }
+});
+observer.observe(document.documentElement, { childList: true, subtree: true });
+
+void syncCurrentVideo();

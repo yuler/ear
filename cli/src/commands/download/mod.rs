@@ -33,6 +33,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut quality = "720p".to_string();
     let mut concurrency: usize = 4;
     let mut no_captions = false;
+    let mut caption_track: Option<String> = None;
     let mut no_library_sync = false;
     let mut library_dir_override: Option<PathBuf> = None;
 
@@ -69,6 +70,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
             }
             "--no-captions" => {
                 no_captions = true;
+            }
+            "--caption-track" => {
+                i += 1;
+                let track = args.get(i).cloned().unwrap_or_default();
+                if !track.is_empty() {
+                    caption_track = Some(track);
+                }
             }
             "--video-url" => {
                 i += 1;
@@ -453,7 +461,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
         if !no_captions && !video_id.is_empty() {
             if let Some(ref lib) = library_dir {
                 if let Some(ref p) = player_json {
-                    if let Some(cpath) = fetch_and_save_captions(&video_id, &video_title, lib, p) {
+                    if let Some(cpath) = fetch_and_save_captions(
+                        &video_id,
+                        &video_title,
+                        lib,
+                        p,
+                        caption_track.as_deref(),
+                    ) {
                         saved_captions_path = Some(cpath.to_string_lossy().to_string());
                     }
                 }
@@ -500,7 +514,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
         if !no_captions {
             if let Some(ref lib) = library_dir {
                 if let Some(ref p) = player_json {
-                    if let Some(cpath) = fetch_and_save_captions(&video_id, &video_title, lib, p) {
+                    if let Some(cpath) = fetch_and_save_captions(
+                        &video_id,
+                        &video_title,
+                        lib,
+                        p,
+                        caption_track.as_deref(),
+                    ) {
                         saved_captions_path = Some(cpath.to_string_lossy().to_string());
                     }
                 }
