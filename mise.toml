@@ -86,7 +86,29 @@ run = "bun test"
 description = "Preview the static website locally (deployed to GitHub Pages by CI)"
 alias = ["www:dev"]
 dir = "web/public"
-run = '''bun -e 'const s = Bun.serve({ port: 8787, async fetch(req) { const p = decodeURIComponent(new URL(req.url).pathname); const f = Bun.file("." + (p === "/" ? "/index.html" : p)); return (await f.exists()) ? new Response(f) : new Response("Not Found", { status: 404 }); } }); console.log("Previewing web/public at " + s.url);' '''
+run = '''
+bun -e '
+const fetch = async (req) => {
+  const p = decodeURIComponent(new URL(req.url).pathname);
+  const f = Bun.file("." + (p === "/" ? "/index.html" : p));
+  return (await f.exists()) ? new Response(f) : new Response("Not Found", { status: 404 });
+};
+const envPort = process.env.PORT?.trim();
+const base = envPort && /^\d+$/.test(envPort) ? Number(envPort) : 8787;
+let s;
+for (let p = base; p < base + 20; p++) {
+  try {
+    s = Bun.serve({ port: p, fetch });
+    break;
+  } catch (e) {
+    if (e?.code !== "EADDRINUSE") throw e;
+  }
+}
+s ??= Bun.serve({ port: 0, fetch });
+if (base && s.port !== base) console.log(`Port ${base} is in use, using ${s.port}`);
+console.log("Previewing web/public at " + s.url);
+'
+'''
 
 [tasks.test]
 description = "Run all tests across active subprojects (CLI + Desktop + Extension)"
