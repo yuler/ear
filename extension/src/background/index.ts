@@ -1,4 +1,5 @@
 import { ext } from "../shared/browser";
+import { renderActionIcon, type IconOverlay } from "./actionIcon";
 import {
   extractYouTubeVideoId,
   NATIVE_HOST_NAME,
@@ -26,11 +27,6 @@ let cliConnected = false;
 let cliVersion = "";
 let cliIsDev = false;
 let seq = 0;
-
-function isExtensionDev(): boolean {
-  const version = ext.runtime.getManifest?.()?.version || "0.0.0";
-  return version === "0.0.0";
-}
 
 interface PendingRequest {
   type: "ping" | "parse" | "download";
@@ -62,38 +58,40 @@ function broadcastState(videoId: string) {
   });
 }
 
-function setIdleBadge(tabId: number) {
-  if (isExtensionDev()) {
-    ext.action.setBadgeBackgroundColor({ tabId, color: "#f59e0b" }).catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: "DEV" }).catch?.(() => {});
-  } else {
-    ext.action.setBadgeText({ tabId, text: "" }).catch?.(() => {});
-  }
+const iconKeys = new Map<number, string>();
+
+function clearBadge(tabId: number) {
+  ext.action.setBadgeText({ tabId, text: "" }).catch?.(() => {});
+}
+
+function overlayFor(dl: DownloadState | undefined): IconOverlay | null {
+  if (dl?.status === "downloading") return { kind: "progress", percent: Math.round(dl.percent) };
+  if (dl?.status === "done") return { kind: "done" };
+  if (dl?.status === "error") return { kind: "error" };
+  return null;
 }
 
 function syncTabAction(tabId: number, url?: string) {
+  clearBadge(tabId);
   const videoId = extractYouTubeVideoId(url);
-  if (!videoId) {
-    ext.action.setIcon({ tabId, path: MUTED_ICONS }).catch?.(() => {});
-    setIdleBadge(tabId);
+  const overlay = videoId ? overlayFor(downloadStates.get(videoId)) : null;
+  const key = !videoId ? "muted" : overlay ? JSON.stringify(overlay) : "active";
+  if (iconKeys.get(tabId) === key) return;
+  iconKeys.set(tabId, key);
+
+  if (!overlay) {
+    ext.action.setIcon({ tabId, path: videoId ? ACTIVE_ICONS : MUTED_ICONS }).catch?.(() => {});
     return;
   }
-
-  ext.action.setIcon({ tabId, path: ACTIVE_ICONS }).catch?.(() => {});
-  const dl = downloadStates.get(videoId);
-  if (dl?.status === "downloading") {
-    ext.action.setBadgeBackgroundColor({ tabId, color: "#3b82f6" }).catch?.(() => {});
-    ext.action.setBadgeTextColor?.({ tabId, color: "#ffffff" })?.catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: `${Math.round(dl.percent)}` }).catch?.(() => {});
-  } else if (dl?.status === "done") {
-    ext.action.setBadgeBackgroundColor({ tabId, color: "#3f7a52" }).catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: "✓" }).catch?.(() => {});
-  } else if (dl?.status === "error") {
-    ext.action.setBadgeBackgroundColor({ tabId, color: "#b4473a" }).catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: "!" }).catch?.(() => {});
-  } else {
-    setIdleBadge(tabId);
-  }
+  void renderActionIcon(ACTIVE_ICONS, overlay)
+    .then((imageData) => {
+      // A newer state may have landed while this one was rendering.
+      if (iconKeys.get(tabId) === key) return ext.action.setIcon({ tabId, imageData });
+    })
+    .catch(() => {
+      iconKeys.delete(tabId);
+      ext.action.setIcon({ tabId, path: ACTIVE_ICONS }).catch?.(() => {});
+    });
 }
 
 function ensurePort() {
@@ -307,9 +305,13 @@ function startDownload(videoId: string, quality: string, captionTrack: string | 
 
 ext.tabs.onUpdated.addListener((tabId: number, changeInfo: { url?: string; status?: string }, tab: { url?: string }) => {
   if (changeInfo.url || changeInfo.status === "complete") {
+    // Navigation can reset tab-specific action state; always re-apply.
+    iconKeys.delete(tabId);
     syncTabAction(tabId, changeInfo.url ?? tab.url);
   }
 });
+
+ext.tabs.onRemoved.addListener((tabId: number) => iconKeys.delete(tabId));
 
 ext.tabs.onActivated.addListener(({ tabId }: { tabId: number }) => {
   ext.tabs.get(tabId, (tab: { url?: string }) => {

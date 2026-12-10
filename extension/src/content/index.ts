@@ -84,9 +84,9 @@ function syncTheme() {
   mountEl.setAttribute("data-theme", detectYouTubeTheme());
 }
 
-function setMainButtonContent(labelHtml: string, title: string) {
+function setMainButtonContent(labelHtml: string, title: string, withLogo = true) {
   if (!mainBtnEl) return;
-  mainBtnEl.innerHTML = `${EAR_LOGO_SVG}${labelHtml}`;
+  mainBtnEl.innerHTML = withLogo ? `${EAR_LOGO_SVG}${labelHtml}` : labelHtml;
   mainBtnEl.title = title;
 }
 
@@ -109,8 +109,12 @@ function updateSplitButton() {
     const pct = Math.min(100, Math.max(0, Math.round(downloadState.percent)));
     progFillEl.style.width = `${pct}%`;
     const speed = formatSpeed(downloadState.speedBps);
-    const label = speed ? `${pct}% · ${speed}` : `${pct}%`;
-    setMainButtonContent(`<span class="ear-prog-text">${label}</span>`, "正在下载到 Ear，点击查看进度");
+    const speedLine = speed ? `<span class="ear-prog-speed">${speed}</span>` : "";
+    setMainButtonContent(
+      `<span class="ear-prog-text"><span class="ear-prog-pct">${pct}%</span>${speedLine}</span>`,
+      "正在下载到 Ear，点击查看进度",
+      false,
+    );
     return;
   }
 
@@ -368,11 +372,17 @@ ext.runtime.onMessage.addListener((msg: any) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && popoverOpen) setPopoverOpen(false);
 });
-document.addEventListener("click", (e) => {
-  if (popoverOpen && mountEl && !e.composedPath().includes(mountEl)) {
-    setPopoverOpen(false);
-  }
-});
+// Close on outside press. Capture-phase pointerdown, because YouTube's player swallows
+// clicks on the video, which left the popover (and its chevron) stuck open.
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (popoverOpen && mountEl && !e.composedPath().includes(mountEl)) {
+      setPopoverOpen(false);
+    }
+  },
+  true,
+);
 
 window.addEventListener("yt-navigate-finish", () => void syncCurrentVideo());
 window.addEventListener("popstate", () => void syncCurrentVideo());

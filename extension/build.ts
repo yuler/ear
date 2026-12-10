@@ -131,11 +131,11 @@ if (import.meta.main) {
     const scheduleRebuild = (filename?: string | null) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(async () => {
-        console.log(`[ext:watch] Rebuilding (${filename || "change"})…`);
+        console.log(`[extension:watch] Rebuilding (${filename || "change"})…`);
         try {
           await buildAll();
         } catch (err) {
-          console.error("[ext:watch] Build failed:", err);
+          console.error("[extension:watch] Build failed:", err);
         }
       }, 120);
     };
@@ -144,6 +144,6 @@ if (import.meta.main) {
         scheduleRebuild(filename);
       });
     }
-    console.log("[ext:watch] Watching extension/src, icons.ts, manifest.base.json (Ctrl+C to stop)");
+    console.log("[extension:watch] Watching extension/src, icons.ts, manifest.base.json (Ctrl+C to stop)");
   }
 }

@@ -414,7 +414,7 @@ ${SHARED_UI_STYLES}
 .ear-split {
   display: inline-flex;
   align-items: stretch;
-  width: 150px;
+  width: 110px;
   height: 28px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.32);
@@ -423,7 +423,7 @@ ${SHARED_UI_STYLES}
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  border: 1px solid rgba(255, 255, 255, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.82);
   overflow: hidden;
   white-space: nowrap;
   position: relative;
@@ -474,8 +474,8 @@ ${SHARED_UI_STYLES}
 .ear-split .ear-main-btn {
   flex: 1;
   min-width: 0;
-  gap: 6px;
-  padding: 0 6px 0 10px;
+  gap: 5px;
+  padding: 0 5px 0 8px;
 }
 
 .ear-main-btn .ear-logo {
@@ -486,23 +486,36 @@ ${SHARED_UI_STYLES}
 .ear-split .ear-main-btn:hover { background: rgba(255, 255, 255, 0.1); }
 
 .ear-prog-text {
-  font-size: 10.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
   font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1;
+}
+
+.ear-prog-pct {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.ear-prog-speed {
+  font-size: 8.5px;
+  font-weight: 500;
+  opacity: 0.9;
 }
 
 .ear-split .ear-arrow-btn {
-  width: 28px;
+  width: 26px;
   flex: none;
-  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  border-left: 1.5px solid rgba(255, 255, 255, 0.4);
 }
 
 .ear-arrow-btn .ear-chevron {
   width: 16px;
   height: 16px;
   display: block;
-  margin-right: 3px;
+  margin: 2px 8px 0 0;
 }
 
 .ear-split .ear-arrow-btn:hover,
@@ -511,9 +524,9 @@ ${SHARED_UI_STYLES}
 /* Diagonal amber DEV sash across the top-right corner */
 .ear-dev-ribbon {
   position: absolute;
-  top: -1px;
-  right: -16px;
-  width: 44px;
+  top: 4px;
+  right: -10px;
+  width: 38px;
   height: 9px;
   transform: rotate(45deg);
   background: #f59e0b;

@@ -50,7 +50,7 @@ if [[ "$USE_LOCAL" -eq 1 ]]; then
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   SRC_DIR="${SCRIPT_DIR}/../extension/dist/${TARGET}"
   if [[ ! -d "$SRC_DIR" ]]; then
-    echo "Error: Local build not found at ${SRC_DIR}. Run 'mise run ext:build' first." >&2
+    echo "Error: Local build not found at ${SRC_DIR}. Run 'mise run extension:build' first." >&2
     exit 1
   fi
   rm -rf "$DEST_DIR"

@@ -2,6 +2,7 @@ use crate::commands::download::library_sync::get_library_dir;
 use serde_json::{json, Value};
 use std::env;
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -46,13 +47,38 @@ fn send_locked(out: &Arc<Mutex<io::Stdout>>, value: Value) {
     }
 }
 
+/// Library the extension's downloads land in. Mirrors desktop/env.ts `resolveDataDir`:
+/// explicit `EAR_LIBRARY_DIR`/`EAR_DATA_DIR` win, otherwise a dev CLI (or `EAR_ENV=dev`)
+/// writes to `<dataDir>/dev/library` so a running dev desktop sees live progress.
+fn native_library_dir() -> Option<PathBuf> {
+    let explicit = ["EAR_LIBRARY_DIR", "EAR_DATA_DIR"]
+        .iter()
+        .any(|k| env::var(k).is_ok_and(|v| !v.trim().is_empty()));
+    let dev = match env::var("EAR_ENV").ok().map(|v| v.trim().to_lowercase()).as_deref() {
+        Some("dev") => true,
+        Some("prod") => false,
+        _ => crate::is_dev_build(),
+    };
+    get_library_dir().map(|lib| dev_isolated(lib, explicit, dev))
+}
+
+fn dev_isolated(lib: PathBuf, explicit: bool, dev: bool) -> PathBuf {
+    if explicit || !dev {
+        return lib;
+    }
+    match lib.parent() {
+        Some(data_dir) => data_dir.join("dev").join("library"),
+        None => lib,
+    }
+}
+
 fn handle_ping(req_id: &str) -> Value {
     json!({
         "id": req_id,
         "type": "pong",
         "version": env!("CARGO_PKG_VERSION"),
         "isDev": crate::is_dev_build(),
-        "libraryDir": get_library_dir().map(|p| p.to_string_lossy().to_string()),
+        "libraryDir": native_library_dir().map(|p| p.to_string_lossy().to_string()),
     })
 }
 
@@ -191,6 +217,10 @@ pub fn run(_args: &[String]) -> Result<(), String> {
                         sub_args.push("--caption-track".into());
                         sub_args.push(track);
                     }
+                    if let Some(lib) = native_library_dir() {
+                        sub_args.push("--library-dir".into());
+                        sub_args.push(lib.to_string_lossy().to_string());
+                    }
                     spawn_cli_stream(Arc::clone(&out), req_id, sub_args);
                 }
             }
@@ -230,6 +260,14 @@ mod tests {
         let mut cursor = Cursor::new(len.to_vec());
         let err = read_native_message(&mut cursor).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn dev_cli_isolates_library_under_dev() {
+        let lib = PathBuf::from("/data/dev.yuler.ear/library");
+        assert_eq!(dev_isolated(lib.clone(), false, true), PathBuf::from("/data/dev.yuler.ear/dev/library"));
+        assert_eq!(dev_isolated(lib.clone(), false, false), lib);
+        assert_eq!(dev_isolated(lib.clone(), true, true), lib);
     }
 
     #[test]

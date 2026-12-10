@@ -175,6 +175,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     video_id = arg.to_string();
                 }
             }
+            // YouTube IDs are base64url and may start with '-' (e.g. `-AbCdEfGhIj`);
+            // known flags are matched above, so a valid 11-char ID here is the target.
+            arg if video_id.is_empty() && is_valid_id(arg) => {
+                video_id = arg.to_string();
+            }
             _ => {}
         }
         i += 1;
