@@ -165,7 +165,13 @@ export function SettingsView(props?: {
   cleanup(commitDownloadFolder);
 
   const currentMediaDir = () => mediaRoot(folderDraft());
-  const currentLibraryDir = () => libraryRoot();
+  const currentLibraryDir = (): string | null => {
+    try {
+      return libraryRoot();
+    } catch {
+      return null;
+    }
+  };
   const hasUpdate = () =>
     globalUpdateAvailable() && !!globalUpdateResult()?.hasUpdate;
 
@@ -205,8 +211,10 @@ export function SettingsView(props?: {
         <SecondaryButton
           label={m().settingsOpenFolder}
           accessibilityLabel={m().settingsOpenLibraryFolderLabel}
+          disabled={!currentLibraryDir()}
           onPress={() => {
-            void openDirectory(currentLibraryDir());
+            const dir = currentLibraryDir();
+            if (dir) void openDirectory(dir);
           }}
         />
       </Row>
