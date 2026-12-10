@@ -61,7 +61,9 @@ export function bundledCliCandidates(os: string = platform.os, home: string | un
   if (os === "macos") {
     return ["/Applications/Ear.app/Contents/Helpers/ear", ...(home ? [`${home}/Applications/Ear.app/Contents/Helpers/ear`] : [])];
   }
-  if (os === "windows") return ["ear.exe"];
+  // Bundle layout: Ear.exe next to bin\ear.exe (same name would collide on Windows). The relative path is
+  // only a guess at the app dir; "ear.exe" works through PATH once install.ps1 or install-cli has run.
+  if (os === "windows") return ["bin\\ear.exe", "ear.exe"];
   return home ? [`${home}/.local/share/ear/Ear/ear`] : [];
 }
 

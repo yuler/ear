@@ -14,6 +14,7 @@ function Install-Ear {
   $ReleasesUrl = "https://github.com/$Repo/releases"
   $InstallDir = Join-Path $env:LOCALAPPDATA "Ear"
   $DataDir = Join-Path $env:APPDATA "dev.yuler.ear"
+  $BinDir = Join-Path $InstallDir "bin"
   $Shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Ear.lnk"
   $ProgressPreference = "SilentlyContinue"
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -37,7 +38,7 @@ function Install-Ear {
     Assert-NotRunning
     if (Test-Path $InstallDir) { Remove-Item -Recurse -Force $InstallDir }
     if (Test-Path $Shortcut) { Remove-Item -Force $Shortcut }
-    $kept = Get-UserPathEntries | Where-Object { $_.TrimEnd("\") -ne $InstallDir }
+    $kept = Get-UserPathEntries | Where-Object { $_.TrimEnd("\") -ne $BinDir -and $_.TrimEnd("\") -ne $InstallDir }
     [Environment]::SetEnvironmentVariable("Path", ($kept -join ";"), "User")
     if ($env:EAR_PURGE -eq "1") {
       if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir }
@@ -100,8 +101,8 @@ function Install-Ear {
     Assert-NotRunning
     $Stage = Join-Path $TempDir "stage"
     Expand-Archive -Path $ZipPath -DestinationPath $Stage -Force
-    if (-not (Test-Path (Join-Path $Stage "ear.exe"))) {
-      throw "Unexpected package layout: ear.exe not found. Aborting install."
+    if (-not ((Test-Path (Join-Path $Stage "Ear.exe")) -and (Test-Path (Join-Path $Stage "bin\ear.exe")))) {
+      throw "Unexpected package layout: Ear.exe and bin\ear.exe are required. Aborting install."
     }
     if (Test-Path $InstallDir) { Remove-Item -Recurse -Force $InstallDir }
     New-Item -ItemType Directory -Force -Path (Split-Path $InstallDir) | Out-Null
@@ -110,13 +111,14 @@ function Install-Ear {
     Remove-Item -Recurse -Force $TempDir -ErrorAction SilentlyContinue
   }
 
-  $Exe = Join-Path $InstallDir "ear.exe"
+  $Exe = Join-Path $InstallDir "Ear.exe"
+  $CliExe = Join-Path $BinDir "ear.exe"
   $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
   $link.TargetPath = $Exe
   $link.WorkingDirectory = $InstallDir
   $link.Save()
 
-  & $Exe install-cli
+  & $CliExe install-cli
   if ($LASTEXITCODE -ne 0) { throw "ear install-cli failed (exit code $LASTEXITCODE)." }
 
   Write-Host "==> Installed Ear $Version to $InstallDir."

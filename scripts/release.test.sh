@@ -144,7 +144,9 @@ bash "$root/scripts/macos-sign.test.sh"
 wf="$root/.github/workflows/release.yml"
 for asset in 'Ear-cli-${VERSION}-linux-x86_64.tar.gz' 'Ear-cli-${VERSION}-macos-aarch64.tar.gz' 'Ear-cli-$($env:VERSION)-windows-x86_64.zip' \
   'Ear-cli-${{ needs.prepare.outputs.version }}-*.tar.gz' 'Ear-cli-${{ needs.prepare.outputs.version }}-*.zip' \
-  'cp desktop/icon.png .nsh/out/Ear/ear.png'; do
+  'cp desktop/icon.png .nsh/out/Ear/ear.png' '.nsh/out/Ear/bin/ear.exe' "'bin/ear.exe'" "'Ear.exe'"; do
   grep -qF -- "$asset" "$wf"
 done
+# The CLI must never be copied next to the desktop Ear.exe (case-insensitive collision).
+if grep -qF -- '.nsh/out/Ear/ear.exe' "$wf"; then exit 1; fi
 printf 'Release policy regressions passed (%s mode cases; signed OTA, full, stale artifact, missing keys, fail-closed manifest).\n' "$count"
