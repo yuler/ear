@@ -60,7 +60,8 @@ export async function readSystemClipboard(): Promise<string> {
   try {
     const text = await Clipboard.readText();
     return typeof text === "string" ? text.trim() : "";
-  } catch {
+  } catch (err) {
+    console.warn("[clipboard] read failed:", err);
     return "";
   }
 }
