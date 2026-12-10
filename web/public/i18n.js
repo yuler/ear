@@ -51,6 +51,10 @@ const I18N = {
     p3_desc: "Desktop imports and drills; Ear Mirror just plays.",
 
     dl_title: 'Start now. <span class="grad-text">Learn by ear.</span>',
+    install_title: "Install with one command",
+    install_copy: "Copy",
+    install_copied: "Copied",
+    install_note: "Installs Ear Desktop and the ear CLI together. No admin rights needed.",
     ext_title: "Browser Extension",
     ext_sub: "Download directly from the YouTube player bar into your local Ear library via Ear CLI",
     ext_chrome_sub: "Chromium browsers · .zip",
