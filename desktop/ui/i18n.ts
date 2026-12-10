@@ -128,6 +128,19 @@ export interface I18nMessages {
   settingsUpdateFailed: (error: string) => string;
   settingsUpToDate: string;
   settingsShortcuts: string;
+  cliTitle: string;
+  cliChecking: string;
+  cliMissing: string;
+  cliMismatched: (cliVersion: string, appVersion: string) => string;
+  cliCurrent: (version: string) => string;
+  cliInstall: string;
+  cliRelink: string;
+  cliInstalling: string;
+  cliInstallFailed: string;
+  cliPromptTitle: string;
+  cliPromptDesc: string;
+  cliPromptLater: string;
+  cliPromptNever: string;
 }
 
 export const MESSAGES: Record<EarLocale, I18nMessages> = {
@@ -249,6 +262,19 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     settingsUpdateFailed: (error) => `Update check failed: ${error}`,
     settingsUpToDate: "You're up to date",
     settingsShortcuts: "Keyboard shortcuts",
+    cliTitle: "Command-line tool",
+    cliChecking: "Checking…",
+    cliMissing: "`ear` was not found on your PATH",
+    cliMismatched: (cli, app) => `ear ${cli} does not match the app (v${app})`,
+    cliCurrent: (v) => `ear ${v} is installed`,
+    cliInstall: "Install",
+    cliRelink: "Relink",
+    cliInstalling: "Installing…",
+    cliInstallFailed: "Could not install the ear command",
+    cliPromptTitle: "Install the ear command",
+    cliPromptDesc: "Use `ear` in your terminal, linked to this app.",
+    cliPromptLater: "Later",
+    cliPromptNever: "Don't remind me",
   },
   zh: {
     back: "返回列表",
@@ -367,6 +393,19 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     settingsUpdateFailed: (error) => `检查更新失败：${error}`,
     settingsUpToDate: "已是最新版本",
     settingsShortcuts: "快捷键",
+    cliTitle: "命令行工具",
+    cliChecking: "检查中…",
+    cliMissing: "PATH 中未找到 `ear`",
+    cliMismatched: (cli, app) => `ear ${cli} 与应用版本 (v${app}) 不一致`,
+    cliCurrent: (v) => `已安装 ear ${v}`,
+    cliInstall: "安装",
+    cliRelink: "重新链接",
+    cliInstalling: "安装中…",
+    cliInstallFailed: "无法安装 ear 命令",
+    cliPromptTitle: "安装 ear 命令",
+    cliPromptDesc: "在终端中使用 `ear`，并链接到此应用。",
+    cliPromptLater: "稍后",
+    cliPromptNever: "不再提醒",
   },
 };
 
