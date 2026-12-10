@@ -17,6 +17,7 @@ import { Icon } from "../ui/Icon";
 import { settings, updateSettings } from "../ui/settings";
 import { ffmpegSettingsOpen } from "../ffmpeg/notice";
 import { FfmpegSettingsRow } from "../ui/FfmpegNotice";
+import { cliInstalling, cliState, cliVersion, installCli } from "../cliCheck";
 import { MirrorSettingsCard } from "./MirrorSettingsCard";
 
 type Option<T> = { value: T; label: string };
@@ -124,6 +125,24 @@ function qualityOptions(m: I18nMessages): Option<DefaultQuality>[] {
     { value: "1080p", label: "1080p" },
     { value: "audio", label: m.settingsQualityAudio },
   ];
+}
+
+function cliDescription(m: I18nMessages): string {
+  switch (cliState()) {
+    case "missing":
+      return m.cliMissing;
+    case "mismatched":
+      return m.cliMismatched(cliVersion() ?? "?", CURRENT_APP_VERSION);
+    case "current":
+      return m.cliCurrent(cliVersion() ?? CURRENT_APP_VERSION);
+    default:
+      return m.cliChecking;
+  }
+}
+
+function cliButtonLabel(m: I18nMessages): string {
+  if (cliInstalling()) return m.cliInstalling;
+  return cliState() === "missing" ? m.cliInstall : m.cliRelink;
 }
 
 /** Update state line under the version row; null when idle. */
@@ -259,6 +278,17 @@ export function SettingsView(props?: {
 
       <If when={ffmpegSettingsOpen()}>
         <FfmpegSettingsRow />
+      </If>
+
+      <If when={cliState() !== "unavailable"}>
+        <Row label={m().cliTitle} description={() => cliDescription(m())}>
+          <SecondaryButton
+            primary={cliState() !== "current"}
+            label={cliButtonLabel(m())}
+            disabled={cliInstalling() || cliState() === "checking"}
+            onPress={() => void installCli()}
+          />
+        </Row>
       </If>
 
       <Row

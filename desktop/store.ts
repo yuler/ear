@@ -42,6 +42,8 @@ export type EarSettings = {
   showSubtitles: boolean;
   /** Start the LAN mirror service again the next time the app opens. */
   mirrorEnabled: boolean;
+  /** The user chose "Don't remind me" on the install-CLI prompt. */
+  cliReminderDismissed: boolean;
 };
 
 const KEY = "ear.settings";
@@ -59,6 +61,7 @@ export const DEFAULT_SETTINGS: EarSettings = {
   subtitleBlockerVideos: {},
   showSubtitles: true,
   mirrorEnabled: false,
+  cliReminderDismissed: false,
 };
 
 let cachedSettings: EarSettings = { ...DEFAULT_SETTINGS };
@@ -122,6 +125,7 @@ export function normalizeSettings(parsed: Partial<EarSettings>): EarSettings {
         ? parsed.showSubtitles
         : d.showSubtitles,
     mirrorEnabled: parsed.mirrorEnabled === true,
+    cliReminderDismissed: parsed.cliReminderDismissed === true,
   };
 }
 

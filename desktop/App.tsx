@@ -29,6 +29,8 @@ import { queryDiskSpace, type DiskSpaceInfo } from "./library/storage";
 import type { LibraryEntry } from "./library/types";
 import { noteDownloadError, recheckFfmpeg } from "./ffmpeg/notice";
 import { DevRibbon } from "./ui/DevRibbon";
+import { refreshCliState } from "./cliCheck";
+import { CliPrompt } from "./ui/CliPrompt";
 import { FfmpegBanner } from "./ui/FfmpegNotice";
 import { initSettings, settings } from "./ui/settings";
 import { SettingsModal } from "./ui/SettingsModal";
@@ -153,6 +155,7 @@ function App() {
   setupWindowChrome();
   void checkUpdateInBackground();
   if (isNativeHost()) void recheckFfmpeg();
+  if (isNativeHost()) void refreshCliState();
   void loadDiscover();
 
   void initSettings().then((s) => {
@@ -425,6 +428,7 @@ function App() {
       />
 
       <FfmpegBanner />
+      <CliPrompt />
 
       <If when={activePage() === "library"}>
         <LibraryView
