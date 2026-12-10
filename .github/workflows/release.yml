@@ -198,7 +198,9 @@ jobs:
           mv .nsh/out/Ear/Ear .nsh/out/Ear/Ear.bin
           cp scripts/linux-launcher.sh .nsh/out/Ear/Ear
           chmod +x .nsh/out/Ear/Ear
+          cp desktop/icon.png .nsh/out/Ear/ear.png
           tar -czf "Ear-${VERSION}-linux-x86_64.tar.gz" -C .nsh/out Ear
+          tar -czf "Ear-cli-${VERSION}-linux-x86_64.tar.gz" -C cli/target/release ear
 
       # macOS zip: Developer ID, notarize, staple, then zip the stapled app.
       - name: Sign and notarize macOS bundle
@@ -224,6 +226,7 @@ jobs:
           bash scripts/macos-sign-and-notarize.sh \
             .nsh/out/Ear.app \
             "Ear-${VERSION}-macos-aarch64.zip"
+          tar -czf "Ear-cli-${VERSION}-macos-aarch64.tar.gz" -C cli/target/release ear
 
       # Windows zip assembly
       - name: Assemble Windows Bundle
@@ -234,6 +237,7 @@ jobs:
         run: |
           Copy-Item "cli/target/release/ear.exe" -Destination ".nsh/out/Ear/ear.exe"
           Compress-Archive -Path ".nsh/out/Ear/*" -DestinationPath "Ear-$($env:VERSION)-windows-x86_64.zip"
+          Compress-Archive -Path "cli/target/release/ear.exe" -DestinationPath "Ear-cli-$($env:VERSION)-windows-x86_64.zip"
 
       - name: Upload Platform Asset
         uses: actions/upload-artifact@v4
@@ -242,6 +246,8 @@ jobs:
           path: |
             Ear-${{ needs.prepare.outputs.version }}-*.tar.gz
             Ear-${{ needs.prepare.outputs.version }}-*.zip
+            Ear-cli-${{ needs.prepare.outputs.version }}-*.tar.gz
+            Ear-cli-${{ needs.prepare.outputs.version }}-*.zip
           if-no-files-found: error
 
   build-extension:

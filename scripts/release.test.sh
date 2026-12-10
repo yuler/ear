@@ -109,10 +109,14 @@ cd "$tmp/fixture"
 printf '{"updater":{}}' > desktop/nsh.json
 touch keys/release.secret keys/release.cert keys/update.secret
 touch dist/Ear-1.0.0-linux-x86_64.tar.gz dist/Ear-1.0.0-macos-aarch64.zip dist/release_notes.md
+touch dist/Ear-cli-1.0.0-linux-x86_64.tar.gz dist/Ear-cli-1.0.0-macos-aarch64.tar.gz dist/Ear-cli-1.0.0-windows-x86_64.zip
 # OTA with signing material must publish and include the package.
 bash "$root/scripts/release-manifest.sh" ota 42
 jq -e '.package != null' dist/latest.json >/dev/null
 [[ "$(<"$NSH_CALLS")" == *'publish --key'* ]]
+# Standalone CLI packages must never reach the manifest inputs.
+[[ "$(<"$NSH_CALLS")" != *'Ear-cli-'* ]]
+[[ "$(<"$NSH_CALLS")" == *'dist/Ear-1.0.0-linux-x86_64.tar.gz'* ]]
 [[ "$(<"$NSH_CALLS")" == *'--package dist/dev.yuler.ear-42.nshpkg'* ]]
 [[ "$(<"$NSH_CALLS")" == *'--key keys/update.secret'* ]]
 # Even a stale signed package must not leak into a full-update manifest.
@@ -136,4 +140,11 @@ jq -e 'has("updater") | not' desktop/nsh.json >/dev/null
 if BAD_MANIFEST=true bash "$root/scripts/release-manifest.sh" full 42 >/dev/null 2>&1; then exit 1; fi
 if bash "$root/scripts/release-manifest.sh" invalid 42 >/dev/null 2>&1; then exit 1; fi
 bash "$root/scripts/macos-sign.test.sh"
+# Release workflow publishes standalone CLI packages and the Linux icon.
+wf="$root/.github/workflows/release.yml"
+for asset in 'Ear-cli-${VERSION}-linux-x86_64.tar.gz' 'Ear-cli-${VERSION}-macos-aarch64.tar.gz' 'Ear-cli-$($env:VERSION)-windows-x86_64.zip' \
+  'Ear-cli-${{ needs.prepare.outputs.version }}-*.tar.gz' 'Ear-cli-${{ needs.prepare.outputs.version }}-*.zip' \
+  'cp desktop/icon.png .nsh/out/Ear/ear.png'; do
+  grep -qF -- "$asset" "$wf"
+done
 printf 'Release policy regressions passed (%s mode cases; signed OTA, full, stale artifact, missing keys, fail-closed manifest).\n' "$count"
