@@ -59,7 +59,14 @@ impl Drop for ActiveConnectionGuard {
     }
 }
 
+fn should_emit_json_events(as_json: bool, control_stdin: bool) -> bool {
+    // `--control-stdin` is the desktop NDJSON control protocol; always emit
+    // JSON events even if an older desktop bundle omits `--json`.
+    as_json || control_stdin
+}
+
 pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
+    let emit_events = should_emit_json_events(as_json, opts.control_stdin);
     let library_dir = opts.library_dir.clone().unwrap_or_else(default_library_dir);
     let state_file = opts.state_file.clone().unwrap_or_else(|| {
         library_dir
@@ -87,7 +94,7 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
     let active_connections = Arc::new(AtomicUsize::new(0));
 
     let emit_snapshot = Arc::new(move |snap: ServerSnapshot| {
-        if as_json {
+        if emit_events {
             emit_json(json!({
                 "v": 1,
                 "type": "state",
@@ -105,7 +112,7 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
 
     let initial_count = catalog.scan().len();
     let initial = mirror_state.lock().unwrap().snapshot(initial_count);
-    if as_json {
+    if emit_events {
         emit_json(json!({
             "v": 1,
             "type": "ready",
