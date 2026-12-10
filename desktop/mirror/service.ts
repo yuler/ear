@@ -92,7 +92,7 @@ export function startMirrorServer(): void {
     libDir = null;
   }
 
-  const args = ["serve", "--control-stdin"];
+  const args = ["serve", "--json", "--control-stdin"];
   if (libDir) {
     args.push("--library-dir", libDir);
   }

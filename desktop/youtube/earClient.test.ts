@@ -65,6 +65,8 @@ test("earDownload passes --library-dir in argv to isolate CLI writes", async () 
     expect(capturedBin).toBe("./ear");
     expect(capturedArgs).toContain("download");
     expect(capturedArgs).toContain("abc123");
+    expect(capturedArgs).toContain("--json");
+    expect(capturedArgs).not.toContain("--video-id");
     expect(capturedArgs).toContain("--no-library-sync");
     expect(capturedArgs).toContain("--no-captions");
     const libFlagIdx = capturedArgs.indexOf("--library-dir");
@@ -200,7 +202,7 @@ test("earStorage parses storage JSON output from ear CLI", async () => {
 
   try {
     const info = await earStorage("/home/alice/Downloads");
-    expect(capturedArgs).toEqual(["storage", "/home/alice/Downloads"]);
+    expect(capturedArgs).toEqual(["storage", "/home/alice/Downloads", "--json"]);
     expect(info).toEqual({
       path: "/home/alice/Downloads",
       availableBytes: 120 * 1024 ** 3,
@@ -246,6 +248,7 @@ test("earProbe parses batch video dimension results from ear CLI", async () => {
       "/downloads/p.mp4",
       "/downloads/l.mp4",
       "/downloads/bad.mp4",
+      "--json",
     ]);
     expect(dims).toEqual({
       "/downloads/p.mp4": { width: 720, height: 1280 },

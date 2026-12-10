@@ -1,9 +1,12 @@
 use crate::types::{CaptionTrackInfo, VideoQualityOption};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::process::Command;
 
+// Innertube client fetchers & multi-client PlayerBundle: cli/src/youtube_clients.rs
+pub use crate::youtube_clients::VISIONOS_UA;
+pub(crate) use crate::youtube_clients::PlayerBundle;
+
 pub const WATCH_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-pub const VISIONOS_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 
 pub fn extract_video_id(input: &str) -> Option<String> {
     let raw = input.trim();
@@ -128,78 +131,6 @@ pub(crate) fn http_get_text(url: &str, user_agent: &str) -> Result<String, Strin
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-pub(crate) fn fetch_visionos_player(video_id: &str, visitor_data: Option<&str>) -> Option<Value> {
-    let body = json!({
-        "context": {
-            "client": {
-                "clientName": "VISIONOS",
-                "clientVersion": "1.02",
-                "deviceMake": "Apple",
-                "deviceModel": "RealityDevice17,1",
-                "userAgent": VISIONOS_UA,
-                "osName": "visionOS",
-                "osVersion": "26.5.23O471",
-                "hl": "en",
-                "timeZone": "UTC",
-                "utcOffsetMinutes": 0
-            }
-        },
-        "videoId": video_id,
-        "playbackContext": {
-            "contentPlaybackContext": {
-                "html5Preference": "HTML5_PREF_WANTS"
-            }
-        },
-        "contentCheckOk": true,
-        "racyCheckOk": true
-    });
-
-    let mut cmd = Command::new("curl");
-    cmd.args([
-        "-sS",
-        "-L",
-        "--fail",
-        "--max-time",
-        "20",
-        "-X",
-        "POST",
-        "https://www.youtube.com/youtubei/v1/player",
-        "-H",
-        "Content-Type: application/json",
-        "-H",
-        &format!("User-Agent: {VISIONOS_UA}"),
-        "-H",
-        "Origin: https://www.youtube.com",
-        "-H",
-        "X-YouTube-Client-Name: 101",
-        "-H",
-        "X-YouTube-Client-Version: 1.02",
-    ]);
-    if let Some(visitor) = visitor_data {
-        let clean: String = visitor.chars().filter(|&c| c != '\r' && c != '\n').collect();
-        if !clean.is_empty() {
-            cmd.arg("-H").arg(format!("X-Goog-Visitor-Id: {clean}"));
-        }
-    }
-    cmd.arg("-d").arg(body.to_string());
-
-    let out = cmd.output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let val: Value = serde_json::from_slice(&out.stdout).ok()?;
-    let status = val
-        .get("playabilityStatus")
-        .and_then(|s| s.get("status"))
-        .and_then(|s| s.as_str());
-    if let Some(st) = status {
-        if st != "OK" {
-            return None;
-        }
-    }
-    Some(val)
 }
 
 pub fn parse_clen_from_url(url: &str) -> Option<u64> {
