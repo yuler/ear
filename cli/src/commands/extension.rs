@@ -252,6 +252,30 @@ fn known_browser_targets() -> Result<Vec<BrowserTarget>, String> {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn run_reg(args: &[&str]) -> bool {
+    std::process::Command::new("reg")
+        .args(args)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+/// On Windows every Chromium browser registers the same manifest file, so it may only be
+/// deleted once no other Chromium registration still points at it.
+#[cfg(target_os = "windows")]
+fn manifest_used_by_other_browser(
+    all: &[BrowserTarget],
+    target: &BrowserTarget,
+    manifest_path: &Path,
+) -> bool {
+    all.iter().any(|other| {
+        other.id != target.id
+            && manifest_file_for(other) == manifest_path
+            && run_reg(&["query", other.reg_key])
+    })
+}
+
 fn manifest_file_for(target: &BrowserTarget) -> PathBuf {
     #[cfg(target_os = "windows")]
     {
@@ -318,18 +342,20 @@ fn cmd_install(browser_filter: Option<&str>, extension_id: &str, as_json: bool) 
 
         #[cfg(target_os = "windows")]
         {
-            let _ = std::process::Command::new("reg")
-                .args([
-                    "add",
-                    target.reg_key,
-                    "/ve",
-                    "/t",
-                    "REG_SZ",
-                    "/d",
-                    &manifest_path.to_string_lossy(),
-                    "/f",
-                ])
-                .output();
+            let manifest_arg = manifest_path.to_string_lossy().into_owned();
+            let registered = run_reg(&[
+                "add",
+                target.reg_key,
+                "/ve",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &manifest_arg,
+                "/f",
+            ]);
+            if !registered {
+                continue;
+            }
         }
 
         installed.push(json!({
@@ -366,25 +392,47 @@ fn cmd_install(browser_filter: Option<&str>, extension_id: &str, as_json: bool) 
 }
 
 fn cmd_uninstall(browser_filter: Option<&str>, as_json: bool) -> Result<(), String> {
-    let targets = filter_targets(known_browser_targets()?, browser_filter.or(Some("all")));
+    let all_targets = known_browser_targets()?;
+    #[cfg(target_os = "windows")]
+    let targets = filter_targets(all_targets.clone(), browser_filter.or(Some("all")));
+    #[cfg(not(target_os = "windows"))]
+    let targets = filter_targets(all_targets, browser_filter.or(Some("all")));
     let mut removed = Vec::new();
 
     for target in &targets {
         let manifest_path = manifest_file_for(target);
-        if manifest_path.exists() {
-            fs::remove_file(&manifest_path)
-                .map_err(|e| format!("Failed to remove {}: {e}", manifest_path.display()))?;
+
+        #[cfg(target_os = "windows")]
+        {
+            // The registry entry is what registers the host on Windows; if it cannot be
+            // removed, this browser was not uninstalled.
+            if !run_reg(&["delete", target.reg_key, "/f"]) {
+                continue;
+            }
+            if manifest_path.exists()
+                && !manifest_used_by_other_browser(&all_targets, target, &manifest_path)
+            {
+                fs::remove_file(&manifest_path)
+                    .map_err(|e| format!("Failed to remove {}: {e}", manifest_path.display()))?;
+            }
             removed.push(json!({
                 "browser": target.id,
                 "label": target.label,
                 "manifestPath": manifest_path.to_string_lossy(),
             }));
         }
-        #[cfg(target_os = "windows")]
+
+        #[cfg(not(target_os = "windows"))]
         {
-            let _ = std::process::Command::new("reg")
-                .args(["delete", target.reg_key, "/f"])
-                .output();
+            if manifest_path.exists() {
+                fs::remove_file(&manifest_path)
+                    .map_err(|e| format!("Failed to remove {}: {e}", manifest_path.display()))?;
+                removed.push(json!({
+                    "browser": target.id,
+                    "label": target.label,
+                    "manifestPath": manifest_path.to_string_lossy(),
+                }));
+            }
         }
     }
 

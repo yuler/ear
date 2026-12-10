@@ -332,6 +332,38 @@ pub fn caption_track_id(track: &CaptionTrackInfo) -> String {
     format!("{}:{suffix}", track.language_code)
 }
 
+/// Returns the track that matches `preferred_track_id`, or `None` when no preferred
+/// track was requested or none of the available tracks matches it.
+fn match_preferred_caption_track(
+    tracks: &[CaptionTrackInfo],
+    preferred_track_id: Option<&str>,
+) -> Option<CaptionTrackInfo> {
+    let pref = preferred_track_id.map(str::trim).filter(|s| !s.is_empty())?;
+    let pref_lower = pref.to_ascii_lowercase();
+    if let Some(t) = tracks
+        .iter()
+        .find(|t| caption_track_id(t).to_ascii_lowercase() == pref_lower)
+    {
+        return Some(t.clone());
+    }
+    if let Some(t) = tracks
+        .iter()
+        .find(|t| t.language_code.to_ascii_lowercase() == pref_lower && t.kind.is_none())
+    {
+        return Some(t.clone());
+    }
+    if let Some(t) = tracks
+        .iter()
+        .find(|t| t.language_code.to_ascii_lowercase() == pref_lower)
+    {
+        return Some(t.clone());
+    }
+    tracks
+        .iter()
+        .find(|t| t.language_code.to_ascii_lowercase().starts_with(&pref_lower))
+        .cloned()
+}
+
 pub fn select_caption_track(
     tracks: &[CaptionTrackInfo],
     title: &str,
@@ -341,35 +373,8 @@ pub fn select_caption_track(
         return None;
     }
 
-    if let Some(pref) = preferred_track_id.map(str::trim).filter(|s| !s.is_empty()) {
-        let pref_lower = pref.to_ascii_lowercase();
-        if let Some(t) = tracks
-            .iter()
-            .find(|t| caption_track_id(t).to_ascii_lowercase() == pref_lower)
-        {
-            return Some(t.clone());
-        }
-        if let Some(t) = tracks
-            .iter()
-            .find(|t| t.language_code.to_ascii_lowercase() == pref_lower && t.kind.is_none())
-        {
-            return Some(t.clone());
-        }
-        if let Some(t) = tracks
-            .iter()
-            .find(|t| t.language_code.to_ascii_lowercase() == pref_lower)
-        {
-            return Some(t.clone());
-        }
-        if let Some(t) = tracks
-            .iter()
-            .find(|t| t.language_code.to_ascii_lowercase().starts_with(&pref_lower))
-        {
-            return Some(t.clone());
-        }
-    }
-
-    select_best_caption_track(tracks, title)
+    match_preferred_caption_track(tracks, preferred_track_id)
+        .or_else(|| select_best_caption_track(tracks, title))
 }
 
 pub fn fetch_and_save_captions(
@@ -381,16 +386,20 @@ pub fn fetch_and_save_captions(
 ) -> Option<PathBuf> {
     let entry_folder = library_dir.join(video_id);
     let cap_file = entry_folder.join("captions.json");
-    if preferred_track_id.is_none() && cap_file.exists() {
-        if let Ok(meta) = fs::metadata(&cap_file) {
-            if meta.len() > 0 {
-                return Some(cap_file);
-            }
-        }
-    }
+    let has_existing_captions = fs::metadata(&cap_file).map(|m| m.len() > 0).unwrap_or(false);
 
     let tracks = read_caption_tracks(player);
-    let chosen_track = select_caption_track(&tracks, title, preferred_track_id)?;
+    // Only a preferred track that actually matched may replace an existing captions file.
+    // When the preferred track is missing (or none was requested), keep what is already saved.
+    let preferred_track = match_preferred_caption_track(&tracks, preferred_track_id);
+    if has_existing_captions && preferred_track.is_none() {
+        return Some(cap_file);
+    }
+
+    let chosen_track = match preferred_track {
+        Some(t) => t,
+        None => select_best_caption_track(&tracks, title)?,
+    };
     let base_url = &chosen_track.base_url;
     let track_url = if base_url.contains("fmt=json3") {
         base_url.clone()
@@ -558,6 +567,58 @@ mod tests {
         assert_eq!(result, Some(cap_file));
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    fn player_with_english_track() -> Value {
+        json!({
+            "captions": {
+                "playerCaptionsTracklistRenderer": {
+                    "captionTracks": [
+                        {
+                            "baseUrl": "https://example.com/manual-en",
+                            "name": { "simpleText": "English" },
+                            "languageCode": "en",
+                            "vssId": ".en"
+                        }
+                    ]
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn test_fetch_and_save_captions_keeps_existing_when_preferred_unmatched() {
+        let temp_dir = std::env::temp_dir().join(format!("ear_test_lib_pref_{}", now_millis()));
+        let video_dir = temp_dir.join("test_vid_pref");
+        let _ = fs::create_dir_all(&video_dir);
+        let cap_file = video_dir.join("captions.json");
+        let original = r#"{"cues":[{"text":"keep"}]}"#;
+        fs::write(&cap_file, original).unwrap();
+
+        let player = player_with_english_track();
+        let result = fetch_and_save_captions(
+            "test_vid_pref",
+            "Title",
+            &temp_dir,
+            &player,
+            Some("ja:manual"),
+        );
+        assert_eq!(result, Some(cap_file.clone()));
+        assert_eq!(fs::read_to_string(&cap_file).unwrap(), original);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_match_preferred_caption_track_reports_actual_match() {
+        let tracks = read_caption_tracks(&player_with_english_track());
+        assert_eq!(tracks.len(), 1);
+        assert!(match_preferred_caption_track(&tracks, Some("ja:manual")).is_none());
+        assert!(match_preferred_caption_track(&tracks, None).is_none());
+        let matched = match_preferred_caption_track(&tracks, Some("en:manual")).unwrap();
+        assert_eq!(matched.base_url, "https://example.com/manual-en");
+        // The fallback selector still picks a track when the preferred one is missing.
+        assert!(select_caption_track(&tracks, "Title", Some("ja:manual")).is_some());
     }
 }
 
