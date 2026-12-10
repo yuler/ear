@@ -21,6 +21,7 @@ fn main() {
         }
         Commands::Open(args) => commands::open::run(&args, as_json),
         Commands::Completion { command } => commands::completion::run(command, as_json),
+        Commands::InstallCli => commands::install_cli::run(),
         Commands::Storage(args) => commands::storage::run(&args, as_json),
         Commands::Probe(args) => commands::probe::run(&args, as_json),
         Commands::NativeHost => commands::native_host::run(),

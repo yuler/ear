@@ -61,6 +61,13 @@ pub enum Commands {
         command: CompletionCommands,
     },
 
+    /// Link the `ear` CLI into PATH (macOS/Linux symlink or Windows user PATH)
+    #[command(
+        name = "install-cli",
+        after_help = "Examples:\n  ear install-cli\n  EAR_INSTALL_DIR=/usr/local/bin ear install-cli"
+    )]
+    InstallCli,
+
     /// Query available disk space for a directory (internal client command)
     #[command(hide = true)]
     Storage(StorageArgs),
@@ -394,5 +401,11 @@ mod tests {
                 }
             }
         ));
+    }
+
+    #[test]
+    fn parses_install_cli_subcommand() {
+        let cli = Cli::try_parse_from(["ear", "install-cli"]).unwrap();
+        assert!(matches!(cli.command, Commands::InstallCli));
     }
 }
