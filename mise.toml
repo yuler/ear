@@ -55,6 +55,18 @@ run = "bash scripts/ios-test.sh"
 description = "Check TestFlight tooling (asc, gh), .env secrets, and ASC_APP_ID"
 run = "bash scripts/setup-testflight.sh check"
 
+[tasks."ci:mac:local"]
+description = "Route GitHub Actions macOS/iOS jobs to local Mac mini runner (updates repo var + .env)"
+run = "bash scripts/ci-mac-runner.sh local"
+
+[tasks."ci:mac:hosted"]
+description = "Route GitHub Actions macOS/iOS jobs to GitHub-hosted macos-latest (updates repo var + .env)"
+run = "bash scripts/ci-mac-runner.sh hosted"
+
+[tasks."ci:mac:status"]
+description = "Show CI_USE_SELF_HOSTED_MAC state (remote + .env) and Mac mini runner status"
+run = "bash scripts/ci-mac-runner.sh status"
+
 [tasks."ios:legacy:dev"]
 description = "Run archived Native Shell iOS app in development host (use --target ios on macOS)"
 run = "nsh run ios-legacy --target ios"

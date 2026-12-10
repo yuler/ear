@@ -88,11 +88,22 @@ trap cleanup EXIT
 
 echo "Using iOS Simulator: $SIM_NAME ($SIM_ID, $SIM_RUNTIME)"
 
+DERIVED_DATA_ARGS=()
+DERIVED_DATA_PATH="${IOS_DERIVED_DATA_PATH:-}"
+if [[ -z "$DERIVED_DATA_PATH" && "${RUNNER_ENVIRONMENT:-}" == "self-hosted" && -n "${RUNNER_WORKSPACE:-}" ]]; then
+  DERIVED_DATA_PATH="$RUNNER_WORKSPACE/_derivedData"
+fi
+if [[ -n "$DERIVED_DATA_PATH" ]]; then
+  DERIVED_DATA_ARGS=(-derivedDataPath "$DERIVED_DATA_PATH")
+  echo "Using persistent DerivedData: $DERIVED_DATA_PATH"
+fi
+
 xcodebuild test \
   -project "$IOS_PROJECT" \
   -scheme "$IOS_SCHEME" \
   -configuration Debug \
   -destination "platform=iOS Simulator,id=$SIM_ID" \
+  "${DERIVED_DATA_ARGS[@]}" \
   -parallel-testing-enabled NO \
   -enableCodeCoverage NO \
   COMPILER_INDEX_STORE_ENABLE=NO \
