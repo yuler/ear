@@ -147,7 +147,7 @@ fn spawn_cli_stream(out: Arc<Mutex<io::Stdout>>, req_id: String, sub_args: Vec<S
     });
 }
 
-pub fn run(_args: &[String]) -> Result<(), String> {
+pub fn run() -> Result<(), String> {
     let stdin = io::stdin();
     let mut reader = stdin.lock();
     let out = Arc::new(Mutex::new(io::stdout()));
@@ -179,7 +179,11 @@ pub fn run(_args: &[String]) -> Result<(), String> {
                         json!({ "id": req_id, "type": "error", "message": "Missing url or videoId" }),
                     );
                 } else {
-                    spawn_cli_stream(Arc::clone(&out), req_id, vec!["parse".into(), target]);
+                    spawn_cli_stream(
+                        Arc::clone(&out),
+                        req_id,
+                        vec!["parse".into(), target, "--json".into()],
+                    );
                 }
             }
             "download" => {
@@ -210,6 +214,7 @@ pub fn run(_args: &[String]) -> Result<(), String> {
                     let mut sub_args = vec![
                         "download".into(),
                         target,
+                        "--json".into(),
                         "-q".into(),
                         quality,
                     ];

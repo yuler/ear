@@ -93,6 +93,9 @@ function render() {
       onRetryConnect: () => {
         void bootstrap();
       },
+      onRefresh: () => {
+        void runParse(true);
+      },
     },
   );
 }
@@ -115,6 +118,39 @@ async function startDownload() {
     cliConnected = false;
   } else if (res?.state) {
     download = res.state as DownloadState;
+  }
+  render();
+}
+
+async function runParse(force = false) {
+  if (!videoId || !cliConnected || parsing) return;
+  if (!force && parsed) return;
+
+  parsing = true;
+  parseError = null;
+  if (force) {
+    parsed = null;
+  }
+  render();
+  const res = await ext.runtime
+    .sendMessage({ type: "video:parse", url: tabUrl, videoId, force })
+    .catch(() => ({ ok: false, disconnected: true }));
+  parsing = false;
+  if (res?.disconnected) {
+    cliConnected = false;
+  } else if (res?.ok && res.video) {
+    parsed = res.video as ParsedVideo;
+    if (
+      (!selectedTrack ||
+        !parsed.captionTracks?.some((t) => captionTrackId(t) === selectedTrack)) &&
+      parsed.captionTracks?.length
+    ) {
+      const manualEn = parsed.captionTracks.find((t) => t.languageCode.startsWith("en") && t.kind !== "asr");
+      const anyEn = parsed.captionTracks.find((t) => t.languageCode.startsWith("en"));
+      selectedTrack = captionTrackId(manualEn || anyEn || parsed.captionTracks[0]);
+    }
+  } else {
+    parseError = res?.error || "解析视频信息失败";
   }
   render();
 }
@@ -146,26 +182,7 @@ async function bootstrap() {
   render();
 
   if (videoId && cliConnected && !parsed) {
-    parsing = true;
-    parseError = null;
-    render();
-    const res = await ext.runtime
-      .sendMessage({ type: "video:parse", url: tabUrl, videoId })
-      .catch(() => ({ ok: false, disconnected: true }));
-    parsing = false;
-    if (res?.disconnected) {
-      cliConnected = false;
-    } else if (res?.ok && res.video) {
-      parsed = res.video as ParsedVideo;
-      if (!selectedTrack && parsed.captionTracks?.length) {
-        const manualEn = parsed.captionTracks.find((t) => t.languageCode.startsWith("en") && t.kind !== "asr");
-        const anyEn = parsed.captionTracks.find((t) => t.languageCode.startsWith("en"));
-        selectedTrack = captionTrackId(manualEn || anyEn || parsed.captionTracks[0]);
-      }
-    } else {
-      parseError = res?.error || "解析视频信息失败";
-    }
-    render();
+    await runParse(false);
   }
 }
 

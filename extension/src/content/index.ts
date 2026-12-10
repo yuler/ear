@@ -201,6 +201,9 @@ function updatePopover() {
     onRetryConnect: () => {
       void checkConnectionAndParse();
     },
+    onRefresh: () => {
+      void checkConnectionAndParse(true);
+    },
   });
 }
 
@@ -214,21 +217,25 @@ function setPopoverOpen(open: boolean) {
   }
 }
 
-async function checkConnectionAndParse() {
+async function checkConnectionAndParse(force = false) {
   if (!currentVideoId) return;
   const ping = await ext.runtime.sendMessage({ type: "cli:ping" }).catch(() => ({ connected: false }));
   cliConnected = Boolean(ping?.connected);
   cliIsDev = Boolean(ping?.isDev);
   updateSplitButton();
   updatePopover();
-  if (!cliConnected || parsedVideo?.videoId === currentVideoId || parsing) return;
+  if (!cliConnected || parsing) return;
+  if (!force && parsedVideo?.videoId === currentVideoId) return;
 
   parsing = true;
   parseError = null;
+  if (force) {
+    parsedVideo = null;
+  }
   updatePopover();
 
   const res = await ext.runtime
-    .sendMessage({ type: "video:parse", url: location.href, videoId: currentVideoId })
+    .sendMessage({ type: "video:parse", url: location.href, videoId: currentVideoId, force })
     .catch(() => ({ ok: false, disconnected: true, error: "Ear Native Host unavailable" }));
 
   parsing = false;

@@ -1,7 +1,4 @@
-use crate::youtube::{
-    build_quality_options, extract_player_response, extract_visitor_data, fetch_visionos_player,
-    http_get_text, pick_best_audio, read_caption_tracks, WATCH_UA,
-};
+use crate::youtube::{build_quality_options, pick_best_audio, PlayerBundle};
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -47,29 +44,13 @@ pub fn resolve_streams(video_id: &str, requested_quality: &str) -> ResolvedStrea
     let mut player_json = None;
 
     if !video_id.is_empty() {
-        let watch_url = format!("https://www.youtube.com/watch?v={video_id}");
-        let watch_html = http_get_text(&watch_url, WATCH_UA).ok();
-        let visitor = watch_html.as_deref().and_then(extract_visitor_data);
-        let vision_player = fetch_visionos_player(video_id, visitor.as_deref());
-        let watch_player = watch_html.as_deref().and_then(extract_player_response);
-
-        let details = vision_player
-            .as_ref()
-            .and_then(|p| p.get("videoDetails"))
-            .or_else(|| watch_player.as_ref().and_then(|p| p.get("videoDetails")));
+        let bundle = PlayerBundle::fetch(video_id);
+        let details = bundle.video_details();
         if let Some(t) = details.and_then(|d| d.get("title")).and_then(|t| t.as_str()) {
             video_title = t.to_string();
         }
 
-        let streaming_player = if vision_player.as_ref().map(player_has_formats).unwrap_or(false) {
-            vision_player.as_ref()
-        } else if watch_player.as_ref().map(player_has_formats).unwrap_or(false) {
-            watch_player.as_ref()
-        } else {
-            vision_player.as_ref().or(watch_player.as_ref())
-        };
-
-        if let Some(player) = streaming_player {
+        if let Some(player) = bundle.streaming_player() {
             let streaming = player.get("streamingData");
             let formats = streaming
                 .and_then(|s| s.get("formats"))
@@ -96,15 +77,7 @@ pub fn resolve_streams(video_id: &str, requested_quality: &str) -> ResolvedStrea
             }
         }
         thumbnail_url = Some(format!("https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"));
-
-        let has_captions = |p: &serde_json::Value| -> bool { !read_caption_tracks(p).is_empty() };
-        player_json = if vision_player.as_ref().map(&has_captions).unwrap_or(false) {
-            vision_player
-        } else if watch_player.as_ref().map(&has_captions).unwrap_or(false) {
-            watch_player
-        } else {
-            vision_player.or(watch_player)
-        };
+        player_json = bundle.caption_player().cloned();
     }
 
     ResolvedStreams {
@@ -123,17 +96,8 @@ pub fn refresh_stream_url(
     requested_quality: &str,
     is_video: bool,
 ) -> Option<String> {
-    let watch_url = format!("https://www.youtube.com/watch?v={video_id}");
-    let watch_html = http_get_text(&watch_url, WATCH_UA).ok();
-    let visitor = watch_html.as_deref().and_then(extract_visitor_data);
-    let vision_player = fetch_visionos_player(video_id, visitor.as_deref());
-    let watch_player = watch_html.as_deref().and_then(extract_player_response);
-
-    let streaming = vision_player
-        .as_ref()
-        .and_then(|p| p.get("streamingData"))
-        .filter(|s| streaming_has_formats(s))
-        .or_else(|| watch_player.as_ref().and_then(|p| p.get("streamingData")))?;
+    let bundle = PlayerBundle::fetch(video_id);
+    let streaming = bundle.streaming_player()?.get("streamingData")?;
 
     let formats = streaming
         .get("formats")
