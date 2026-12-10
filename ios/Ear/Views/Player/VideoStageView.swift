@@ -1,4 +1,4 @@
-// Top bar and audio-only artwork chrome: ios/Ear/Views/Player/VideoStageChromeViews.swift
+// Top bar & center chrome: VideoStageChromeViews.swift. Bottom bar: VideoStageBottomBar.swift.
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -13,6 +13,8 @@ struct VideoStageView: View {
     let isMuted: Bool
     let isBoosted2x: Bool
     let maskAll: Bool
+    let sentencePause: Bool
+    let rate: PlaybackRate
     let playbackTime: PlaybackTimeState
     let durationSec: Double
     let sentences: [Sentence]
@@ -20,7 +22,9 @@ struct VideoStageView: View {
     let blockerEnabled: Bool
     let blockerRect: SubtitleBlockerRect
     let stageSize: CGSize
-    let topSafeArea: CGFloat
+    let safeAreaInsets: EdgeInsets
+    let isFullscreen: Bool
+    let isRegularWidth: Bool
     let pipController: PlayerPiPController
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
@@ -30,12 +34,18 @@ struct VideoStageView: View {
 
     let onBack: () -> Void
     let onTogglePlay: () -> Void
+    let onPrevSentence: () -> Void
+    let onRepeatCurrent: () -> Void
+    let onNextSentence: () -> Void
+    let onToggleMask: () -> Void
+    let onToggleSentencePause: () -> Void
+    let onCycleRate: () -> Void
     let onSeek: (Double) -> Void
     let onSeekBy: (Double) -> Void
     let onSetSpeedBoost: (Bool) -> Void
     let onToggleMute: () -> Void
     let onTogglePiP: () -> Void
-    let onFullscreen: () -> Void
+    let onToggleFullscreen: () -> Void
     let onToggleLayout: () -> Void
     let onToggleSubtitles: () -> Void
     let onChangeSentenceLength: (SentenceLengthMode) -> Void
@@ -55,35 +65,56 @@ struct VideoStageView: View {
     @State private var pullDownRejected = false
     @State private var seekBarFrame: CGRect = .zero
 
+    // Fullscreen brightness/volume vertical drag state
+    @State private var verticalControlSide: FullscreenVerticalControlSide?
+    @State private var verticalControlStartLevel: Float = 0.5
+    @State private var verticalControlRejected = false
+    @State private var hudFeedback: FullscreenHUDFeedback?
+    @State private var hudHideTask: Task<Void, Never>?
+    @State private var volumeBridge = SystemVolumeBridge()
+
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
-    private var isCompactStage: Bool { PlayerStageHeightMath.isCompactControls(videoHeight: stageSize.height) }
+    private var hasSentences: Bool { !sentences.isEmpty }
+    private var isCompactStage: Bool { !isFullscreen && PlayerStageHeightMath.isCompactControls(videoHeight: stageSize.height) }
     private var showOverlay: Bool { !blockerFocused && !isBoosted2x && controlsVisible }
 
     var body: some View {
         let width = max(1, stageSize.width)
         let height = max(1, stageSize.height)
-        let bleedTop = max(0, topSafeArea)
-        let visualHeight = height + bleedTop
+        let topInset = isFullscreen ? max(12, safeAreaInsets.top) : max(0, safeAreaInsets.top)
+        let bottomInset = isFullscreen
+            ? max(12, safeAreaInsets.bottom)
+            : (showSubtitles ? 0 : max(0, safeAreaInsets.bottom))
+        let leadingInset = isFullscreen ? safeAreaInsets.leading : 0
+        let trailingInset = isFullscreen ? safeAreaInsets.trailing : 0
 
         ZStack {
             Color.black
+
+            if isFullscreen {
+                HiddenSystemVolumeView(bridge: volumeBridge)
+                    .frame(width: 1, height: 1)
+                    .opacity(0.001)
+                    .allowsHitTesting(false)
+            }
 
             if mediaURL != nil {
                 InlineAVPlayerLayerView(
                     player: player,
                     videoGravity: .resizeAspect,
                     allowsPiP: !isAudioOnly,
-                    pipController: pipController
+                    pipController: pipController,
+                    pipSurface: isFullscreen ? .fullscreen : .inlineStage
                 )
-                .padding(.top, bleedTop)
+                .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
             } else if mediaLoadFailed {
                 ContentUnavailableView(copy.mediaUnavailable, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.white)
-                    .padding(.top, bleedTop)
+                    .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
             } else {
                 ProgressView()
                     .tint(.white)
-                    .padding(.top, bleedTop)
+                    .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
             }
 
             if isAudioOnly {
@@ -108,7 +139,7 @@ struct VideoStageView: View {
                     committedRect: blockerRect,
                     isFocused: $blockerFocused,
                     intensity: $blockerIntensity,
-                    overlayTopInset: bleedTop,
+                    overlayTopInset: isFullscreen ? safeAreaInsets.top : max(0, safeAreaInsets.top),
                     brandColor: theme.brand,
                     copy: copy,
                     onCommitRect: onCommitBlockerRect,
@@ -124,34 +155,45 @@ struct VideoStageView: View {
                         onToggleBlocker(false)
                     }
                 )
-                .padding(.top, bleedTop)
+                .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
                 .zIndex(blockerFocused ? 20 : 0)
             }
 
             VideoStageFeedbackOverlay(
                 seekBurst: seekBurst,
                 isBoosted2x: isBoosted2x,
-                hudFeedback: nil,
-                topInset: bleedTop,
+                hudFeedback: isFullscreen ? hudFeedback : nil,
+                topInset: isFullscreen ? safeAreaInsets.top : max(0, safeAreaInsets.top),
                 brandColor: theme.brand,
                 speedBoostLabel: copy.speedBoost2x
             )
 
             if showOverlay && mediaURL != nil {
-                let buttonSize: CGFloat = isCompactStage ? 42 : 54
-                Button {
-                    onTogglePlay()
-                    bumpAutoHide()
-                } label: {
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font((isCompactStage ? Font.headline : Font.title2).weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: buttonSize, height: buttonSize)
-                        .background(theme.brand, in: Circle())
-                        .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
-                }
-                .accessibilityLabel(isPlaying ? copy.pause : copy.play)
-                .padding(.top, bleedTop)
+                VideoStageCenterControls(
+                    isPlaying: isPlaying,
+                    hasSentences: hasSentences,
+                    isCompactStage: isCompactStage,
+                    isFullscreen: isFullscreen,
+                    brandColor: theme.brand,
+                    copy: copy,
+                    onPrevSentence: {
+                        onPrevSentence()
+                        bumpAutoHide()
+                    },
+                    onTogglePlay: {
+                        onTogglePlay()
+                        bumpAutoHide()
+                    },
+                    onRepeatCurrent: {
+                        onRepeatCurrent()
+                        bumpAutoHide()
+                    },
+                    onNextSentence: {
+                        onNextSentence()
+                        bumpAutoHide()
+                    }
+                )
+                .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
 
@@ -159,13 +201,37 @@ struct VideoStageView: View {
                 if showOverlay {
                     VideoStageTopBar(
                         title: item?.title ?? copy.videoInfo,
-                        topInset: bleedTop,
+                        topInset: topInset,
+                        leadingInset: leadingInset,
+                        trailingInset: trailingInset,
+                        isFullscreen: isFullscreen,
                         isCompactStage: isCompactStage,
+                        isRegularWidth: isRegularWidth,
+                        isAudioOnly: isAudioOnly,
+                        hasMedia: mediaURL != nil,
+                        isMuted: isMuted,
+                        rate: rate,
+                        pipSupported: pipController.isSupported,
+                        pipPossible: pipController.isPossible,
+                        pipActive: pipController.isActive,
                         showLayoutToggle: showLayoutToggle,
                         layoutMode: layoutMode,
                         sentenceLength: sentenceLength,
+                        brandColor: theme.brand,
                         copy: copy,
-                        onBack: onBack,
+                        onBack: isFullscreen ? onToggleFullscreen : onBack,
+                        onCycleRate: {
+                            onCycleRate()
+                            bumpAutoHide()
+                        },
+                        onToggleMute: {
+                            onToggleMute()
+                            bumpAutoHide()
+                        },
+                        onTogglePiP: {
+                            onTogglePiP()
+                            bumpAutoHide()
+                        },
                         onToggleLayout: {
                             onToggleLayout()
                             bumpAutoHide()
@@ -180,24 +246,85 @@ struct VideoStageView: View {
                 Spacer(minLength: 0)
 
                 if showOverlay {
-                    bottomControlsBar
-                        .transition(.opacity)
-                } else {
+                    VideoStageBottomBar(
+                        playbackTime: playbackTime,
+                        durationSec: durationSec,
+                        sentences: sentences,
+                        maskAll: maskAll,
+                        sentencePause: sentencePause,
+                        showSubtitles: showSubtitles,
+                        blockerEnabled: blockerEnabled,
+                        isMuted: isMuted,
+                        isAudioOnly: isAudioOnly,
+                        hasMedia: mediaURL != nil,
+                        isFullscreen: isFullscreen,
+                        isCompactStage: isCompactStage,
+                        isRegularWidth: isRegularWidth,
+                        pipSupported: pipController.isSupported,
+                        pipPossible: pipController.isPossible,
+                        pipActive: pipController.isActive,
+                        bottomInset: bottomInset,
+                        leadingInset: leadingInset,
+                        trailingInset: trailingInset,
+                        brandColor: theme.brand,
+                        copy: copy,
+                        seekBarFrame: $seekBarFrame,
+                        onSeek: { sec in
+                            onSeek(sec)
+                            bumpAutoHide()
+                        },
+                        onToggleMask: {
+                            onToggleMask()
+                            bumpAutoHide()
+                        },
+                        onToggleSentencePause: {
+                            onToggleSentencePause()
+                            bumpAutoHide()
+                        },
+                        onToggleSubtitles: {
+                            onToggleSubtitles()
+                            bumpAutoHide()
+                        },
+                        onToggleBlockerTap: {
+                            if blockerEnabled {
+                                blockerFocused = false
+                                onToggleBlocker(false)
+                                bumpAutoHide()
+                            } else {
+                                onToggleBlocker(true)
+                                blockerFocused = true
+                                hideTask?.cancel()
+                            }
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        },
+                        onToggleMute: {
+                            onToggleMute()
+                            bumpAutoHide()
+                        },
+                        onTogglePiP: {
+                            onTogglePiP()
+                            bumpAutoHide()
+                        },
+                        onToggleFullscreen: onToggleFullscreen
+                    )
+                    .transition(.opacity)
+                } else if !isFullscreen {
                     CollapsedProgressHairline(
                         playbackTime: playbackTime,
                         durationSec: durationSec,
                         sentences: sentences,
                         brandColor: theme.brand
                     )
+                    .padding(.bottom, bottomInset)
                     .transition(.opacity)
                 }
             }
         }
-        .frame(width: width, height: visualHeight)
+        .frame(width: width, height: height)
         .clipped()
-        .frame(width: width, height: height, alignment: .bottom)
+        .coordinateSpace(name: "videoStageLocal")
         .gesture(
-            pullDownDismissGesture,
+            stageDragGesture(containerWidth: width),
             including: blockerFocused ? .subviews : .all
         )
         .animation(.easeOut(duration: 0.2), value: showOverlay)
@@ -214,163 +341,122 @@ struct VideoStageView: View {
                 blockerFocused = false
             }
         }
+        .onChange(of: isFullscreen) { _, entering in
+            verticalControlSide = nil
+            verticalControlRejected = false
+            hudFeedback = nil
+            if entering && isPlaying {
+                scheduleAutoHide()
+            }
+        }
         .onDisappear {
             hideTask?.cancel()
             seekBurstTask?.cancel()
+            hudHideTask?.cancel()
             if isBoosted2x {
                 onSetSpeedBoost(false)
             }
         }
     }
 
-    private var bottomControlsBar: some View {
-        VStack(spacing: isCompactStage ? 3 : 6) {
-            VideoSeekBar(
-                playbackTime: playbackTime,
-                durationSec: durationSec,
-                sentences: sentences,
-                showSentencePreview: !maskAll,
-                brandColor: theme.brand,
-                onSeek: { sec in
-                    onSeek(sec)
-                    bumpAutoHide()
-                }
-            )
-            .background {
-                GeometryReader { geo in
-                    let frame = geo.frame(in: .global)
-                    Color.clear
-                        .onAppear { seekBarFrame = frame }
-                        .onChange(of: frame) { _, newFrame in
-                            seekBarFrame = newFrame
-                        }
-                        .onDisappear { seekBarFrame = .zero }
-                }
-            }
-
-            HStack(spacing: 10) {
-                VideoTimeLabel(playbackTime: playbackTime, durationSec: durationSec)
-
-                Spacer(minLength: 0)
-
-                Button {
-                    onToggleSubtitles()
-                    bumpAutoHide()
-                } label: {
-                    Image(systemName: showSubtitles ? "captions.bubble.fill" : "captions.bubble")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(showSubtitles ? theme.brand : .white.opacity(0.9))
-                        .frame(width: 28, height: 28)
-                        .background(.white.opacity(showSubtitles ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: 7))
-                }
-                .accessibilityLabel(showSubtitles ? copy.hideSubtitles : copy.showSubtitles)
-
-                if !isAudioOnly && !isCompactStage {
-                    Button {
-                        if blockerEnabled {
-                            blockerFocused = false
-                            onToggleBlocker(false)
-                            bumpAutoHide()
-                        } else {
-                            onToggleBlocker(true)
-                            blockerFocused = true
-                            hideTask?.cancel()
-                        }
-                        UISelectionFeedbackGenerator().selectionChanged()
-                    } label: {
-                        Image(systemName: blockerEnabled ? "rectangle.bottomhalf.inset.filled" : "rectangle.dashed")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(blockerEnabled ? theme.brand : .white.opacity(0.9))
-                            .frame(width: 28, height: 28)
-                            .background(.white.opacity(blockerEnabled ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: 7))
-                    }
-                    .accessibilityLabel(copy.subtitleBlocker)
-                }
-
-                Button {
-                    onToggleMute()
-                    bumpAutoHide()
-                } label: {
-                    Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(isMuted ? theme.brand : .white.opacity(0.9))
-                        .frame(width: 28, height: 28)
-                        .background(.white.opacity(isMuted ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: 7))
-                }
-                .accessibilityLabel(isMuted ? copy.unmute : copy.mute)
-
-                if !isAudioOnly && !isCompactStage && mediaURL != nil && pipController.isSupported {
-                    Button {
-                        onTogglePiP()
-                        bumpAutoHide()
-                    } label: {
-                        Image(systemName: pipController.isActive ? "pip.exit" : "pip.enter")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(pipController.isActive ? theme.brand : .white.opacity(0.9))
-                            .frame(width: 28, height: 28)
-                            .background(.white.opacity(pipController.isActive ? 0.18 : 0.08), in: RoundedRectangle(cornerRadius: 7))
-                    }
-                    .disabled(!pipController.isPossible && !pipController.isActive)
-                    .opacity((pipController.isPossible || pipController.isActive) ? 1 : 0.45)
-                    .accessibilityLabel(copy.pictureInPicture)
-                }
-
-                if !isAudioOnly && mediaURL != nil {
-                    Button {
-                        onFullscreen()
-                    } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.9))
-                            .frame(width: 28, height: 28)
-                            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
-                    }
-                    .accessibilityLabel(copy.fullscreen)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, isCompactStage ? 10 : 18)
-        .padding(.bottom, isCompactStage ? 5 : 8)
-        .background {
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.5), .black.opacity(0.84)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .allowsHitTesting(false)
-        }
-    }
-
-    private var pullDownDismissGesture: some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .global)
+    private func stageDragGesture(containerWidth: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 14, coordinateSpace: .named("videoStageLocal"))
             .onChanged { value in
-                if !pullDownActive && !pullDownRejected {
-                    guard PlayerPullDownDismissMath.shouldAcceptStart(
-                            location: value.startLocation,
-                            excluding: [seekBarFrame]
-                          ),
-                          PlayerPullDownDismissMath.isVerticalPullDown(translation: value.translation) else {
-                        pullDownRejected = true
-                        return
-                    }
-                    pullDownActive = true
+                if isFullscreen {
+                    handleFullscreenVerticalDragChanged(value, containerWidth: containerWidth)
+                } else {
+                    handlePullDownChanged(value)
                 }
-                guard pullDownActive else { return }
-                pullDown.handleChanged(value.translation.height)
             }
             .onEnded { value in
-                defer {
-                    pullDownActive = false
-                    pullDownRejected = false
+                if isFullscreen {
+                    handleFullscreenVerticalDragEnded()
+                } else {
+                    handlePullDownEnded(value)
                 }
-                guard pullDownActive else { return }
-                pullDown.handleEnded(
-                    translationY: value.translation.height,
-                    predictedY: value.predictedEndTranslation.height,
-                    onDismiss: onBack
-                )
             }
+    }
+
+    private func handlePullDownChanged(_ value: DragGesture.Value) {
+        if !pullDownActive && !pullDownRejected {
+            guard PlayerPullDownDismissMath.shouldAcceptStart(
+                location: value.startLocation,
+                excluding: [seekBarFrame]
+            ),
+            PlayerPullDownDismissMath.isVerticalPullDown(translation: value.translation) else {
+                pullDownRejected = true
+                return
+            }
+            pullDownActive = true
+        }
+        guard pullDownActive else { return }
+        pullDown.handleChanged(value.translation.height)
+    }
+
+    private func handlePullDownEnded(_ value: DragGesture.Value) {
+        defer {
+            pullDownActive = false
+            pullDownRejected = false
+        }
+        guard pullDownActive else { return }
+        pullDown.handleEnded(
+            translationY: value.translation.height,
+            predictedY: value.predictedEndTranslation.height,
+            onDismiss: onBack
+        )
+    }
+
+    private func handleFullscreenVerticalDragChanged(_ value: DragGesture.Value, containerWidth: CGFloat) {
+        if verticalControlSide == nil && !verticalControlRejected {
+            if seekBarFrame.contains(value.startLocation) {
+                verticalControlRejected = true
+                return
+            }
+            let dy = abs(value.translation.height)
+            let dx = abs(value.translation.width)
+            guard dy >= dx * 1.2 else {
+                verticalControlRejected = true
+                return
+            }
+            let side = PlayerGestureMath.fullscreenVerticalSide(
+                locationX: value.startLocation.x,
+                width: max(1, containerWidth)
+            )
+            verticalControlSide = side
+            switch side {
+            case .brightness:
+                verticalControlStartLevel = FullscreenDeviceController.currentScreenBrightness()
+            case .volume:
+                verticalControlStartLevel = volumeBridge.currentVolume()
+            }
+        }
+
+        guard let side = verticalControlSide else { return }
+        let nextLevel = PlayerGestureMath.adjustedLevel(
+            startLevel: verticalControlStartLevel,
+            translationY: value.translation.height
+        )
+        switch side {
+        case .brightness:
+            FullscreenDeviceController.setScreenBrightness(nextLevel)
+        case .volume:
+            volumeBridge.setVolume(nextLevel)
+        }
+        hudFeedback = FullscreenHUDFeedback(side: side, level: nextLevel)
+        hudHideTask?.cancel()
+    }
+
+    private func handleFullscreenVerticalDragEnded() {
+        verticalControlSide = nil
+        verticalControlRejected = false
+        hudHideTask?.cancel()
+        hudHideTask = Task {
+            try? await Task.sleep(for: .milliseconds(650))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                hudFeedback = nil
+            }
+        }
     }
 
     private func handleStageTap() {
@@ -382,19 +468,19 @@ struct VideoStageView: View {
         }
     }
 
-    private func handleDoubleTap(_ zone: DoubleTapSeekZone) {
+    private func handleDoubleTap(_ zone: DoubleTapSeekZone, location: CGPoint) {
         switch zone {
         case .backward:
-            triggerSeekBurst(isForward: false)
+            triggerSeekBurst(isForward: false, tapLocation: location)
         case .forward:
-            triggerSeekBurst(isForward: true)
+            triggerSeekBurst(isForward: true, tapLocation: location)
         case .center:
             onTogglePlay()
             bumpAutoHide()
         }
     }
 
-    private func triggerSeekBurst(isForward: Bool) {
+    private func triggerSeekBurst(isForward: Bool, tapLocation: CGPoint) {
         let delta = isForward ? PlayerGestureMath.seekDeltaSeconds : -PlayerGestureMath.seekDeltaSeconds
         onSeekBy(delta)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -404,15 +490,21 @@ struct VideoStageView: View {
             seekBurst = SeekBurstFeedback(
                 isForward: isForward,
                 totalSeconds: existing.totalSeconds + step,
-                pulseId: existing.pulseId + 1
+                pulseId: existing.pulseId + 1,
+                tapLocation: tapLocation
             )
         } else {
-            seekBurst = SeekBurstFeedback(isForward: isForward, totalSeconds: step, pulseId: 1)
+            seekBurst = SeekBurstFeedback(
+                isForward: isForward,
+                totalSeconds: step,
+                pulseId: 1,
+                tapLocation: tapLocation
+            )
         }
 
         seekBurstTask?.cancel()
         seekBurstTask = Task {
-            try? await Task.sleep(for: .milliseconds(720))
+            try? await Task.sleep(for: .milliseconds(780))
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 seekBurst = nil
@@ -437,7 +529,7 @@ struct VideoStageView: View {
     private func scheduleAutoHide() {
         hideTask?.cancel()
         hideTask = Task {
-            try? await Task.sleep(for: .seconds(2.6))
+            try? await Task.sleep(for: .seconds(isFullscreen ? 3.0 : 2.6))
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 if isPlaying {
@@ -445,45 +537,5 @@ struct VideoStageView: View {
                 }
             }
         }
-    }
-}
-
-private struct VideoTimeLabel: View {
-    let playbackTime: PlaybackTimeState
-    let durationSec: Double
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(CaptionSegmentation.formatTime(Int(max(0, playbackTime.currentTimeSec) * 1000)))
-                .foregroundStyle(.white.opacity(0.95))
-            Text("/")
-                .foregroundStyle(.white.opacity(0.45))
-            Text(CaptionSegmentation.formatTime(Int(max(0, durationSec) * 1000)))
-                .foregroundStyle(.white.opacity(0.7))
-        }
-        .font(.system(size: 11, weight: .medium, design: .monospaced))
-        .monospacedDigit()
-    }
-}
-
-private struct CollapsedProgressHairline: View {
-    let playbackTime: PlaybackTimeState
-    let durationSec: Double
-    let sentences: [Sentence]
-    let brandColor: Color
-
-    var body: some View {
-        let dur = max(0.1, durationSec)
-        let ratio = min(1, max(0, playbackTime.currentTimeSec / dur))
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Rectangle().fill(.white.opacity(0.24))
-                Rectangle()
-                    .fill(brandColor)
-                    .frame(width: max(0, geo.size.width * ratio))
-            }
-        }
-        .frame(height: 3)
-        .allowsHitTesting(false)
     }
 }

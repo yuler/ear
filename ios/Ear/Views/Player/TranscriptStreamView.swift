@@ -7,6 +7,7 @@ struct TranscriptStreamView: View {
     let revealedIndices: Set<Int>
     let bookmarkedIndices: Set<Int>
     let notes: [Int: String]
+    var bottomInset: CGFloat = 0
     let theme: EarTheme
     let copy: AppCopy
 
@@ -49,9 +50,10 @@ struct TranscriptStreamView: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(.top, 8)
+                .padding(.bottom, max(8, bottomInset + 8))
             }
-            .background(theme.well)
+            .background(theme.ground)
             .onChange(of: activeIndex) { _, idx in
                 withAnimation(.easeInOut(duration: 0.25)) {
                     proxy.scrollTo(idx, anchor: .center)

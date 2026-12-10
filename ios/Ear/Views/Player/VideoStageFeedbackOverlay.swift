@@ -4,6 +4,7 @@ struct SeekBurstFeedback: Equatable {
     let isForward: Bool
     let totalSeconds: Int
     let pulseId: Int
+    let tapLocation: CGPoint?
 }
 
 struct FullscreenHUDFeedback: Equatable {
@@ -11,7 +12,7 @@ struct FullscreenHUDFeedback: Equatable {
     let level: Float
 }
 
-/// Visual feedback overlays for double-tap ±10s seek bursts, 2x long-press boost, and brightness/volume HUD.
+/// Visual feedback overlays for YouTube-style double-tap ±10s seek ripples, 2x long-press boost, and brightness/volume HUD.
 struct VideoStageFeedbackOverlay: View {
     let seekBurst: SeekBurstFeedback?
     let isBoosted2x: Bool
@@ -23,7 +24,7 @@ struct VideoStageFeedbackOverlay: View {
     var body: some View {
         ZStack {
             if let burst = seekBurst {
-                seekBurstView(burst)
+                YouTubeSeekRippleView(burst: burst, topInset: topInset)
                     .transition(.opacity)
             }
 
@@ -55,37 +56,9 @@ struct VideoStageFeedbackOverlay: View {
             }
         }
         .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.16), value: seekBurst)
+        .animation(.easeOut(duration: 0.16), value: seekBurst == nil)
         .animation(.easeOut(duration: 0.16), value: isBoosted2x)
         .animation(.easeOut(duration: 0.12), value: hudFeedback)
-    }
-
-    private func seekBurstView(_ burst: SeekBurstFeedback) -> some View {
-        GeometryReader { geo in
-            let safeTop = max(0, topInset)
-            let visibleHeight = max(1, geo.size.height - safeTop)
-            let diameter = min(96, max(68, visibleHeight * 0.48))
-            let centerX = burst.isForward ? geo.size.width * 0.78 : geo.size.width * 0.22
-            let centerY = safeTop + visibleHeight * 0.5
-
-            ZStack {
-                Circle()
-                    .fill(.black.opacity(0.45))
-                    .overlay(Circle().stroke(.white.opacity(0.2), lineWidth: 0.75))
-                    .frame(width: diameter, height: diameter)
-
-                VStack(spacing: 4) {
-                    Image(systemName: burst.isForward ? "goforward.10" : "gobackward.10")
-                        .font((diameter < 80 ? Font.headline : Font.title3).weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text(burst.isForward ? "+\(burst.totalSeconds)s" : "-\(burst.totalSeconds)s")
-                        .font(.system(size: diameter < 80 ? 11 : 13, weight: .bold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                }
-            }
-            .position(x: centerX, y: centerY)
-        }
     }
 
     private func hudPillView(_ hud: FullscreenHUDFeedback) -> some View {
@@ -127,5 +100,135 @@ struct VideoStageFeedbackOverlay: View {
         .padding(.vertical, 9)
         .background(.black.opacity(0.76), in: Capsule())
         .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 0.75))
+    }
+}
+
+/// YouTube-style curved side arc with a tap-origin expanding ripple and 3 sequential wave chevrons.
+private struct YouTubeSeekRippleView: View {
+    let burst: SeekBurstFeedback
+    let topInset: CGFloat
+
+    @State private var rippleProgress: CGFloat = 0
+    @State private var wavePhase: Int = 0
+    @State private var waveTask: Task<Void, Never>?
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = max(1, geo.size.width)
+            let h = max(1, geo.size.height)
+            let safeTop = max(0, topInset)
+            let visibleH = max(1, h - safeTop)
+            let arcWidth = w * 0.46
+            let maxRippleDiameter = hypot(arcWidth, visibleH) * 1.45
+
+            let defaultX = burst.isForward ? w * 0.78 : w * 0.22
+            let defaultY = safeTop + visibleH * 0.5
+            let originX = burst.tapLocation?.x ?? defaultX
+            let originY = burst.tapLocation?.y ?? defaultY
+            let labelX = burst.isForward ? w * 0.77 : w * 0.23
+            let labelY = safeTop + visibleH * 0.5
+            let isCompact = visibleH < 170
+
+            ZStack {
+                SeekSideArcShape(isForward: burst.isForward, topInset: safeTop)
+                    .fill(.white.opacity(0.14))
+
+                Circle()
+                    .fill(.white.opacity(Double(max(0, 0.34 * (1.0 - rippleProgress)))))
+                    .frame(
+                        width: max(28, maxRippleDiameter * (0.12 + 0.88 * rippleProgress)),
+                        height: max(28, maxRippleDiameter * (0.12 + 0.88 * rippleProgress))
+                    )
+                    .position(x: originX, y: originY)
+                    .clipShape(SeekSideArcShape(isForward: burst.isForward, topInset: safeTop))
+
+                VStack(spacing: isCompact ? 3 : 6) {
+                    HStack(spacing: isCompact ? -2 : -1) {
+                        ForEach(0..<3, id: \.self) { index in
+                            let step = burst.isForward ? index : (2 - index)
+                            let lit = wavePhase == step
+                            Image(systemName: burst.isForward ? "chevron.right" : "chevron.left")
+                                .font(.system(size: isCompact ? 13 : 16, weight: .bold))
+                                .foregroundStyle(.white.opacity(lit ? 1.0 : 0.32))
+                                .scaleEffect(lit ? 1.12 : 0.94)
+                                .animation(.easeOut(duration: 0.14), value: wavePhase)
+                        }
+                    }
+
+                    Text("\(burst.totalSeconds)s")
+                        .font(.system(size: isCompact ? 12 : 14, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                }
+                .position(x: labelX, y: labelY)
+            }
+        }
+        .onAppear {
+            triggerPulse()
+        }
+        .onChange(of: burst.pulseId) { _, _ in
+            triggerPulse()
+        }
+        .onDisappear {
+            waveTask?.cancel()
+        }
+    }
+
+    private func triggerPulse() {
+        rippleProgress = 0
+        withAnimation(.easeOut(duration: 0.56)) {
+            rippleProgress = 1
+        }
+
+        waveTask?.cancel()
+        wavePhase = 0
+        waveTask = Task {
+            for phase in 1...2 {
+                try? await Task.sleep(for: .milliseconds(110))
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    wavePhase = phase
+                }
+            }
+        }
+    }
+}
+
+/// Curved half-oval overlay on the left or right edge of the video stage, matching YouTube's seek zone.
+private struct SeekSideArcShape: Shape {
+    let isForward: Bool
+    let topInset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let top = min(rect.maxY, max(rect.minY, topInset))
+        let bottom = rect.maxY
+        let midY = (top + bottom) * 0.5
+        let edgeInset = rect.width * 0.42
+        let curveBulge = rect.width * 0.14
+
+        var path = Path()
+        if isForward {
+            let innerX = rect.maxX - edgeInset
+            path.move(to: CGPoint(x: rect.maxX, y: top))
+            path.addLine(to: CGPoint(x: innerX + curveBulge, y: top))
+            path.addQuadCurve(
+                to: CGPoint(x: innerX + curveBulge, y: bottom),
+                control: CGPoint(x: innerX - curveBulge, y: midY)
+            )
+            path.addLine(to: CGPoint(x: rect.maxX, y: bottom))
+            path.closeSubpath()
+        } else {
+            let innerX = rect.minX + edgeInset
+            path.move(to: CGPoint(x: rect.minX, y: top))
+            path.addLine(to: CGPoint(x: innerX - curveBulge, y: top))
+            path.addQuadCurve(
+                to: CGPoint(x: innerX - curveBulge, y: bottom),
+                control: CGPoint(x: innerX + curveBulge, y: midY)
+            )
+            path.addLine(to: CGPoint(x: rect.minX, y: bottom))
+            path.closeSubpath()
+        }
+        return path
     }
 }

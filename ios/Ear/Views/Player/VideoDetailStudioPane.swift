@@ -2,9 +2,13 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
+/// Renders the study panes (resize handle, active sentence inspector, transcript stream)
+/// around the persistent `VideoStageView` hosted by `VideoDetailView`.
+struct VideoDetailStudioPane: View {
     let layout: PlayerLayout
+    let safeAreaInsets: EdgeInsets
     let containerSize: CGSize
+    let mediaAspect: Double?
     let currentSentence: Sentence?
     let currentTokens: [String]
     let sentences: [Sentence]
@@ -36,81 +40,71 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
     let onResizeStageEnded: (CGFloat) -> Void
     let onResizeStageReset: () -> Void
 
-    @ViewBuilder let stage: () -> Stage
-    @ViewBuilder let dock: () -> Dock
-
     @State private var resizeStartHeight: CGFloat?
     @State private var isResizeActive = false
-    @GestureState private var resizeGestureAlive = false
 
-    var body: some View {
-        if !layout.showSubtitles {
-            videoOnlyLayout
-        } else {
-            switch layout.inspectorPlacement {
-            case .leftBelowVideo:
-                side169Layout
-            case .rightAboveTranscript:
-                side916Layout
-            case .besideVideoTopBand:
-                stacked916TopBandLayout
-            case .belowVideo:
-                stackedVerticalLayout
-            }
-        }
+    private var stageReservedHeight: CGFloat {
+        layout.videoHeight + safeAreaInsets.top
     }
 
-    /// Video-only mode when subtitles are hidden: full-bleed stage + bottom dock,
-    /// unmounting both the active sentence card and transcript stream for zero rendering cost.
-    private var videoOnlyLayout: some View {
-        VStack(spacing: 0) {
-            stage()
-            dock()
+    private var safeContentHeight: CGFloat {
+        max(0, containerSize.height - safeAreaInsets.top - safeAreaInsets.bottom)
+    }
+
+    var body: some View {
+        switch layout.inspectorPlacement {
+        case .leftBelowVideo:
+            side169Layout
+        case .rightAboveTranscript:
+            side916Layout
+        case .besideVideoTopBand:
+            stacked916TopBandLayout
+        case .belowVideo:
+            stackedVerticalLayout
         }
-        .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
     }
 
     /// Landscape 2-column split (16:9 video):
-    /// Left: Video + Inspector + Dock | Right: Full-height Transcript Stream.
+    /// Left: Video placeholder + Inspector | Right: Full-height Transcript Stream.
     private var side169Layout: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                stage()
+                Color.clear
+                    .frame(width: layout.videoWidth, height: stageReservedHeight)
+                    .allowsHitTesting(false)
 
                 if let cur = currentSentence {
                     ScrollView {
                         inspectorView(sentence: cur, isDualStudio: true)
+                            .padding(.bottom, safeAreaInsets.bottom)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(theme.well)
+                    .background(theme.ground)
                 } else {
                     ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(theme.well)
+                        .background(theme.ground)
                 }
-
-                dock()
             }
             .frame(width: layout.mainWidth, height: containerSize.height)
 
             Rectangle().fill(theme.line).frame(width: 0.5)
 
             transcriptOrEmpty
+                .padding(.top, safeAreaInsets.top)
                 .frame(width: max(0, layout.subtitleWidth - 0.5), height: containerSize.height)
-                .background(theme.well)
+                .background(theme.ground)
         }
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
     }
 
     /// Landscape 2-column split (9:16 portrait video):
-    /// Left: Tall Video + Dock | Right: Inspector (top) + Transcript Stream (bottom).
+    /// Left: Full-height Video placeholder | Right: Inspector (top) + Transcript Stream (bottom).
     private var side916Layout: some View {
         HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                stage()
-                dock()
-            }
-            .frame(width: layout.mainWidth, height: containerSize.height)
+            Color.clear
+                .frame(width: layout.mainWidth, height: containerSize.height)
+                .allowsHitTesting(false)
 
             Rectangle().fill(theme.line).frame(width: 0.5)
 
@@ -128,18 +122,21 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
                 transcriptOrEmpty
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .padding(.top, safeAreaInsets.top)
             .frame(width: max(0, layout.subtitleWidth - 0.5), height: containerSize.height)
-            .background(theme.well)
+            .background(theme.ground)
         }
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
     }
 
     /// Portrait large screen (iPad Portrait / Duo Inner Portrait) with 9:16 portrait video:
-    /// Top band: Video (left) + Inspector (right) | Bottom: Full-width Transcript + Dock.
+    /// Top band: Video placeholder (left) + Inspector (right) | Bottom: Full-width Transcript.
     private var stacked916TopBandLayout: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                stage()
+                Color.clear
+                    .frame(width: layout.videoWidth, height: layout.topBandHeight + safeAreaInsets.top)
+                    .allowsHitTesting(false)
 
                 Rectangle().fill(theme.line).frame(width: 0.5)
 
@@ -147,32 +144,33 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
                     ScrollView {
                         inspectorView(sentence: cur, isDualStudio: true)
                     }
+                    .padding(.top, safeAreaInsets.top)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(theme.well)
+                    .background(theme.ground)
                 } else {
                     ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
+                        .padding(.top, safeAreaInsets.top)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(theme.well)
+                        .background(theme.ground)
                 }
             }
-            .frame(width: containerSize.width, height: layout.topBandHeight)
+            .frame(width: containerSize.width, height: layout.topBandHeight + safeAreaInsets.top)
 
             Rectangle().fill(theme.line).frame(height: 0.5)
 
             transcriptOrEmpty
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(theme.well)
-
-            dock()
+                .background(theme.ground)
         }
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
     }
 
-    /// Vertical flow: Video -> Inspector -> Transcript -> Full-width Dock.
-    /// Used by iPad Portrait (16:9), Duo Inner Portrait (16:9), Split View, Duo Outer, iPhone, and manual stacked override.
+    /// Vertical flow: Video placeholder -> Resize Handle -> Inspector -> Transcript.
     private var stackedVerticalLayout: some View {
         VStack(spacing: 0) {
-            stage()
+            Color.clear
+                .frame(width: layout.videoWidth, height: stageReservedHeight)
+                .allowsHitTesting(false)
 
             if !layout.isDualStudio {
                 videoResizeHandle
@@ -180,7 +178,7 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
 
             if let cur = currentSentence {
                 inspectorView(sentence: cur, isDualStudio: layout.isDualStudio)
-                    .background(layout.isDualStudio ? theme.well : Color.clear)
+                    .background(theme.ground)
                     .overlay(alignment: .bottom) {
                         if layout.isDualStudio {
                             Rectangle().fill(theme.line).frame(height: 0.5)
@@ -192,66 +190,57 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
             } else {
                 ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(theme.well)
+                    .background(theme.ground)
             }
-
-            dock()
         }
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
     }
 
     private var videoResizeHandle: some View {
         let active = isResizeActive
-        let longPressThenDrag = LongPressGesture(minimumDuration: 0.5, maximumDistance: 12)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .updating($resizeGestureAlive) { value, state, _ in
-                if case .second(true, _) = value {
-                    state = true
-                }
-            }
-            .onChanged { value in
-                guard case .second(true, let drag) = value else { return }
+        let directDrag = DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .onChanged { drag in
                 if !isResizeActive {
                     resizeStartHeight = layout.videoHeight
-                    withAnimation(.spring(response: 0.22, dampingFraction: 0.78)) {
+                    withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
                         isResizeActive = true
                     }
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
-                if let drag {
-                    let base = resizeStartHeight ?? layout.videoHeight
-                    let proposed = PlayerStageHeightMath.clampHeight(
-                        base + drag.translation.height,
-                        containerHeight: containerSize.height
-                    )
-                    onResizeStageChanged(proposed)
-                }
+                let base = resizeStartHeight ?? layout.videoHeight
+                let proposed = PlayerStageHeightMath.clampHeight(
+                    base + drag.translation.height,
+                    containerHeight: safeContentHeight,
+                    containerWidth: layout.videoWidth,
+                    mediaAspect: mediaAspect
+                )
+                onResizeStageChanged(proposed)
             }
-            .onEnded { value in
-                if case .second(true, let drag) = value, let drag {
-                    let base = resizeStartHeight ?? layout.videoHeight
-                    let finalHeight = PlayerStageHeightMath.clampHeight(
-                        base + drag.translation.height,
-                        containerHeight: containerSize.height
-                    )
-                    onResizeStageEnded(finalHeight)
-                }
+            .onEnded { drag in
+                let base = resizeStartHeight ?? layout.videoHeight
+                let finalHeight = PlayerStageHeightMath.clampHeight(
+                    base + drag.translation.height,
+                    containerHeight: safeContentHeight,
+                    containerWidth: layout.videoWidth,
+                    mediaAspect: mediaAspect
+                )
+                onResizeStageEnded(finalHeight)
                 resizeStartHeight = nil
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
                     isResizeActive = false
                 }
             }
 
         return ZStack {
             Rectangle()
-                .fill(active ? theme.brand.opacity(0.16) : theme.ground)
+                .fill(active ? theme.brand.opacity(0.14) : theme.ground)
                 .frame(height: active ? 22 : 18)
 
             Capsule()
-                .fill(active ? theme.brand : theme.dim.opacity(0.48))
-                .frame(width: active ? 56 : 38, height: active ? 5.5 : 4)
+                .fill(active ? theme.brand : theme.dim.opacity(0.5))
+                .frame(width: active ? 56 : 38, height: active ? 5 : 4)
                 .scaleEffect(active ? 1.06 : 1.0)
-                .shadow(color: active ? theme.brand.opacity(0.42) : .clear, radius: 5, y: 0)
+                .shadow(color: active ? theme.brand.opacity(0.38) : .clear, radius: 4, y: 0)
         }
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -264,15 +253,7 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onResizeStageReset()
         }
-        .gesture(longPressThenDrag)
-        .onChange(of: resizeGestureAlive) { _, alive in
-            if !alive && isResizeActive {
-                resizeStartHeight = nil
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
-                    isResizeActive = false
-                }
-            }
-        }
+        .gesture(directDrag)
     }
 
     @ViewBuilder
@@ -328,6 +309,7 @@ struct VideoDetailStudioPane<Stage: View, Dock: View>: View {
             revealedIndices: revealedIndices,
             bookmarkedIndices: studyState.bookmarkedIndices,
             notes: studyState.notes,
+            bottomInset: safeAreaInsets.bottom,
             theme: theme,
             copy: copy,
             onPlaySentence: onPlaySentence,
@@ -385,12 +367,10 @@ struct VideoDetailSheetsModifier: ViewModifier {
     let rawCues: [CaptionCue]
     let sentences: [Sentence]
     let notes: [Int: String]
-    let theme: EarTheme
     let copy: AppCopy
     @Binding var infoPresented: Bool
     @Binding var rawSubsPresented: Bool
     @Binding var noteSheetSentence: Sentence?
-    @Binding var fullscreenPresented: Bool
     let onSaveNote: (Int, String) -> Void
 
     func body(content: Content) -> some View {
@@ -411,14 +391,6 @@ struct VideoDetailSheetsModifier: ViewModifier {
                 ) { updated in
                     onSaveNote(sentence.index, updated)
                 }
-            }
-            .fullScreenCover(isPresented: $fullscreenPresented) {
-                FullscreenPlayerView(
-                    session: session,
-                    item: item,
-                    theme: theme,
-                    copy: copy
-                )
             }
     }
 }

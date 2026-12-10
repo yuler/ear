@@ -7,7 +7,7 @@ public enum PlayerLayoutMode: String, Equatable, Sendable {
 }
 
 public enum PlayerInspectorPlacement: String, Equatable, Sendable {
-    /// Landscape 2-column split with 16:9 video: Inspector sits in the left column below Video and above Dock.
+    /// Landscape 2-column split with 16:9 video: Inspector sits in the left column below Video.
     case leftBelowVideo
     /// Landscape 2-column split with 9:16 portrait video: Inspector sits in the right column above Transcript.
     case rightAboveTranscript
@@ -17,13 +17,6 @@ public enum PlayerInspectorPlacement: String, Equatable, Sendable {
     case belowVideo
 }
 
-public enum PlayerDockPlacement: String, Equatable, Sendable {
-    /// Landscape 2-column split: Dock sits at the bottom of the left column so Transcript extends full height.
-    case leftColumnBottom
-    /// Stacked / vertical flow: Dock spans the full width at the bottom.
-    case fullWidthBottom
-}
-
 public struct PlayerLayout: Equatable, Sendable {
     public let posture: AdaptiveDevicePosture
     public let mode: PlayerLayoutMode
@@ -31,7 +24,6 @@ public struct PlayerLayout: Equatable, Sendable {
     public let canToggleLayout: Bool
     public let isPortraitVideo: Bool
     public let inspectorPlacement: PlayerInspectorPlacement
-    public let dockPlacement: PlayerDockPlacement
     public let mainWidth: CGFloat
     public let subtitleWidth: CGFloat
     public let videoWidth: CGFloat
@@ -48,7 +40,6 @@ public struct PlayerLayout: Equatable, Sendable {
         canToggleLayout: Bool,
         isPortraitVideo: Bool,
         inspectorPlacement: PlayerInspectorPlacement,
-        dockPlacement: PlayerDockPlacement,
         mainWidth: CGFloat,
         subtitleWidth: CGFloat,
         videoWidth: CGFloat,
@@ -64,7 +55,6 @@ public struct PlayerLayout: Equatable, Sendable {
         self.canToggleLayout = canToggleLayout
         self.isPortraitVideo = isPortraitVideo
         self.inspectorPlacement = inspectorPlacement
-        self.dockPlacement = dockPlacement
         self.mainWidth = mainWidth
         self.subtitleWidth = subtitleWidth
         self.videoWidth = videoWidth
@@ -79,8 +69,6 @@ public struct PlayerLayout: Equatable, Sendable {
 /// Pure layout math for the Player / Study Studio screen across iPad, iPhone Duo, Split View, and iPhone.
 public enum PlayerLayoutMath {
     public static let portraitAspectThreshold: Double = 0.95
-    public static let standardDockHeight: CGFloat = 56
-    public static let compactDockHeight: CGFloat = 50
 
     public static func isPortraitMedia(_ mediaAspect: Double?) -> Bool {
         guard let mediaAspect, mediaAspect.isFinite, mediaAspect > 0 else { return false }
@@ -139,7 +127,6 @@ public enum PlayerLayoutMath {
         let h = max(0, height)
         let portraitVideo = isPortraitMedia(mediaAspect)
         let isCompactH = posture == .duoOuterCompact || h < 540
-        let dockH = isCompactH ? compactDockHeight : standardDockHeight
 
         if !showSubtitles {
             return PlayerLayout(
@@ -149,11 +136,10 @@ public enum PlayerLayoutMath {
                 canToggleLayout: false,
                 isPortraitVideo: portraitVideo,
                 inspectorPlacement: .belowVideo,
-                dockPlacement: .fullWidthBottom,
                 mainWidth: w,
                 subtitleWidth: 0,
                 videoWidth: w,
-                videoHeight: max(0, h - dockH),
+                videoHeight: h,
                 topBandHeight: 0,
                 rightInspectorMaxHeight: 0,
                 isCompactHeight: isCompactH,
@@ -170,7 +156,6 @@ public enum PlayerLayoutMath {
                 posture: posture,
                 width: w,
                 height: h,
-                dockHeight: dockH,
                 isPortraitVideo: portraitVideo
             )
         }
@@ -181,7 +166,6 @@ public enum PlayerLayoutMath {
             height: h,
             topSafeArea: topSafeArea,
             bottomSafeArea: bottomSafeArea,
-            dockHeight: dockH,
             isDualStudio: isDual,
             canToggleLayout: canToggle,
             isPortraitVideo: portraitVideo,
@@ -195,7 +179,6 @@ public enum PlayerLayoutMath {
         posture: AdaptiveDevicePosture,
         width: CGFloat,
         height: CGFloat,
-        dockHeight: CGFloat,
         isPortraitVideo: Bool
     ) -> PlayerLayout {
         let leftRatio: CGFloat = {
@@ -210,7 +193,6 @@ public enum PlayerLayoutMath {
         let subW = max(0, width - mainW)
 
         if isPortraitVideo {
-            let videoH = max(0, height - dockHeight)
             let rightInspMax: CGFloat = posture == .duoInnerLandscape ? 210 : 248
             return PlayerLayout(
                 posture: posture,
@@ -219,11 +201,10 @@ public enum PlayerLayoutMath {
                 canToggleLayout: true,
                 isPortraitVideo: true,
                 inspectorPlacement: .rightAboveTranscript,
-                dockPlacement: .leftColumnBottom,
                 mainWidth: mainW,
                 subtitleWidth: subW,
                 videoWidth: mainW,
-                videoHeight: videoH,
+                videoHeight: height,
                 topBandHeight: 0,
                 rightInspectorMaxHeight: rightInspMax,
                 isCompactHeight: false
@@ -231,9 +212,9 @@ public enum PlayerLayoutMath {
         }
 
         // 16:9 landscape video in left column: native 16:9 aspect (no letterbox bars),
-        // capped so Inspector + Dock always retain comfortable room.
+        // capped so Inspector always retains comfortable room.
         let natural169 = (mainW * 9.0 / 16.0).rounded()
-        let maxVideoH = floor(max(0, height - dockHeight) * 0.62)
+        let maxVideoH = floor(height * 0.65)
         let videoH = min(natural169, maxVideoH)
 
         return PlayerLayout(
@@ -243,7 +224,6 @@ public enum PlayerLayoutMath {
             canToggleLayout: true,
             isPortraitVideo: false,
             inspectorPlacement: .leftBelowVideo,
-            dockPlacement: .leftColumnBottom,
             mainWidth: mainW,
             subtitleWidth: subW,
             videoWidth: mainW,
@@ -260,7 +240,6 @@ public enum PlayerLayoutMath {
         height: CGFloat,
         topSafeArea: CGFloat,
         bottomSafeArea: CGFloat,
-        dockHeight: CGFloat,
         isDualStudio: Bool,
         canToggleLayout: Bool,
         isPortraitVideo: Bool,
@@ -268,8 +247,6 @@ public enum PlayerLayoutMath {
         isCompactHeight: Bool,
         customVideoHeight: CGFloat? = nil
     ) -> PlayerLayout {
-        let contentH = max(0, height - dockHeight)
-
         // Duo Inner Portrait: keep video (or 9:16 top band) strictly above the horizontal 50% crease.
         let totalScreenH = height + topSafeArea + bottomSafeArea
         let upperHalfCap = max(0, floor(totalScreenH * 0.5 - topSafeArea))
@@ -277,10 +254,10 @@ public enum PlayerLayoutMath {
         if isDualStudio && isPortraitVideo {
             let bandH: CGFloat = {
                 if posture == .duoInnerPortrait {
-                    return min(upperHalfCap, floor(contentH * 0.52))
+                    return min(upperHalfCap, floor(height * 0.52))
                 }
                 let natural169 = (width * 9.0 / 16.0).rounded()
-                return min(natural169, floor(contentH * 0.45))
+                return min(natural169, floor(height * 0.45))
             }()
             let videoRatio: CGFloat = posture == .duoInnerPortrait ? 0.44 : 0.42
             let videoW = (width * videoRatio).rounded()
@@ -291,7 +268,6 @@ public enum PlayerLayoutMath {
                 canToggleLayout: canToggleLayout,
                 isPortraitVideo: true,
                 inspectorPlacement: .besideVideoTopBand,
-                dockPlacement: .fullWidthBottom,
                 mainWidth: width,
                 subtitleWidth: max(0, width - videoW),
                 videoWidth: videoW,
@@ -308,7 +284,7 @@ public enum PlayerLayoutMath {
                 if posture == .duoInnerPortrait {
                     return upperHalfCap
                 }
-                return floor(contentH * 0.45)
+                return floor(height * 0.45)
             }()
             let videoH = min(natural169, capH)
             return PlayerLayout(
@@ -318,7 +294,6 @@ public enum PlayerLayoutMath {
                 canToggleLayout: canToggleLayout,
                 isPortraitVideo: false,
                 inspectorPlacement: .belowVideo,
-                dockPlacement: .fullWidthBottom,
                 mainWidth: width,
                 subtitleWidth: width,
                 videoWidth: width,
@@ -332,23 +307,23 @@ public enum PlayerLayoutMath {
         // Compact / Split View / Duo Outer / Standard iPhone
         let heightCapRatio: CGFloat = {
             if posture == .duoOuterCompact {
-                return isPortraitVideo ? 0.33 : 0.30
+                return isPortraitVideo ? 0.35 : 0.30
             }
-            return isPortraitVideo ? 0.36 : 0.38
+            return isPortraitVideo ? 0.42 : 0.38
         }()
         let maxVideoH = floor(height * heightCapRatio)
-        let naturalH: CGFloat = {
-            if let aspect = mediaAspect, aspect.isFinite, aspect > 0 {
-                return (width / CGFloat(aspect)).rounded()
-            }
-            return (width * 9.0 / 16.0).rounded()
-        }()
+        let naturalH = PlayerStageHeightMath.naturalHeight(forWidth: width, mediaAspect: mediaAspect)
         let defaultVideoH = min(naturalH, maxVideoH)
         let videoH: CGFloat = {
             guard let customVideoHeight, customVideoHeight.isFinite else {
                 return defaultVideoH
             }
-            return PlayerStageHeightMath.clampHeight(customVideoHeight, containerHeight: height)
+            return PlayerStageHeightMath.clampHeight(
+                customVideoHeight,
+                containerHeight: height,
+                containerWidth: width,
+                mediaAspect: mediaAspect
+            )
         }()
 
         return PlayerLayout(
@@ -358,7 +333,6 @@ public enum PlayerLayoutMath {
             canToggleLayout: false,
             isPortraitVideo: isPortraitVideo,
             inspectorPlacement: .belowVideo,
-            dockPlacement: .fullWidthBottom,
             mainWidth: width,
             subtitleWidth: width,
             videoWidth: width,

@@ -67,12 +67,30 @@ final class PlayerGestureMathTests: XCTestCase {
         XCTAssertEqual(clampedLow, 0.0, accuracy: 0.001)
     }
 
-    func testStageHeightClampsBetweenMinAnd55Percent() {
-        let containerH: CGFloat = 800 // 55% = 440
-        XCTAssertEqual(PlayerStageHeightMath.maxVideoHeight(for: containerH), 440)
+    func testStageHeightClampsByAspectRatioWithoutLetterboxWaste() {
+        let containerH: CGFloat = 800
+        let containerW: CGFloat = 393
+        // 16:9 landscape natural height on 393pt width = 221pt; never exceeds natural height
+        XCTAssertEqual(
+            PlayerStageHeightMath.maxVideoHeight(for: containerH, containerWidth: containerW, mediaAspect: 16.0 / 9.0),
+            221
+        )
+        XCTAssertEqual(
+            PlayerStageHeightMath.clampHeight(400, containerHeight: containerH, containerWidth: containerW, mediaAspect: 16.0 / 9.0),
+            221
+        )
+        // 9:16 portrait video can expand up to 65% of container height = 520pt
+        XCTAssertEqual(
+            PlayerStageHeightMath.maxVideoHeight(for: containerH, containerWidth: containerW, mediaAspect: 9.0 / 16.0),
+            520
+        )
+        XCTAssertEqual(
+            PlayerStageHeightMath.clampHeight(600, containerHeight: containerH, containerWidth: containerW, mediaAspect: 9.0 / 16.0),
+            520
+        )
+        // Minimum height clamp
         XCTAssertEqual(PlayerStageHeightMath.clampHeight(60, containerHeight: containerH), 110)
-        XCTAssertEqual(PlayerStageHeightMath.clampHeight(240, containerHeight: containerH), 240)
-        XCTAssertEqual(PlayerStageHeightMath.clampHeight(520, containerHeight: containerH), 440)
+        XCTAssertEqual(PlayerStageHeightMath.clampHeight(180, containerHeight: containerH, containerWidth: containerW, mediaAspect: 16.0 / 9.0), 180)
         XCTAssertTrue(PlayerStageHeightMath.isCompactControls(videoHeight: 110))
         XCTAssertFalse(PlayerStageHeightMath.isCompactControls(videoHeight: 180))
     }
@@ -122,7 +140,19 @@ final class PlayerGestureMathTests: XCTestCase {
         )
         XCTAssertEqual(clampedLow.videoHeight, PlayerStageHeightMath.minVideoHeight)
 
-        let clampedHigh = PlayerLayoutMath.computeLayout(
+        let clampedHighLandscape = PlayerLayoutMath.computeLayout(
+            width: 393,
+            height: 760,
+            topSafeArea: 59,
+            bottomSafeArea: 34,
+            isRegularHorizontal: false,
+            isCompactVertical: false,
+            mediaAspect: 16.0 / 9.0,
+            customVideoHeight: 420
+        )
+        XCTAssertEqual(clampedHighLandscape.videoHeight, 221)
+
+        let clampedHighPortrait = PlayerLayoutMath.computeLayout(
             width: 393,
             height: 760,
             topSafeArea: 59,
@@ -132,6 +162,9 @@ final class PlayerGestureMathTests: XCTestCase {
             mediaAspect: 9.0 / 16.0,
             customVideoHeight: 600
         )
-        XCTAssertEqual(clampedHigh.videoHeight, PlayerStageHeightMath.maxVideoHeight(for: 760))
+        XCTAssertEqual(
+            clampedHighPortrait.videoHeight,
+            PlayerStageHeightMath.maxVideoHeight(for: 760, containerWidth: 393, mediaAspect: 9.0 / 16.0)
+        )
     }
 }

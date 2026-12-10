@@ -7,7 +7,7 @@ import UIKit
 struct VideoStageGestureLayer: UIViewRepresentable {
     var enabled: Bool = true
     let onSingleTap: () -> Void
-    let onDoubleTap: (DoubleTapSeekZone) -> Void
+    let onDoubleTap: (DoubleTapSeekZone, CGPoint) -> Void
     let onLongPressChanged: (Bool) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -56,7 +56,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         var onSingleTap: () -> Void
-        var onDoubleTap: (DoubleTapSeekZone) -> Void
+        var onDoubleTap: (DoubleTapSeekZone, CGPoint) -> Void
         var onLongPressChanged: (Bool) -> Void
 
         weak var singleTap: UITapGestureRecognizer?
@@ -66,7 +66,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
 
         init(
             onSingleTap: @escaping () -> Void,
-            onDoubleTap: @escaping (DoubleTapSeekZone) -> Void,
+            onDoubleTap: @escaping (DoubleTapSeekZone, CGPoint) -> Void,
             onLongPressChanged: @escaping (Bool) -> Void
         ) {
             self.onSingleTap = onSingleTap
@@ -93,7 +93,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
             guard recognizer.state == .ended, let view = recognizer.view else { return }
             let loc = recognizer.location(in: view)
             let zone = PlayerGestureMath.doubleTapZone(locationX: loc.x, width: view.bounds.width)
-            onDoubleTap(zone)
+            onDoubleTap(zone, loc)
         }
 
         @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {

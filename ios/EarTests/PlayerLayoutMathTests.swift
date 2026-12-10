@@ -89,7 +89,7 @@ final class PlayerLayoutMathTests: XCTestCase {
 
     // MARK: - PlayerLayoutMath
 
-    func testIpadLandscape169Uses5842SplitWithLeftInspectorAndLeftDock() {
+    func testIpadLandscape169Uses5842SplitWithLeftInspector() {
         let layout = PlayerLayoutMath.computeLayout(
             width: 1194,
             height: 786,
@@ -103,7 +103,6 @@ final class PlayerLayoutMathTests: XCTestCase {
         XCTAssertEqual(layout.mode, .side)
         XCTAssertTrue(layout.canToggleLayout)
         XCTAssertEqual(layout.inspectorPlacement, .leftBelowVideo)
-        XCTAssertEqual(layout.dockPlacement, .leftColumnBottom)
         XCTAssertEqual(layout.mainWidth, (1194 * 0.58).rounded())
         XCTAssertEqual(layout.subtitleWidth, 1194 - layout.mainWidth)
         XCTAssertEqual(layout.videoWidth, layout.mainWidth)
@@ -123,10 +122,9 @@ final class PlayerLayoutMathTests: XCTestCase {
         XCTAssertEqual(layout.posture, .ipadLandscape)
         XCTAssertEqual(layout.mode, .side)
         XCTAssertEqual(layout.inspectorPlacement, .rightAboveTranscript)
-        XCTAssertEqual(layout.dockPlacement, .leftColumnBottom)
         XCTAssertEqual(layout.mainWidth, (1194 * 0.44).rounded())
         XCTAssertEqual(layout.subtitleWidth, 1194 - layout.mainWidth)
-        XCTAssertEqual(layout.videoHeight, 786 - PlayerLayoutMath.standardDockHeight)
+        XCTAssertEqual(layout.videoHeight, 786)
     }
 
     func testDuoInnerLandscapeStays5050CreaseAlignedForBoth169And916() {
@@ -174,7 +172,6 @@ final class PlayerLayoutMathTests: XCTestCase {
         XCTAssertEqual(layout.mode, .stacked)
         XCTAssertTrue(layout.canToggleLayout)
         XCTAssertEqual(layout.inspectorPlacement, .belowVideo)
-        XCTAssertEqual(layout.dockPlacement, .fullWidthBottom)
         XCTAssertEqual(layout.videoWidth, 1194)
     }
 
@@ -192,7 +189,6 @@ final class PlayerLayoutMathTests: XCTestCase {
         XCTAssertEqual(layout169.mode, .stacked)
         XCTAssertFalse(layout169.canToggleLayout)
         XCTAssertEqual(layout169.inspectorPlacement, .belowVideo)
-        XCTAssertEqual(layout169.dockPlacement, .fullWidthBottom)
         XCTAssertEqual(layout169.videoHeight, (834 * 9.0 / 16.0).rounded())
 
         let layout916 = PlayerLayoutMath.computeLayout(
@@ -242,7 +238,7 @@ final class PlayerLayoutMathTests: XCTestCase {
         XCTAssertEqual(layout916.videoWidth, (669 * 0.44).rounded())
     }
 
-    func testDuoOuterCompactCapsVideoAt30PercentFor169And33PercentFor916() {
+    func testDuoOuterCompactCapsVideoAt30PercentFor169And35PercentFor916() {
         let layout169 = PlayerLayoutMath.computeLayout(
             width: 466,
             height: 630,
@@ -266,7 +262,7 @@ final class PlayerLayoutMathTests: XCTestCase {
             isCompactVertical: false,
             mediaAspect: 9.0 / 16.0
         )
-        XCTAssertEqual(layout916.videoHeight, floor(630 * 0.33))
+        XCTAssertEqual(layout916.videoHeight, floor(630 * 0.35))
     }
 
     func testStandardIphoneLandscapeStaysCompact() {
@@ -301,7 +297,7 @@ final class PlayerLayoutMathTests: XCTestCase {
         XCTAssertEqual(ipadLand.subtitleWidth, 0)
         XCTAssertEqual(ipadLand.mainWidth, 1194)
         XCTAssertEqual(ipadLand.videoWidth, 1194)
-        XCTAssertEqual(ipadLand.videoHeight, 786 - PlayerLayoutMath.standardDockHeight)
+        XCTAssertEqual(ipadLand.videoHeight, 786)
 
         let iphone = PlayerLayoutMath.computeLayout(
             width: 393,
@@ -316,7 +312,7 @@ final class PlayerLayoutMathTests: XCTestCase {
         XCTAssertFalse(iphone.showSubtitles)
         XCTAssertEqual(iphone.subtitleWidth, 0)
         XCTAssertEqual(iphone.videoWidth, 393)
-        XCTAssertEqual(iphone.videoHeight, 759 - PlayerLayoutMath.standardDockHeight)
+        XCTAssertEqual(iphone.videoHeight, 759)
     }
 
     func testMirrorSettingsShowSubtitlesDefaultsTrueWhenOmitted() throws {

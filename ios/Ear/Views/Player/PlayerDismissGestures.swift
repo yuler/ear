@@ -239,13 +239,13 @@ struct PlayerOverlayContainer<Content: View>: View {
     let collapseProgress: CGFloat
     let pullDown: PlayerPullDownState
     let isRegularWidth: Bool
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: (EdgeInsets) -> Content
 
     var body: some View {
         GeometryReader { geo in
             let p = min(1, max(0, max(collapseProgress, pullDown.collapseProgress)))
             let fullH = max(1, geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
-            let fullW = max(1, geo.size.width)
+            let fullW = max(1, geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing)
             let miniBarHeight: CGFloat = 66
             let targetWidth = min(isRegularWidth ? 460 : fullW - 24, fullW - 24)
             let targetScale = max(0.18, min(0.85, min(targetWidth / fullW, miniBarHeight / fullH)))
@@ -265,7 +265,9 @@ struct PlayerOverlayContainer<Content: View>: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
 
-                content()
+                content(geo.safeAreaInsets)
+                    .frame(width: fullW, height: fullH)
+                    .ignoresSafeArea()
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     .shadow(color: .black.opacity(p > 0.01 ? 0.24 : 0), radius: 18, y: 8)
                     .scaleEffect(scale)
