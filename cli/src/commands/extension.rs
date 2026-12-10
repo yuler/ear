@@ -8,6 +8,22 @@ pub const NATIVE_HOST_NAME: &str = "dev.yuler.ear";
 pub const DEFAULT_CHROME_EXTENSION_ID: &str = "lffjnhinhgajghpabghgnjckiepbmgkn";
 pub const FIREFOX_EXTENSION_ID: &str = "ear@yuler.dev";
 
+pub fn resolved_chrome_extension_id() -> String {
+    env::var("EAR_CHROME_EXTENSION_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| option_env!("EAR_CHROME_EXTENSION_ID").filter(|s| !s.is_empty()).map(str::to_string))
+        .unwrap_or_else(|| DEFAULT_CHROME_EXTENSION_ID.to_string())
+}
+
+pub fn resolved_firefox_extension_id() -> String {
+    env::var("EAR_FIREFOX_ADDON_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| option_env!("EAR_FIREFOX_ADDON_ID").filter(|s| !s.is_empty()).map(str::to_string))
+        .unwrap_or_else(|| FIREFOX_EXTENSION_ID.to_string())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowserKind {
     Chromium,
@@ -28,7 +44,7 @@ pub struct BrowserTarget {
 pub fn run(args: &[String]) -> Result<(), String> {
     let sub = args.first().map(|s| s.as_str()).unwrap_or("status");
     let mut browser_filter: Option<String> = None;
-    let mut extension_id = DEFAULT_CHROME_EXTENSION_ID.to_string();
+    let mut extension_id = resolved_chrome_extension_id();
     let mut as_json = false;
 
     let mut i = 1;
@@ -142,7 +158,7 @@ pub fn build_manifest_json(kind: BrowserKind, wrapper_path: &Path, chrome_ext_id
             "description": "Ear CLI native messaging host for YouTube downloads",
             "path": path_str,
             "type": "stdio",
-            "allowed_extensions": [FIREFOX_EXTENSION_ID]
+            "allowed_extensions": [resolved_firefox_extension_id()]
         }),
     }
 }
@@ -473,17 +489,21 @@ fn cmd_status(as_json: bool) -> Result<(), String> {
         }));
     }
 
+    let is_dev = crate::is_dev_build();
+    let ext_id = resolved_chrome_extension_id();
     if as_json {
         emit_json(json!({
             "v": 1,
             "type": "extension_status",
             "hostName": NATIVE_HOST_NAME,
-            "extensionId": DEFAULT_CHROME_EXTENSION_ID,
+            "extensionId": ext_id,
+            "isDev": is_dev,
             "executable": ear_exe.as_ref().map(|p| p.to_string_lossy().to_string()),
             "browsers": rows,
         }));
     } else {
-        println!("Ear Native Messaging Host ({NATIVE_HOST_NAME})");
+        let dev_tag = if is_dev { " [DEV]" } else { "" };
+        println!("Ear Native Messaging Host ({NATIVE_HOST_NAME}){dev_tag}");
         if let Some(exe) = ear_exe {
             println!("  CLI: {}", exe.display());
         }

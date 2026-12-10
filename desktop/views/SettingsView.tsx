@@ -10,7 +10,7 @@ import {
   globalUpdateStatus,
   runGlobalUpdateCheck,
 } from "../updater";
-import { defaultDownloadFolder, mediaRoot, openDirectory } from "../library/paths";
+import { defaultDownloadFolder, libraryRoot, mediaRoot, openDirectory } from "../library/paths";
 import type { Appearance, DefaultQuality, EarLocale } from "../store";
 import { t, type I18nMessages } from "../ui/i18n";
 import { Icon } from "../ui/Icon";
@@ -165,6 +165,7 @@ export function SettingsView(props?: {
   cleanup(commitDownloadFolder);
 
   const currentMediaDir = () => mediaRoot(folderDraft());
+  const currentLibraryDir = () => libraryRoot();
   const hasUpdate = () =>
     globalUpdateAvailable() && !!globalUpdateResult()?.hasUpdate;
 
@@ -193,6 +194,19 @@ export function SettingsView(props?: {
           onPress={() => {
             commitDownloadFolder();
             void openDirectory(currentMediaDir());
+          }}
+        />
+      </Row>
+
+      <Row
+        label={m().settingsLibraryFolder}
+        description={() => currentLibraryDir()}
+      >
+        <SecondaryButton
+          label={m().settingsOpenFolder}
+          accessibilityLabel={m().settingsOpenLibraryFolderLabel}
+          onPress={() => {
+            void openDirectory(currentLibraryDir());
           }}
         />
       </Row>

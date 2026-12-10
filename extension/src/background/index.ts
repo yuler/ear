@@ -24,7 +24,13 @@ const MUTED_ICONS = {
 let nativePort: any = null;
 let cliConnected = false;
 let cliVersion = "";
+let cliIsDev = false;
 let seq = 0;
+
+function isExtensionDev(): boolean {
+  const version = ext.runtime.getManifest?.()?.version || "0.0.0";
+  return version === "0.0.0";
+}
 
 interface PendingRequest {
   type: "ping" | "parse" | "download";
@@ -56,19 +62,29 @@ function broadcastState(videoId: string) {
   });
 }
 
+function setIdleBadge(tabId: number) {
+  if (isExtensionDev()) {
+    ext.action.setBadgeBackgroundColor({ tabId, color: "#f59e0b" }).catch?.(() => {});
+    ext.action.setBadgeText({ tabId, text: "DEV" }).catch?.(() => {});
+  } else {
+    ext.action.setBadgeText({ tabId, text: "" }).catch?.(() => {});
+  }
+}
+
 function syncTabAction(tabId: number, url?: string) {
   const videoId = extractYouTubeVideoId(url);
   if (!videoId) {
     ext.action.setIcon({ tabId, path: MUTED_ICONS }).catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: "" }).catch?.(() => {});
+    setIdleBadge(tabId);
     return;
   }
 
   ext.action.setIcon({ tabId, path: ACTIVE_ICONS }).catch?.(() => {});
   const dl = downloadStates.get(videoId);
   if (dl?.status === "downloading") {
-    ext.action.setBadgeBackgroundColor({ tabId, color: "#2f7cf6" }).catch?.(() => {});
-    ext.action.setBadgeText({ tabId, text: `${Math.round(dl.percent)}%` }).catch?.(() => {});
+    ext.action.setBadgeBackgroundColor({ tabId, color: "#3b82f6" }).catch?.(() => {});
+    ext.action.setBadgeTextColor?.({ tabId, color: "#ffffff" })?.catch?.(() => {});
+    ext.action.setBadgeText({ tabId, text: `${Math.round(dl.percent)}` }).catch?.(() => {});
   } else if (dl?.status === "done") {
     ext.action.setBadgeBackgroundColor({ tabId, color: "#3f7a52" }).catch?.(() => {});
     ext.action.setBadgeText({ tabId, text: "✓" }).catch?.(() => {});
@@ -76,7 +92,7 @@ function syncTabAction(tabId: number, url?: string) {
     ext.action.setBadgeBackgroundColor({ tabId, color: "#b4473a" }).catch?.(() => {});
     ext.action.setBadgeText({ tabId, text: "!" }).catch?.(() => {});
   } else {
-    ext.action.setBadgeText({ tabId, text: "" }).catch?.(() => {});
+    setIdleBadge(tabId);
   }
 }
 
@@ -99,8 +115,9 @@ function ensurePort() {
     if (msg.type === "pong") {
       cliConnected = true;
       cliVersion = typeof msg.version === "string" ? msg.version : "";
+      cliIsDev = Boolean(msg.isDev);
       if (req?.resolve) {
-        req.resolve({ connected: true, version: cliVersion, libraryDir: msg.libraryDir ?? null });
+        req.resolve({ connected: true, version: cliVersion, isDev: cliIsDev, libraryDir: msg.libraryDir ?? null });
         pending.delete(reqId);
       }
       return;
@@ -246,6 +263,10 @@ function parseVideo(url: string, videoId: string): Promise<{ ok: boolean; video?
 }
 
 function startDownload(videoId: string, quality: string, captionTrack: string | null) {
+  const existing = downloadStates.get(videoId);
+  if (existing?.status === "downloading") {
+    return { ok: true, state: existing };
+  }
   const port = ensurePort();
   if (!port) {
     return { ok: false, disconnected: true, error: "Ear Native Host not connected" };
@@ -320,6 +341,7 @@ ext.runtime.onMessage.addListener((msg: any, _sender: any, sendResponse: (res: u
     sendResponse({
       connected: cliConnected,
       version: cliVersion,
+      cliIsDev,
       parsed: msg.videoId ? parsedCache.get(msg.videoId) ?? null : null,
       download: msg.videoId ? downloadStates.get(msg.videoId) ?? null : null,
     });

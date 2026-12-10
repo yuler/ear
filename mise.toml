@@ -72,6 +72,20 @@ description = "Build Chrome & Firefox MV3 browser extension bundles"
 dir = "extension"
 run = "bun run build.ts"
 
+[tasks."ext:watch"]
+description = "Watch extension sources and rebuild dist/chrome & dist/firefox on change"
+dir = "extension"
+run = "bun run build.ts --watch"
+
+[tasks."ext:dev:chrome"]
+description = "Build debug CLI + extension and launch an isolated Chrome with the unpacked extension loaded"
+depends = ["cli:dev", "ext:build"]
+run = "bash scripts/ext-dev-chrome.sh"
+
+[tasks."ext:install:chrome"]
+description = "Download latest Release extension zip (or --local), unpack to stable dir, register Native Host, and open chrome://extensions"
+run = "bash scripts/install-extension.sh --chrome"
+
 [tasks."ext:zip"]
 description = "Build and zip Chrome & Firefox browser extension packages"
 dir = "extension"

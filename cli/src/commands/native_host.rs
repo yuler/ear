@@ -51,6 +51,7 @@ fn handle_ping(req_id: &str) -> Value {
         "id": req_id,
         "type": "pong",
         "version": env!("CARGO_PKG_VERSION"),
+        "isDev": crate::is_dev_build(),
         "libraryDir": get_library_dir().map(|p| p.to_string_lossy().to_string()),
     })
 }

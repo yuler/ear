@@ -17,13 +17,89 @@ use crate::commands::probe::probe_video_dimensions;
 use crate::emit::emit_json;
 use crate::youtube::{extract_video_id, is_valid_id};
 use serde_json::json;
-use std::fs;
-use std::path::PathBuf;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
+
+struct DownloadLock {
+    path: PathBuf,
+}
+
+impl DownloadLock {
+    fn acquire(output_path: &Path) -> Result<Self, String> {
+        let lock_path = output_path.with_extension("download.lock");
+        let pid = std::process::id();
+
+        for _ in 0..2 {
+            match OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&lock_path)
+            {
+                Ok(mut f) => {
+                    let _ = write!(f, "{pid}");
+                    return Ok(Self { path: lock_path });
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    if let Ok(contents) = fs::read_to_string(&lock_path) {
+                        if let Ok(other_pid) = contents.trim().parse::<u32>() {
+                            if other_pid != pid && is_process_alive(other_pid) {
+                                return Err(format!(
+                                    "Another download for {} is already in progress (pid {other_pid})",
+                                    output_path.display()
+                                ));
+                            }
+                        }
+                    }
+                    // Stale lock from a crashed process; remove and retry once
+                    let _ = fs::remove_file(&lock_path);
+                }
+                Err(e) => {
+                    return Err(format!(
+                        "Failed to create download lock {}: {e}",
+                        lock_path.display()
+                    ));
+                }
+            }
+        }
+
+        Err(format!(
+            "Another download for {} is already in progress",
+            output_path.display()
+        ))
+    }
+}
+
+impl Drop for DownloadLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+fn is_process_alive(pid: u32) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        Path::new(&format!("/proc/{pid}")).exists()
+    }
+    #[cfg(all(unix, not(target_os = "linux")))]
+    {
+        Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        true
+    }
+}
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let mut video_id = String::new();
@@ -132,6 +208,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if let Some(parent) = output_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
     }
+    let _download_lock = DownloadLock::acquire(&output_path)?;
 
     let library_dir = if no_library_sync {
         None
@@ -199,7 +276,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
     let video_part = output_path.with_extension("video.part");
     let audio_part = output_path.with_extension("audio.part");
-    let mux_part = output_path.with_extension("mux.mp4");
+    let mux_part = output_path.with_extension(format!("mux.{}.mp4", std::process::id()));
 
     let global_downloaded = Arc::new(AtomicU64::new(0));
     let failed = Arc::new(AtomicBool::new(false));
@@ -603,6 +680,31 @@ mod tests {
             !entry_file.exists(),
             "entry file must not be created when --no-library-sync is active"
         );
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_download_lock_prevents_concurrent_and_recovers_stale() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ear_lock_test_{}",
+            crate::commands::download::library_sync::now_millis()
+        ));
+        fs::create_dir_all(&temp_dir).unwrap();
+        let target = temp_dir.join("sample.mp4");
+        let lock_path = target.with_extension("download.lock");
+
+        // Stale lock with nonexistent PID should be recovered automatically
+        fs::write(&lock_path, "99999999").unwrap();
+        {
+            let _guard = DownloadLock::acquire(&target).expect("stale lock should be recovered");
+            assert!(lock_path.exists());
+            // Re-acquiring while held by another live PID (e.g., PID 1) must fail
+            fs::write(&lock_path, "1").unwrap();
+            let err = DownloadLock::acquire(&target).err().expect("live PID lock must block");
+            assert!(err.contains("already in progress"), "unexpected err: {err}");
+        }
+        // Lock removed on drop
+        assert!(!lock_path.exists());
         let _ = fs::remove_dir_all(&temp_dir);
     }
 }

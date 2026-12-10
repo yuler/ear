@@ -12,6 +12,16 @@ import {
   type QualityOption,
 } from "../shared/protocol";
 
+export const EAR_LOGO_SVG = `<svg class="ear-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12H17A6 6 0 1 0 15.24 16.24"/><path d="M19.19 6.26A10 10 0 0 1 19.19 17.74"/></svg>`;
+
+export const CHEVRON_UP_SVG = `<svg class="ear-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`;
+
+export const CHEVRON_DOWN_SVG = `<svg class="ear-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+
+const DOWNLOAD_SVG = `<svg class="ico-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/></svg>`;
+
+export const EAR_BRAND_LOGO_SVG = `<svg class="ear-logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#18181b"/><rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="rgba(255,255,255,0.14)"/><g transform="translate(4 4)" fill="none" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round"><path stroke="#ffffff" d="M5 12H17A6 6 0 1 0 15.24 16.24"/><path stroke="#2f7cf6" d="M19.19 6.26A10 10 0 0 1 19.19 17.74"/></g></svg>`;
+
 const FALLBACK_QUALITIES: QualityOption[] = [
   { id: "360p", label: "360p", mode: "video" },
   { id: "720p", label: "720p", mode: "video" },
@@ -23,6 +33,8 @@ export interface PopoverModel {
   videoId: string;
   pageTitle: string;
   cliConnected: boolean;
+  cliIsDev?: boolean;
+  extIsDev?: boolean;
   parsing: boolean;
   parsed: ParsedVideo | null;
   parseError: string | null;
@@ -49,10 +61,13 @@ function esc(s: string): string {
 }
 
 export function renderPopover(container: HTMLElement, model: PopoverModel, cb: PopoverCallbacks) {
+  const devBadge = model.extIsDev ? `<span class="badge-dev">DEV</span>` : "";
+  const cliConnectedLabel = model.cliIsDev ? "● CLI 已连接 · DEV" : "● CLI 已连接";
+
   if (!model.cliConnected) {
     container.innerHTML = `
       <div class="pop-head">
-        <div class="pop-head-l"><span>Ear Native Host 未注册</span></div>
+        <div class="pop-head-l">${EAR_BRAND_LOGO_SVG}<span class="pop-head-title">Ear Native Host 未注册</span>${devBadge}</div>
         <span class="badge-cli warn">● 未连接 CLI</span>
       </div>
       <div style="font-size:11px;color:var(--dim);line-height:1.45">
@@ -89,7 +104,9 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
     container.innerHTML = `
       <div class="pop-head">
         <div class="pop-head-l">
-          <span>${dl.status === "done" ? "下载已完成" : "正在调用 ear download"}</span>
+          ${EAR_BRAND_LOGO_SVG}
+          <span class="pop-head-title">${dl.status === "done" ? "下载已完成" : "正在调用 ear download"}</span>
+          ${devBadge}
           <span class="badge-mono">${esc(dl.quality)}${dl.captionTrack ? ` · ${esc(dl.captionTrack)}` : ""}</span>
         </div>
         <span class="badge-cli">${dl.status === "done" ? "✓ 完成" : `${pct}%`}</span>
@@ -100,8 +117,8 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
         <span>${esc(eta)}</span>
       </div>
       <div class="done-banner">
-        <span>${dl.status === "done" ? "✓ 已写入 Ear 桌面端本地库" : "✓ 完成后自动写入 Ear 本地库"}</span>
-        <span class="badge-mono">library/${esc(model.videoId)}</span>
+        <span class="done-banner-text">${dl.status === "done" ? "✓ 已写入 Ear 桌面端本地库" : "✓ 完成后自动写入 Ear 本地库"}</span>
+        <span class="badge-mono" title="library/${esc(model.videoId)}">library/${esc(model.videoId)}</span>
       </div>
     `;
     return;
@@ -148,10 +165,12 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
   container.innerHTML = `
     <div class="pop-head">
       <div class="pop-head-l">
-        <span>YouTube 当前页</span>
+        ${EAR_BRAND_LOGO_SVG}
+        <span class="pop-head-title">YouTube 当前页</span>
+        ${devBadge}
         <span class="badge-mono">${esc(model.videoId)}</span>
       </div>
-      <span class="badge-cli">● CLI 已连接</span>
+      <span class="badge-cli">${cliConnectedLabel}</span>
     </div>
     <div class="pop-video">
       <div class="pop-thumb">
@@ -178,7 +197,7 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
         <input type="checkbox" data-act="remember" ${model.rememberDefault ? "checked" : ""} />
         记住为默认快下模式
       </label>
-      <button class="btn-pri" data-act="download">⬇ 下载到 Ear</button>
+      <button class="btn-pri" data-act="download">${DOWNLOAD_SVG}<span>下载到 Ear</span></button>
     </div>
   `;
 
