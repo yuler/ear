@@ -32,3 +32,9 @@ jobs:
       - name: Package
         shell: bash
         run: nsh --version && nsh package --target "${{ matrix.target }}" desktop/
+      - name: Locate runner cache
+        shell: bash
+        run: |
+          nsh package -v --target "${{ matrix.target }}" desktop/ -o .nsh/out2 2>&1 | grep -iE "built already|runner" || true
+          find . -maxdepth 5 -name "nsh-app--*" -not -path "./.git/*" 2>/dev/null | head
+          du -sh desktop/target 2>/dev/null || true
