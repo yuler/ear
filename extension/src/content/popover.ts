@@ -172,6 +172,7 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
       </div>
       <span class="badge-cli">${cliConnectedLabel}</span>
     </div>
+    <div class="pop-body">
     <div class="pop-video">
       <div class="pop-thumb">
         <img src="${esc(thumb)}" alt="" />
@@ -191,6 +192,7 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
     <div class="pop-sec">
       <div class="pop-label"><span>字幕轨道</span><span>优先人工字幕</span></div>
       <div class="pill-row">${trackPills}</div>
+    </div>
     </div>
     <div class="pop-foot">
       <label class="chk-label">

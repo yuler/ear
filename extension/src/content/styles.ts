@@ -235,6 +235,21 @@ const SHARED_UI_STYLES = `
   margin-left: 4px;
 }
 
+.pop-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  scrollbar-width: thin;
+}
+
+.pop-head,
+.pop-foot { flex: none; }
+
 .pop-foot {
   display: flex;
   align-items: center;
@@ -478,6 +493,9 @@ ${SHARED_UI_STYLES}
   padding: 0 5px 0 8px;
 }
 
+/* Presses always target the button itself, never a child node that may be re-rendered */
+.ear-split button * { pointer-events: none; }
+
 .ear-main-btn .ear-logo {
   width: 16px;
   height: 16px;
@@ -546,7 +564,9 @@ ${SHARED_UI_STYLES}
 .ear-pop {
   position: absolute;
   right: 0;
-  bottom: 40px;
+  bottom: 0;
+  box-sizing: border-box;
+  overflow: hidden;
   width: 380px;
   border-radius: 14px;
   background: var(--pop-glass);

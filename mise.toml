@@ -82,10 +82,6 @@ description = "Build debug CLI + extension and launch an isolated Chrome with th
 depends = ["cli:dev", "extension:build"]
 run = "bash scripts/extension-dev-chrome.sh"
 
-[tasks."extension:install:chrome"]
-description = "Download latest Release extension zip (or --local), unpack to stable dir, register Native Host, and open chrome://extensions"
-run = "bash scripts/install-extension.sh --chrome"
-
 [tasks."extension:zip"]
 description = "Build and zip Chrome & Firefox browser extension packages"
 dir = "extension"

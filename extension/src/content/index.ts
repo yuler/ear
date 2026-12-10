@@ -9,6 +9,7 @@ import {
   type ParsedVideo,
 } from "../shared/protocol";
 import { CHEVRON_DOWN_SVG, CHEVRON_UP_SVG, EAR_LOGO_SVG, renderPopover, type PopoverModel } from "./popover";
+import { createPopoverHost } from "./popoverHost";
 import { CONTENT_STYLES } from "./styles";
 
 const HOST_ID = "ear-yt-player-control";
@@ -20,7 +21,8 @@ let splitEl: HTMLElement | null = null;
 let progFillEl: HTMLElement | null = null;
 let mainBtnEl: HTMLButtonElement | null = null;
 let arrowBtnEl: HTMLButtonElement | null = null;
-let popEl: HTMLElement | null = null;
+const popHost = createPopoverHost();
+const popEl = popHost.popEl;
 
 let currentVideoId: string | null = null;
 let popoverOpen = false;
@@ -45,6 +47,13 @@ function ensureLockStyle() {
       opacity: 1 !important;
       display: block !important;
       pointer-events: auto !important;
+    }
+    /* Popover open: the progress bar must not catch presses or pop its seek preview */
+    .${LOCK_CLASS} .ytp-progress-bar-container {
+      pointer-events: none !important;
+    }
+    .${LOCK_CLASS} .ytp-tooltip {
+      display: none !important;
     }
   `;
   document.head.appendChild(style);
@@ -81,13 +90,31 @@ function detectYouTubeTheme(): "dark" | "light" {
 
 function syncTheme() {
   if (!mountEl) return;
-  mountEl.setAttribute("data-theme", detectYouTubeTheme());
+  const theme = detectYouTubeTheme();
+  mountEl.setAttribute("data-theme", theme);
+  popHost.setTheme(theme);
 }
+
+// Progress ticks every ~150ms. Rewriting a button's innerHTML between mousedown and
+// mouseup swaps the pressed node out of the DOM, and the browser then drops the click.
+// So button markup is only rewritten when it actually changes.
+let mainBtnHtml = "";
+let arrowOpen: boolean | null = null;
 
 function setMainButtonContent(labelHtml: string, title: string, withLogo = true) {
   if (!mainBtnEl) return;
-  mainBtnEl.innerHTML = withLogo ? `${EAR_LOGO_SVG}${labelHtml}` : labelHtml;
+  const html = withLogo ? `${EAR_LOGO_SVG}${labelHtml}` : labelHtml;
+  if (html !== mainBtnHtml) {
+    mainBtnEl.innerHTML = html;
+    mainBtnHtml = html;
+  }
   mainBtnEl.title = title;
+}
+
+function setArrow(open: boolean) {
+  if (!arrowBtnEl || arrowOpen === open) return;
+  arrowBtnEl.innerHTML = open ? CHEVRON_DOWN_SVG : CHEVRON_UP_SVG;
+  arrowOpen = open;
 }
 
 function updateSplitButton() {
@@ -95,7 +122,7 @@ function updateSplitButton() {
 
   splitEl.classList.remove("done", "warn", "downloading", "open");
   if (popoverOpen) splitEl.classList.add("open");
-  arrowBtnEl.innerHTML = popoverOpen ? CHEVRON_DOWN_SVG : CHEVRON_UP_SVG;
+  setArrow(popoverOpen);
 
   if (!cliConnected) {
     splitEl.classList.add("warn");
@@ -109,12 +136,18 @@ function updateSplitButton() {
     const pct = Math.min(100, Math.max(0, Math.round(downloadState.percent)));
     progFillEl.style.width = `${pct}%`;
     const speed = formatSpeed(downloadState.speedBps);
-    const speedLine = speed ? `<span class="ear-prog-speed">${speed}</span>` : "";
     setMainButtonContent(
-      `<span class="ear-prog-text"><span class="ear-prog-pct">${pct}%</span>${speedLine}</span>`,
+      `<span class="ear-prog-text"><span class="ear-prog-pct"></span><span class="ear-prog-speed"></span></span>`,
       "正在下载到 Ear，点击查看进度",
       false,
     );
+    const pctEl = mainBtnEl.querySelector<HTMLElement>(".ear-prog-pct");
+    const speedEl = mainBtnEl.querySelector<HTMLElement>(".ear-prog-speed");
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (speedEl) {
+      speedEl.textContent = speed;
+      speedEl.hidden = !speed;
+    }
     return;
   }
 
@@ -130,7 +163,7 @@ function updateSplitButton() {
 }
 
 function updatePopover() {
-  if (!popEl || !currentVideoId) return;
+  if (!currentVideoId) return;
   popEl.hidden = !popoverOpen;
   if (!popoverOpen) return;
 
@@ -149,6 +182,7 @@ function updatePopover() {
     download: downloadState,
   };
 
+  popHost.position();
   renderPopover(popEl, model, {
     onSelectQuality: (q) => {
       selectedQuality = q;
@@ -269,7 +303,8 @@ function createControlMount(): HTMLElement {
   mainBtnEl = document.createElement("button");
   mainBtnEl.className = "ear-main-btn";
   mainBtnEl.title = "一键默认模式下载到 Ear";
-  mainBtnEl.innerHTML = `${EAR_LOGO_SVG}<span>Ear</span>`;
+  mainBtnHtml = `${EAR_LOGO_SVG}<span>Ear</span>`;
+  mainBtnEl.innerHTML = mainBtnHtml;
   mainBtnEl.addEventListener("click", (e) => {
     e.stopPropagation();
     if (downloadState?.status === "downloading" || downloadState?.status === "done") {
@@ -283,6 +318,7 @@ function createControlMount(): HTMLElement {
   arrowBtnEl.className = "ear-arrow-btn";
   arrowBtnEl.title = "展开画质与字幕选项";
   arrowBtnEl.innerHTML = CHEVRON_UP_SVG;
+  arrowOpen = false;
   arrowBtnEl.addEventListener("click", (e) => {
     e.stopPropagation();
     setPopoverOpen(!popoverOpen);
@@ -298,12 +334,6 @@ function createControlMount(): HTMLElement {
   }
   shadowRoot.appendChild(splitEl);
 
-  popEl = document.createElement("div");
-  popEl.className = "ear-pop";
-  popEl.hidden = true;
-  popEl.addEventListener("click", (e) => e.stopPropagation());
-  shadowRoot.appendChild(popEl);
-
   return host;
 }
 
@@ -311,6 +341,7 @@ function mountIntoPlayerControls() {
   if (!isWatchOrLiveUrl(location.href)) {
     mountEl?.remove();
     mountEl = null;
+    popHost.detach();
     setControlsLocked(false);
     return;
   }
@@ -327,6 +358,9 @@ function mountIntoPlayerControls() {
     updateSplitButton();
     updatePopover();
   }
+
+  const player = rightControls.closest<HTMLElement>(".html5-video-player");
+  if (player && splitEl) popHost.attach(player, splitEl);
 }
 
 async function syncCurrentVideo() {
@@ -377,7 +411,8 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener(
   "pointerdown",
   (e) => {
-    if (popoverOpen && mountEl && !e.composedPath().includes(mountEl)) {
+    const path = e.composedPath();
+    if (popoverOpen && mountEl && !path.includes(mountEl) && !popHost.contains(path)) {
       setPopoverOpen(false);
     }
   },

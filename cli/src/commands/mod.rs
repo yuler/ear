@@ -3,6 +3,7 @@ pub mod discover;
 pub mod doctor;
 pub mod download;
 pub mod extension;
+pub mod extension_bundle;
 pub mod ffmpeg_dep;
 pub mod native_host;
 pub mod open;
