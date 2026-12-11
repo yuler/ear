@@ -18,6 +18,8 @@ struct VideoStageFeedbackOverlay: View {
     let isBoosted2x: Bool
     let hudFeedback: FullscreenHUDFeedback?
     let topInset: CGFloat
+    var leadingInset: CGFloat = 0
+    var trailingInset: CGFloat = 0
     let brandColor: Color
     let speedBoostLabel: String
 
@@ -51,7 +53,7 @@ struct VideoStageFeedbackOverlay: View {
             }
 
             if let hud = hudFeedback {
-                hudPillView(hud)
+                sideHUD(hud)
                     .transition(.opacity)
             }
         }
@@ -61,44 +63,70 @@ struct VideoStageFeedbackOverlay: View {
         .animation(.easeOut(duration: 0.12), value: hudFeedback)
     }
 
-    private func hudPillView(_ hud: FullscreenHUDFeedback) -> some View {
-        let icon: String = {
-            switch hud.side {
-            case .brightness:
-                return hud.level < 0.35 ? "sun.min.fill" : "sun.max.fill"
-            case .volume:
-                if hud.level <= 0.01 { return "speaker.slash.fill" }
-                if hud.level < 0.45 { return "speaker.wave.1.fill" }
-                return "speaker.wave.2.fill"
+    /// Brightness sits on the left edge, volume on the right, vertically centered in the visible video area.
+    private func sideHUD(_ hud: FullscreenHUDFeedback) -> some View {
+        GeometryReader { geo in
+            let safeTop = min(max(0, topInset), geo.size.height)
+            let visibleH = max(0, geo.size.height - safeTop)
+            let trackHeight = min(120, max(44, visibleH * 0.42))
+            let isBrightness = hud.side == .brightness
+
+            HStack(spacing: 0) {
+                if !isBrightness { Spacer(minLength: 0) }
+                VerticalLevelHUD(
+                    icon: Self.hudIcon(hud),
+                    level: hud.level,
+                    trackHeight: trackHeight,
+                    brandColor: brandColor
+                )
+                if isBrightness { Spacer(minLength: 0) }
             }
-        }()
-        let pct = Int((hud.level * 100).rounded())
-
-        return HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 20)
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.25))
-                    Capsule()
-                        .fill(brandColor)
-                        .frame(width: geo.size.width * CGFloat(hud.level))
-                }
-            }
-            .frame(width: 96, height: 5)
-
-            Text("\(pct)%")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 34, alignment: .trailing)
+            .padding(.leading, 24 + leadingInset)
+            .padding(.trailing, 24 + trailingInset)
+            .frame(width: geo.size.width, height: visibleH)
+            .offset(y: safeTop)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(.black.opacity(0.76), in: Capsule())
+    }
+
+    private static func hudIcon(_ hud: FullscreenHUDFeedback) -> String {
+        switch hud.side {
+        case .brightness:
+            return hud.level < 0.35 ? "sun.min.fill" : "sun.max.fill"
+        case .volume:
+            if hud.level <= 0.01 { return "speaker.slash.fill" }
+            if hud.level < 0.45 { return "speaker.wave.1.fill" }
+            return "speaker.wave.2.fill"
+        }
+    }
+}
+
+/// Vertical capsule level indicator: icon on top, track filling bottom-to-top with the brand color.
+private struct VerticalLevelHUD: View {
+    let icon: String
+    let level: Float
+    let trackHeight: CGFloat
+    let brandColor: Color
+
+    var body: some View {
+        let ratio = CGFloat(min(1, max(0, level)))
+
+        VStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 18)
+
+            ZStack(alignment: .bottom) {
+                Capsule().fill(.white.opacity(0.25))
+                Capsule()
+                    .fill(brandColor)
+                    .frame(height: trackHeight * ratio)
+            }
+            .frame(width: 6, height: trackHeight)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 12)
+        .background(.black.opacity(0.72), in: Capsule())
         .overlay(Capsule().stroke(.white.opacity(0.16), lineWidth: 0.75))
     }
 }

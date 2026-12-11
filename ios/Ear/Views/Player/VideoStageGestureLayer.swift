@@ -1,5 +1,11 @@
+import OSLog
 import SwiftUI
 import UIKit
+
+/// Debug logging for stage touches; read on device with Console.app (enable "Include Debug Messages").
+enum PlayerGestureLog {
+    static let logger = Logger(subsystem: "dev.yuler.ear", category: "player.gestures")
+}
 
 /// Reliable UIKit-backed tap / double-tap / long-press / fullscreen vertical-pan layer for the video stage.
 /// Keeping all stage touch recognizers inside one UIView avoids SwiftUI DragGesture vs UIKit tap conflicts
@@ -32,7 +38,9 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isOpaque = false
         view.isUserInteractionEnabled = true
-        view.isMultipleTouchEnabled = false
+        // Multi-touch must stay enabled: with it off, UIKit drops every touch that starts while another
+        // finger (e.g. a thumb gripping the edge of the full-bleed fullscreen stage) is still down.
+        view.isMultipleTouchEnabled = true
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
@@ -91,7 +99,17 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         return CGSize(width: max(0, width), height: max(0, height))
     }
 
-    final class StageGestureHostView: UIView {}
+    final class StageGestureHostView: UIView {
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if let touch = touches.first {
+                let loc = touch.location(in: self)
+                PlayerGestureLog.logger.debug(
+                    "stage touch began at (\(Double(loc.x)), \(Double(loc.y))) in \(Double(self.bounds.width))x\(Double(self.bounds.height))"
+                )
+            }
+            super.touchesBegan(touches, with: event)
+        }
+    }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onSingleTap: () -> Void
@@ -145,7 +163,10 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard let view = gestureRecognizer.view else { return true }
             let location = touch.location(in: view)
-            if excludedTouchFrames.contains(where: { !$0.isEmpty && $0.contains(location) }) {
+            if let frame = excludedTouchFrames.first(where: { !$0.isEmpty && $0.contains(location) }) {
+                PlayerGestureLog.logger.debug(
+                    "\(self.name(of: gestureRecognizer), privacy: .public) rejected touch at (\(Double(location.x)), \(Double(location.y))): inside control bar \(String(describing: frame), privacy: .public), bounds \(String(describing: view.bounds), privacy: .public)"
+                )
                 return false
             }
             return true
@@ -171,21 +192,37 @@ struct VideoStageGestureLayer: UIViewRepresentable {
             let location = pan.location(in: view)
             // Preserve left-edge swipe-right to dismiss / exit fullscreen.
             if location.x <= PlayerPullDownDismissMath.edgeExclusionWidth {
+                PlayerGestureLog.logger.debug("vertical pan rejected: starts in left-edge dismiss zone x=\(Double(location.x))")
                 return false
             }
             if !excludedPanFrame.isEmpty && excludedPanFrame.contains(location) {
+                PlayerGestureLog.logger.debug("vertical pan rejected: starts on seek bar")
                 return false
             }
             if excludedTouchFrames.contains(where: { !$0.isEmpty && $0.contains(location) }) {
+                PlayerGestureLog.logger.debug("vertical pan rejected: starts on a control bar")
                 return false
             }
             let velocity = pan.velocity(in: view)
-            return abs(velocity.y) >= abs(velocity.x) * 1.2
+            let isVertical = abs(velocity.y) >= abs(velocity.x) * 1.2
+            if !isVertical {
+                PlayerGestureLog.logger.debug("vertical pan rejected: mostly horizontal")
+            }
+            return isVertical
         }
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended else { return }
+            PlayerGestureLog.logger.debug("single tap recognized")
             onSingleTap()
+        }
+
+        private func name(of recognizer: UIGestureRecognizer) -> String {
+            if recognizer === singleTap { return "singleTap" }
+            if recognizer === doubleTap { return "doubleTap" }
+            if recognizer === longPress { return "longPress" }
+            if recognizer === verticalPan { return "verticalPan" }
+            return String(describing: type(of: recognizer))
         }
 
         @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
