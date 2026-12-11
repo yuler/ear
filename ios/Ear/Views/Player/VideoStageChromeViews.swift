@@ -61,29 +61,23 @@ struct VideoStageTopBar: View {
     let leadingInset: CGFloat
     let trailingInset: CGFloat
     let isFullscreen: Bool
-    let isAudioOnly: Bool
-    let hasMedia: Bool
     let hasSentences: Bool
     let isMuted: Bool
     let showSubtitles: Bool
     let sentencePause: Bool
-    let pipSupported: Bool
-    let pipPossible: Bool
-    let pipActive: Bool
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
     let copy: AppCopy
 
     let onBack: () -> Void
     let onToggleMute: () -> Void
-    let onTogglePiP: () -> Void
     let onToggleSubtitles: () -> Void
     let onToggleSentencePause: () -> Void
     let onToggleLayout: () -> Void
     let onOpenRawSubtitles: () -> Void
     let onOpenVideoInfo: () -> Void
     let onBarInteraction: () -> Void
-    let onMenuTap: () -> Void
+    let onMenuOpenChanged: (Bool) -> Void
 
     var body: some View {
         let size = Self.glassButtonSize
@@ -156,61 +150,144 @@ struct VideoStageTopBar: View {
     }
 
     private func moreOptionsMenu(size: CGFloat, standaloneGlass: Bool) -> some View {
-        Menu {
-            Button(action: onToggleMute) {
-                Label(
-                    isMuted ? copy.unmute : copy.mute,
-                    systemImage: isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill"
-                )
-            }
-
-            if !isAudioOnly && hasMedia && pipSupported {
-                Button(action: onTogglePiP) {
-                    Label(copy.pictureInPicture, systemImage: pipActive ? "pip.exit" : "pip.enter")
-                }
-                .disabled(!pipPossible && !pipActive)
-            }
-
-            if !isFullscreen {
-                Button(action: onToggleSubtitles) {
-                    Label(
-                        showSubtitles ? copy.hideSubtitles : copy.showSubtitles,
-                        systemImage: showSubtitles ? "captions.bubble.fill" : "captions.bubble"
-                    )
-                }
-            }
-
-            if hasSentences {
-                Toggle(isOn: Binding(
-                    get: { sentencePause },
-                    set: { _ in onToggleSentencePause() }
-                )) {
-                    Label(copy.sentencePause, systemImage: "text.line.last.and.arrowtriangle.forward")
-                }
-            }
-
-            Divider()
-
-            Button(action: onOpenRawSubtitles) {
-                Label(copy.rawSubtitles, systemImage: "captions.bubble")
-            }
-
-            Button(action: onOpenVideoInfo) {
-                Label(copy.videoInfo, systemImage: "info.circle")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: size, height: size)
-                .contentShape(Circle())
-                .modifier(ConditionalPlayerGlassCircle(enabled: standaloneGlass))
-        }
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                onMenuTap()
-            }
+        VideoStageMoreMenuButton(
+            size: size,
+            isFullscreen: isFullscreen,
+            hasSentences: hasSentences,
+            isMuted: isMuted,
+            showSubtitles: showSubtitles,
+            sentencePause: sentencePause,
+            copy: copy,
+            onToggleMute: onToggleMute,
+            onToggleSubtitles: onToggleSubtitles,
+            onToggleSentencePause: onToggleSentencePause,
+            onOpenRawSubtitles: onOpenRawSubtitles,
+            onOpenVideoInfo: onOpenVideoInfo,
+            onMenuOpenChanged: onMenuOpenChanged
         )
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+        .modifier(ConditionalPlayerGlassCircle(enabled: standaloneGlass))
+    }
+}
+
+/// UIKit-backed menu trigger so `willDisplayMenuFor` / `willEndFor` reliably pause and resume
+/// player control auto-hide while the more-options menu is open during playback.
+private struct VideoStageMoreMenuButton: UIViewRepresentable {
+    let size: CGFloat
+    let isFullscreen: Bool
+    let hasSentences: Bool
+    let isMuted: Bool
+    let showSubtitles: Bool
+    let sentencePause: Bool
+    let copy: AppCopy
+
+    let onToggleMute: () -> Void
+    let onToggleSubtitles: () -> Void
+    let onToggleSentencePause: () -> Void
+    let onOpenRawSubtitles: () -> Void
+    let onOpenVideoInfo: () -> Void
+    let onMenuOpenChanged: (Bool) -> Void
+
+    func makeUIView(context: Context) -> MenuTrackingButton {
+        let button = MenuTrackingButton(type: .system)
+        button.showsMenuAsPrimaryAction = true
+        button.tintColor = .white
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+        button.setImage(UIImage(systemName: "ellipsis", withConfiguration: symbolConfig), for: .normal)
+        button.onMenuOpenChanged = onMenuOpenChanged
+        button.menu = buildMenu()
+        return button
+    }
+
+    func updateUIView(_ uiView: MenuTrackingButton, context: Context) {
+        uiView.onMenuOpenChanged = onMenuOpenChanged
+        if !uiView.isMenuPresented {
+            uiView.menu = buildMenu()
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: MenuTrackingButton, context: Context) -> CGSize? {
+        CGSize(width: size, height: size)
+    }
+
+    private func buildMenu() -> UIMenu {
+        var primaryActions: [UIAction] = [
+            UIAction(
+                title: isMuted ? copy.unmute : copy.mute,
+                image: UIImage(systemName: isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+            ) { _ in
+                onToggleMute()
+            }
+        ]
+
+        if !isFullscreen {
+            primaryActions.append(
+                UIAction(
+                    title: showSubtitles ? copy.hideSubtitles : copy.showSubtitles,
+                    image: UIImage(systemName: showSubtitles ? "captions.bubble.fill" : "captions.bubble")
+                ) { _ in
+                    onToggleSubtitles()
+                }
+            )
+        }
+
+        if hasSentences {
+            primaryActions.append(
+                UIAction(
+                    title: copy.sentencePause,
+                    image: UIImage(systemName: "text.line.last.and.arrowtriangle.forward"),
+                    state: sentencePause ? .on : .off
+                ) { _ in
+                    onToggleSentencePause()
+                }
+            )
+        }
+
+        let secondarySection = UIMenu(
+            options: .displayInline,
+            children: [
+                UIAction(
+                    title: copy.rawSubtitles,
+                    image: UIImage(systemName: "captions.bubble")
+                ) { _ in
+                    onOpenRawSubtitles()
+                },
+                UIAction(
+                    title: copy.videoInfo,
+                    image: UIImage(systemName: "info.circle")
+                ) { _ in
+                    onOpenVideoInfo()
+                }
+            ]
+        )
+
+        return UIMenu(children: primaryActions + [secondarySection])
+    }
+
+    final class MenuTrackingButton: UIButton {
+        var onMenuOpenChanged: ((Bool) -> Void)?
+        private(set) var isMenuPresented = false
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction,
+            willDisplayMenuFor configuration: UIContextMenuConfiguration,
+            animator: (any UIContextMenuInteractionAnimating)?
+        ) {
+            super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+            isMenuPresented = true
+            onMenuOpenChanged?(true)
+        }
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction,
+            willEndFor configuration: UIContextMenuConfiguration,
+            animator: (any UIContextMenuInteractionAnimating)?
+        ) {
+            super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+            isMenuPresented = false
+            onMenuOpenChanged?(false)
+        }
     }
 }
 

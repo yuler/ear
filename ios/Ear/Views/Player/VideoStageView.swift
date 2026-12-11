@@ -46,7 +46,6 @@ struct VideoStageView: View {
     let onSeekBy: (Double) -> Void
     let onSetSpeedBoost: (Bool) -> Void
     let onToggleMute: () -> Void
-    let onTogglePiP: () -> Void
     let onToggleFullscreen: () -> Void
     let onToggleLayout: () -> Void
     let onToggleSubtitles: () -> Void
@@ -68,6 +67,7 @@ struct VideoStageView: View {
     @State private var topBarFrame: CGRect = .zero
     @State private var bottomBarFrame: CGRect = .zero
     @State var isScrubbing = false
+    @State var isMoreMenuOpen = false
 
     // Fullscreen brightness/volume vertical pan state
     @State var verticalControlStartLevel: Float = 0.5
@@ -225,25 +225,16 @@ struct VideoStageView: View {
                         leadingInset: leadingInset,
                         trailingInset: trailingInset,
                         isFullscreen: isFullscreen,
-                        isAudioOnly: isAudioOnly,
-                        hasMedia: mediaURL != nil,
                         hasSentences: hasSentences,
                         isMuted: isMuted,
                         showSubtitles: showSubtitles,
                         sentencePause: sentencePause,
-                        pipSupported: pipController.isSupported,
-                        pipPossible: pipController.isPossible,
-                        pipActive: pipController.isActive,
                         showLayoutToggle: showLayoutToggle,
                         layoutMode: layoutMode,
                         copy: copy,
                         onBack: isFullscreen ? onToggleFullscreen : onBack,
                         onToggleMute: {
                             onToggleMute()
-                            bumpAutoHide()
-                        },
-                        onTogglePiP: {
-                            onTogglePiP()
                             bumpAutoHide()
                         },
                         onToggleSubtitles: {
@@ -261,9 +252,14 @@ struct VideoStageView: View {
                         onOpenRawSubtitles: onOpenRawSubtitles,
                         onOpenVideoInfo: onOpenVideoInfo,
                         onBarInteraction: { bumpAutoHide() },
-                        onMenuTap: {
-                            hideTask?.cancel()
-                            controlsVisible = true
+                        onMenuOpenChanged: { open in
+                            isMoreMenuOpen = open
+                            if open {
+                                hideTask?.cancel()
+                                controlsVisible = true
+                            } else {
+                                bumpAutoHide()
+                            }
                         }
                     )
                     .background {

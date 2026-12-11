@@ -41,6 +41,7 @@ extension VideoStageView {
     /// Sets the controls state explicitly instead of toggling, so a duplicate or late tap
     /// can never flip the overlay back to the state the user just left.
     func handleStageTap() {
+        guard !isMoreMenuOpen else { return }
         let wasVisible = controlsVisible
         PlayerGestureLog.logger.debug(
             "stage tap: controlsVisible=\(wasVisible) showOverlay=\(self.showOverlay) playing=\(self.isPlaying) fullscreen=\(self.isFullscreen)"
@@ -111,7 +112,7 @@ extension VideoStageView {
 
     func bumpAutoHide() {
         controlsVisible = true
-        if isPlaying && !isScrubbing {
+        if isPlaying && !isScrubbing && !isMoreMenuOpen {
             scheduleAutoHide()
         } else {
             hideTask?.cancel()
@@ -120,12 +121,12 @@ extension VideoStageView {
 
     func scheduleAutoHide() {
         hideTask?.cancel()
-        guard !isScrubbing else { return }
+        guard !isScrubbing && !isMoreMenuOpen else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(isFullscreen ? 3.0 : 2.6))
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                if isPlaying && !isScrubbing {
+                if isPlaying && !isScrubbing && !isMoreMenuOpen {
                     controlsVisible = false
                 }
             }
