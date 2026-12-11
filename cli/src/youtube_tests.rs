@@ -15,6 +15,18 @@ fn test_extract_video_id() {
         extract_video_id("b-6XR0rflJw"),
         Some("b-6XR0rflJw".to_string())
     );
+    assert_eq!(
+        extract_video_id("https://www.youtube.com/watch?v=Jyh11qBQ66Q&t=30s"),
+        Some("Jyh11qBQ66Q".to_string())
+    );
+    assert_eq!(
+        extract_video_id("https://www.youtube.com/watch?v=wOHrMYlkk10asd"),
+        None
+    );
+    assert_eq!(
+        extract_video_id("https://www.youtube.com/watch?rev=Jyh11qBQ66Q"),
+        None
+    );
     assert_eq!(extract_video_id("not-a-url"), None);
 }
 

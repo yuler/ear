@@ -89,6 +89,8 @@ export type DownloadOptions = {
   downloadFolder?: string | null;
   /** Chosen quality ID (e.g. "1080p", "720p", "480p", "360p", "audio"). */
   qualityId?: string | null;
+  /** Re-download and overwrite even if a local media file already exists. */
+  force?: boolean;
   /** Optional abort / pause signal */
   signal?: AbortSignal;
   /** Returns true when the caller explicitly cancelled (vs paused) the download. */
@@ -115,7 +117,23 @@ export type DownloadResult = {
   audioNote: string | null;
   /** True when another client (e.g. browser extension / CLI) already holds the download lock. */
   alreadyInProgress?: boolean;
+  /** True when the video already exists in the library with a valid local media file. */
+  alreadyExists?: boolean;
 };
+
+/** Returns the existing local media path & size if `entry` is ready and non-empty on disk. */
+export async function findReadyMediaPath(
+  entry: LibraryEntry | null | undefined,
+): Promise<{ path: string; sizeBytes: number } | null> {
+  if (!entry || entry.state !== "ready") return null;
+  for (const candidate of [entry.videoPath, entry.audioPath]) {
+    if (!candidate) continue;
+    if (!(await exists(candidate).catch(() => false))) continue;
+    const size = await stat(candidate).then((s) => s.size).catch(() => 0);
+    if (size > 0) return { path: candidate, sizeBytes: size };
+  }
+  return null;
+}
 
 /**
  * Persist captions under dataDir/library/<id>/captions.json, download media
@@ -132,6 +150,12 @@ export async function downloadLesson(
   const existing = await readEntry(video.videoId).catch(() => null);
   if (isActiveExternalDownload(existing, now)) {
     return { entry: existing!, audioNote: null, alreadyInProgress: true };
+  }
+  if (!options.force) {
+    const readyMedia = await findReadyMediaPath(existing);
+    if (readyMedia) {
+      return { entry: existing!, audioNote: null, alreadyExists: true };
+    }
   }
   const watchUrl = `https://www.youtube.com/watch?v=${video.videoId}`;
 
@@ -306,11 +330,11 @@ export async function downloadLesson(
 
   // 1. Check if non-empty target file with matching quality already exists on disk in ~/Downloads
   const existingVideoSize =
-    !isAudioOnly && (await exists(targetVideoPath))
+    !options.force && !isAudioOnly && (await exists(targetVideoPath))
       ? await stat(targetVideoPath).then((s) => s.size).catch(() => 0)
       : 0;
   const existingAudioSize =
-    isAudioOnly && (await exists(targetAudioPath))
+    !options.force && isAudioOnly && (await exists(targetAudioPath))
       ? await stat(targetAudioPath).then((s) => s.size).catch(() => 0)
       : 0;
   const sameQuality = !existing?.quality || existing.quality === qualityLabel;
@@ -332,6 +356,7 @@ export async function downloadLesson(
           ? null
           : (chosenQuality?.videoUrl ?? video.videoUrl ?? null),
         audioUrl: chosenQuality?.audioUrl ?? video.audioUrl ?? null,
+        force: Boolean(options.force),
         source: "desktop",
         signal: options.signal,
         onProgress: (ev: DownloadProgressEvent) => {

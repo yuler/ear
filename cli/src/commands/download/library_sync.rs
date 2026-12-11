@@ -184,6 +184,51 @@ impl LibraryEntrySync {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct ExistingReadyMedia {
+    pub entry: LibraryEntrySync,
+    pub media_path: PathBuf,
+    pub size_bytes: u64,
+}
+
+pub fn load_entry(library_dir: &Path, video_id: &str) -> Option<LibraryEntrySync> {
+    let path = LibraryEntrySync::entry_file(library_dir, video_id);
+    let content = fs::read_to_string(&path).ok()?;
+    serde_json::from_str::<LibraryEntrySync>(&content).ok()
+}
+
+pub fn find_existing_ready_media(
+    library_dir: &Path,
+    video_id: &str,
+) -> Option<ExistingReadyMedia> {
+    let entry = load_entry(library_dir, video_id)?;
+    if entry.state != "ready" {
+        return None;
+    }
+    let found = [entry.video_path.as_deref(), entry.audio_path.as_deref()]
+        .into_iter()
+        .flatten()
+        .find_map(|candidate| {
+            let trimmed = candidate.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            let p = PathBuf::from(trimmed);
+            let meta = fs::metadata(&p).ok()?;
+            if meta.is_file() && meta.len() > 0 {
+                Some((p, meta.len()))
+            } else {
+                None
+            }
+        });
+    let (media_path, size_bytes) = found?;
+    Some(ExistingReadyMedia {
+        entry,
+        media_path,
+        size_bytes,
+    })
+}
+
 pub fn append_to_archive(library_dir: &Path, video_id: &str, media_path: Option<&str>, captions_path: Option<&str>) {
     let archive_path = library_dir.join("archive.jsonl");
     let record = json!({

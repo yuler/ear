@@ -191,6 +191,10 @@ pub struct DownloadArgs {
     #[arg(long)]
     pub no_captions: bool,
 
+    /// Re-download and overwrite even if the video already exists locally
+    #[arg(short = 'f', long)]
+    pub force: bool,
+
     /// Override the Ear library directory for metadata sync
     #[arg(long)]
     pub library_dir: Option<PathBuf>,

@@ -92,17 +92,20 @@ export function extractVideoId(input: string): string | null {
   try {
     const url = new URL(raw);
     if (url.hostname === "youtu.be") {
-      const id = url.pathname.replace(/^\//, "").slice(0, 11);
-      return /^[\w-]{11}$/.test(id) ? id : null;
+      const seg = url.pathname.replace(/^\//, "").split("/")[0] ?? "";
+      return /^[\w-]{11}$/.test(seg) ? seg : null;
     }
-    const v = url.searchParams.get("v");
-    if (v && /^[\w-]{11}$/.test(v)) return v;
-    const embed = url.pathname.match(/\/(?:embed|shorts|live)\/([\w-]{11})/);
+    if (url.searchParams.has("v")) {
+      const v = url.searchParams.get("v") ?? "";
+      return /^[\w-]{11}$/.test(v) ? v : null;
+    }
+    const embed = url.pathname.match(/\/(?:embed|shorts|live)\/([\w-]{11})(?:\/|$)/);
     if (embed) return embed[1]!;
+    return null;
   } catch {
     // not a URL
   }
-  const loose = raw.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/);
+  const loose = raw.match(/(?:(?:^|[?&])v=|youtu\.be\/|\/(?:embed|shorts|live)\/)([\w-]{11})(?:$|[&?#/])/);
   return loose ? loose[1]! : null;
 }
 

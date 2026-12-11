@@ -23,6 +23,9 @@ describe("YouTube URL detection", () => {
     expect(extractYouTubeVideoId("https://m.youtube.com/watch?v=9bZkp7q19f0&t=42s")).toBe("9bZkp7q19f0");
     expect(extractYouTubeVideoId("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe("dQw4w9WgXcQ");
     expect(extractYouTubeVideoId("https://www.youtube.com/live/dQw4w9WgXcQ?feature=share")).toBe("dQw4w9WgXcQ");
+    expect(extractYouTubeVideoId("https://www.youtube.com/watch?v=wOHrMYlkk10asd")).toBeNull();
+    expect(extractYouTubeVideoId("https://www.youtube.com/shorts/wOHrMYlkk10asd")).toBeNull();
+    expect(extractYouTubeVideoId("https://www.youtube.com/live/wOHrMYlkk10asd")).toBeNull();
     expect(extractYouTubeVideoId("https://www.youtube.com/")).toBeNull();
     expect(extractYouTubeVideoId("https://example.com/watch?v=9bZkp7q19f0")).toBeNull();
   });

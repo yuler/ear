@@ -36,6 +36,8 @@ export type DownloadRequest = {
   parsed?: ParsedVideo | null;
   /** The video's language, to pick its subtitle track (Discover's). */
   language?: string | null;
+  /** Re-download and overwrite even if already present in the library. */
+  force?: boolean;
 };
 
 function delay(ms: number): Promise<void> {
@@ -115,6 +117,7 @@ export function createDownloadController(deps: {
     lesson: LoadedLesson,
     qualityId: string,
     existingCtrl?: AbortController,
+    force = false,
   ) => {
     const vid = lesson.video.videoId;
     if (cancelled.has(vid)) return;
@@ -125,10 +128,11 @@ export function createDownloadController(deps: {
     });
     const ctrl = existingCtrl ?? new AbortController();
     controllers.set(vid, ctrl);
-    const { entry, audioNote, alreadyInProgress } = await downloadLesson(lesson, {
+    const { entry, audioNote, alreadyInProgress, alreadyExists } = await downloadLesson(lesson, {
       fetchImpl: hostFetch,
       downloadFolder: settings().downloadFolder,
       qualityId,
+      force,
       signal: ctrl.signal,
       isCancelled: () => cancelled.has(vid),
       onProgress: (prog) => {
@@ -139,7 +143,7 @@ export function createDownloadController(deps: {
     if (controllers.get(vid) === ctrl) controllers.delete(vid);
     if (cancelled.has(vid)) return;
 
-    if (alreadyInProgress) {
+    if (alreadyInProgress || alreadyExists) {
       setTask(vid, null);
       await refresh();
       return;
@@ -217,6 +221,19 @@ export function createDownloadController(deps: {
     if (activeExternal) {
       return refresh();
     }
+    if (!req.force) {
+      const readyEntry = deps
+        .savedEntries()
+        .find(
+          (e) =>
+            e.videoId === req.videoId &&
+            e.state === "ready" &&
+            Boolean(e.videoPath || e.audioPath),
+        );
+      if (readyEntry) {
+        return refresh();
+      }
+    }
     cancelled.delete(req.videoId);
     return guarded(req.videoId, async () => {
       const ctrl = new AbortController();
@@ -239,7 +256,7 @@ export function createDownloadController(deps: {
       });
       const lesson = await resolveLesson(req);
       if (cancelled.has(req.videoId) || ctrl.signal.aborted) return;
-      await runDownload(lesson, req.qualityId, ctrl);
+      await runDownload(lesson, req.qualityId, ctrl, Boolean(req.force));
     });
   };
 

@@ -49,6 +49,7 @@ export interface PopoverCallbacks {
   onSelectTrack: (trackId: string) => void;
   onToggleRemember: (checked: boolean) => void;
   onDownload: () => void;
+  onRedownload?: () => void;
   onRetryConnect: () => void;
   onRefresh: () => void;
 }
@@ -102,15 +103,27 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
       ? `${formatBytes(dl.downloadedBytes)} / ${formatBytes(dl.totalBytes)}`
       : formatBytes(dl.downloadedBytes);
     const eta = formatEta(dl.etaSeconds);
+    const heading =
+      dl.status === "done"
+        ? dl.alreadyExists
+          ? "已在 Ear 本地库"
+          : "下载已完成"
+        : "正在调用 ear download";
+    const bannerText =
+      dl.status === "done"
+        ? dl.alreadyExists
+          ? "✓ 本地库已存在该视频"
+          : "✓ 已写入 Ear 桌面端本地库"
+        : "✓ 完成后自动写入 Ear 本地库";
     container.innerHTML = `
       <div class="pop-head">
         <div class="pop-head-l">
           ${EAR_BRAND_LOGO_SVG}
-          <span class="pop-head-title">${dl.status === "done" ? "下载已完成" : "正在调用 ear download"}</span>
+          <span class="pop-head-title">${heading}</span>
           ${devBadge}
           <span class="badge-mono">${esc(dl.quality)}${dl.captionTrack ? ` · ${esc(dl.captionTrack)}` : ""}</span>
         </div>
-        <span class="badge-cli">${dl.status === "done" ? "✓ 完成" : `${pct}%`}</span>
+        <span class="badge-cli">${dl.status === "done" ? "✓ 已在库中" : `${pct}%`}</span>
       </div>
       <div class="prog-track"><i style="width:${pct}%"></i></div>
       <div class="prog-meta">
@@ -118,10 +131,17 @@ export function renderPopover(container: HTMLElement, model: PopoverModel, cb: P
         <span>${esc(eta)}</span>
       </div>
       <div class="done-banner">
-        <span class="done-banner-text">${dl.status === "done" ? "✓ 已写入 Ear 桌面端本地库" : "✓ 完成后自动写入 Ear 本地库"}</span>
-        <span class="badge-mono" title="library/${esc(model.videoId)}">library/${esc(model.videoId)}</span>
+        <span class="done-banner-text">${bannerText}</span>
+        ${
+          dl.status === "done" && cb.onRedownload
+            ? `<button class="refresh-btn" data-act="redownload" title="强制重新下载并覆盖本地文件">↻ 重新下载</button>`
+            : `<span class="badge-mono" title="library/${esc(model.videoId)}">library/${esc(model.videoId)}</span>`
+        }
       </div>
     `;
+    if (dl.status === "done" && cb.onRedownload) {
+      container.querySelector('[data-act="redownload"]')?.addEventListener("click", () => cb.onRedownload?.());
+    }
     return;
   }
 

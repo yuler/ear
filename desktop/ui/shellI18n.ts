@@ -33,6 +33,11 @@ export interface ShellMessages {
   moreSubtitles: (n: number) => string;
   fewerSubtitles: string;
   download: string;
+  redownload: string;
+  alreadyInLibrary: string;
+  alreadyDownloading: string;
+  returnToPlay: string;
+  returnToDownload: string;
   dismiss: string;
 
   // Library
@@ -132,6 +137,11 @@ const EN: ShellMessages = {
   moreSubtitles: (n) => `+${n} more`,
   fewerSubtitles: "Less",
   download: "Download",
+  redownload: "Re-download",
+  alreadyInLibrary: "In library",
+  alreadyDownloading: "Downloading",
+  returnToPlay: "Return ↵ to play",
+  returnToDownload: "Return ↵ to download",
   dismiss: "Dismiss",
 
   libraryEmpty: "Your library is empty",
@@ -228,6 +238,11 @@ const ZH: ShellMessages = {
   moreSubtitles: (n) => `+${n} 更多`,
   fewerSubtitles: "收起",
   download: "下载",
+  redownload: "重新下载",
+  alreadyInLibrary: "已在媒体库",
+  alreadyDownloading: "正在下载中",
+  returnToPlay: "按 Return ↵ 播放",
+  returnToDownload: "按 Return ↵ 下载",
   dismiss: "关闭",
 
   libraryEmpty: "媒体库还是空的",

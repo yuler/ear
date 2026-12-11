@@ -7,8 +7,9 @@ pub mod transfer;
 use crate::cli::DownloadArgs;
 use crate::commands::download::checkpoint::PartCheckpoint;
 use crate::commands::download::library_sync::{
-    fetch_and_save_captions, get_default_downloads_dir, get_library_dir, sync_entry_error,
-    sync_entry_paused, sync_entry_progress, sync_entry_ready, LibraryEntrySync, ReadyEntryParams,
+    fetch_and_save_captions, find_existing_ready_media, get_default_downloads_dir, get_library_dir,
+    sync_entry_error, sync_entry_paused, sync_entry_progress, sync_entry_ready, LibraryEntrySync,
+    ReadyEntryParams,
 };
 use crate::commands::download::lock::{DownloadLock, DownloadLockError};
 use crate::commands::download::source::{fallback_yt_dlp, refresh_stream_url, resolve_streams};
@@ -134,6 +135,55 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
         library_dir_override.or_else(get_library_dir)
     };
 
+    if !args.force {
+        let existing_hit = if let Some(ref lib_dir) = library_dir {
+            if !video_id.is_empty() {
+                find_existing_ready_media(lib_dir, &video_id).map(|m| {
+                    (
+                        m.media_path,
+                        m.size_bytes,
+                        m.entry.video_width,
+                        m.entry.video_height,
+                        m.entry.quality,
+                    )
+                })
+            } else {
+                None
+            }
+        } else if let Ok(meta) = fs::metadata(&output_path) {
+            if meta.is_file() && meta.len() > 0 {
+                Some((output_path.clone(), meta.len(), None, None, None))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        if let Some((existing_path, existing_size, width, height, existing_quality)) = existing_hit {
+            if as_json {
+                emit_json(json!({
+                    "v": 1,
+                    "type": "done",
+                    "alreadyExists": true,
+                    "percent": 100.0,
+                    "path": existing_path.to_string_lossy(),
+                    "sizeBytes": existing_size,
+                    "videoWidth": width,
+                    "videoHeight": height,
+                    "quality": existing_quality
+                }));
+            } else {
+                println!(
+                    "Already downloaded: {} ({}) — use --force to re-download",
+                    existing_path.display(),
+                    format_human_bytes(existing_size)
+                );
+            }
+            return Ok(());
+        }
+    }
+
     let resolved = resolve_streams(&video_id, &quality);
     let video_title = resolved.video_title;
     if video_url.is_none() {
@@ -209,6 +259,12 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
     let video_part = output_path.with_extension("video.part");
     let audio_part = output_path.with_extension("audio.part");
     let mux_part = output_path.with_extension(format!("mux.{}.mp4", std::process::id()));
+    if args.force {
+        let _ = fs::remove_file(&video_part);
+        let _ = fs::remove_file(&audio_part);
+        PartCheckpoint::cleanup(&video_part);
+        PartCheckpoint::cleanup(&audio_part);
+    }
 
     let global_downloaded = Arc::new(AtomicU64::new(0));
     let failed = Arc::new(AtomicBool::new(false));
@@ -628,6 +684,7 @@ mod tests {
             concurrency: 4,
             caption_track: None,
             no_captions: false,
+            force: false,
             library_dir: None,
             no_library_sync: false,
             video_url: None,
@@ -701,5 +758,52 @@ mod tests {
         // Lock removed on drop
         assert!(!lock_path.exists());
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_skips_when_already_downloaded_in_library() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ear_dedup_ready_{}",
+            crate::commands::download::library_sync::now_millis()
+        ));
+        fs::create_dir_all(&temp_dir).unwrap();
+        let existing_media = temp_dir.join("dQw4w9WgXcQ.mp4");
+        fs::write(&existing_media, b"existing-video-bytes").unwrap();
+
+        sync_entry_ready(ReadyEntryParams {
+            library_dir: &temp_dir,
+            video_id: "dQw4w9WgXcQ",
+            title: "Existing Video",
+            quality: "720p",
+            thumbnail_url: None,
+            source: Some("cli"),
+            final_media_path: &existing_media,
+            captions_path: None,
+            final_size: 20,
+            is_audio: false,
+            video_dimensions: Some((1280, 720)),
+        });
+
+        let mut args = sample_args("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+        args.library_dir = Some(temp_dir.clone());
+        args.output = Some(temp_dir.join("other.mp4"));
+        args.quality = crate::cli::QualityArg::Q360p;
+        run(&args, true).expect("already-downloaded video should succeed idempotently");
+
+        // Existing file untouched and no new file created.
+        assert_eq!(fs::read(&existing_media).unwrap(), b"existing-video-bytes");
+        assert!(!temp_dir.join("other.mp4").exists());
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_rejects_overlong_video_id_url() {
+        let args = sample_args("https://www.youtube.com/watch?v=wOHrMYlkk10asd");
+        let err = run(&args, true).expect_err("overlong video ID must be rejected");
+        assert!(
+            err.contains("Invalid video ID"),
+            "unexpected error message: {err}"
+        );
     }
 }

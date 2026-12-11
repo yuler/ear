@@ -395,3 +395,57 @@ test("cancelling a download during parsing never resurrects the task or reports 
     setEarSpawnHook(null);
   }
 });
+
+test("start skips already-ready entries unless force is true", async () => {
+  const savedEntries = signal<LibraryEntry[]>([
+    {
+      videoId: "dQw4w9WgXcQ",
+      url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      title: "Already Downloaded",
+      thumbnailUrl: "",
+      site: "YouTube",
+      state: "ready",
+      captionsPath: null,
+      videoPath: "/downloads/dQw4w9WgXcQ.mp4",
+      audioPath: null,
+      videoUrl: null,
+      audioUrl: null,
+      audioMimeType: null,
+      durationMs: 1000,
+      quality: "720p",
+      subtitleLabel: null,
+      subtitleIsAuto: false,
+      note: null,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+  ]);
+  const spawned: string[] = [];
+  setEarSpawnHook((_bin, args) => {
+    spawned.push(args[0] ?? "");
+    return { on() { return this; } };
+  });
+  try {
+    const ctrl = createDownloadController({
+      savedEntries,
+      onError: () => {},
+    });
+    await ctrl.start({
+      videoId: "dQw4w9WgXcQ",
+      url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      title: "Already Downloaded",
+      qualityId: "360p",
+    });
+    expect(spawned).toEqual([]);
+    expect(ctrl.list().length).toBe(0);
+  } finally {
+    setEarSpawnHook(null);
+  }
+});
+
+test("buildVideoPreview rejects overlong invalid YouTube video IDs", () => {
+  expect(buildVideoPreview("https://www.youtube.com/watch?v=wOHrMYlkk10asd", "input")).toBeNull();
+  expect(buildVideoPreview("https://www.youtube.com/watch?v=wOHrMYlkk10&t=12s", "input")?.videoId).toBe(
+    "wOHrMYlkk10",
+  );
+});

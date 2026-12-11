@@ -42,6 +42,7 @@ export interface DownloadState {
   captionTrack: string | null;
   message?: string;
   outputPath?: string;
+  alreadyExists?: boolean;
 }
 
 export interface UserDefaults {
@@ -61,7 +62,7 @@ export function extractYouTubeVideoId(urlStr: string | undefined | null): string
       const v = url.searchParams.get("v");
       return v && /^[A-Za-z0-9_-]{11}$/.test(v) ? v : null;
     }
-    const match = url.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})/);
+    const match = url.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})(?:\/|$)/);
     return match ? match[1] : null;
   } catch {
     return null;
@@ -79,7 +80,7 @@ export function isWatchOrLiveUrl(urlStr: string | undefined | null): boolean {
     if (url.pathname === "/watch") {
       return extractYouTubeVideoId(urlStr) !== null;
     }
-    return /^\/live\/[A-Za-z0-9_-]{11}/.test(url.pathname);
+    return /^\/live\/[A-Za-z0-9_-]{11}(?:\/|$)/.test(url.pathname);
   } catch {
     return false;
   }

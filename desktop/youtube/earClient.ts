@@ -28,6 +28,7 @@ export type EarDownloadParams = {
   libraryDir?: string | null;
   noLibrarySync?: boolean;
   noCaptions?: boolean;
+  force?: boolean;
   source?: "desktop" | "extension" | "cli";
   signal?: AbortSignal;
   onProgress?: (ev: DownloadProgressEvent) => void;
@@ -480,6 +481,7 @@ export async function earDownload(
   if (noLibrarySync) args.push("--no-library-sync");
   const noCaptions = params.noCaptions ?? true;
   if (noCaptions) args.push("--no-captions");
+  if (params.force) args.push("--force");
   const source = params.source ?? "desktop";
   args.push("--source", source);
 

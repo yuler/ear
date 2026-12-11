@@ -198,6 +198,9 @@ function updatePopover() {
     onDownload: () => {
       void triggerDownload(false);
     },
+    onRedownload: () => {
+      void triggerDownload(false, true);
+    },
     onRetryConnect: () => {
       void checkConnectionAndParse();
     },
@@ -255,7 +258,7 @@ async function checkConnectionAndParse(force = false) {
   updatePopover();
 }
 
-async function triggerDownload(quickMode: boolean) {
+async function triggerDownload(quickMode: boolean, force = false) {
   if (!currentVideoId) return;
   const ping = await ext.runtime.sendMessage({ type: "cli:ping" }).catch(() => ({ connected: false }));
   if (!ping?.connected) {
@@ -282,6 +285,7 @@ async function triggerDownload(quickMode: boolean) {
       title: parsedVideo?.title || getPageTitle(),
       quality,
       captionTrack,
+      force,
     })
     .catch(() => ({ ok: false, disconnected: true }));
 

@@ -1,4 +1,7 @@
-use crate::commands::download::library_sync::get_library_dir;
+use crate::commands::download::library_sync::{
+    find_existing_ready_media, get_library_dir, load_entry, now_millis,
+};
+use crate::youtube::extract_video_id;
 use serde_json::{json, Value};
 use std::env;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -70,6 +73,64 @@ fn dev_isolated(lib: PathBuf, explicit: bool, dev: bool) -> PathBuf {
         Some(data_dir) => data_dir.join("dev").join("library"),
         None => lib,
     }
+}
+
+const EXTERNAL_DOWNLOAD_FRESH_MS: u64 = 10_000;
+
+fn handle_check(req_id: &str, raw_target: &str, library_dir: Option<&PathBuf>) -> Value {
+    let video_id = extract_video_id(raw_target).unwrap_or_default();
+    if video_id.is_empty() {
+        return json!({
+            "id": req_id,
+            "type": "status",
+            "videoId": "",
+            "exists": false,
+            "status": "none",
+        });
+    }
+    if let Some(lib_dir) = library_dir {
+        if let Some(existing) = find_existing_ready_media(lib_dir, &video_id) {
+            return json!({
+                "id": req_id,
+                "type": "status",
+                "videoId": video_id,
+                "exists": true,
+                "status": "ready",
+                "title": existing.entry.title,
+                "quality": existing.entry.quality,
+                "path": existing.media_path.to_string_lossy(),
+                "sizeBytes": existing.size_bytes,
+                "percent": 100,
+            });
+        }
+        if let Some(entry) = load_entry(lib_dir, &video_id) {
+            if entry.state == "downloading"
+                && now_millis().saturating_sub(entry.updated_at) < EXTERNAL_DOWNLOAD_FRESH_MS
+            {
+                return json!({
+                    "id": req_id,
+                    "type": "status",
+                    "videoId": video_id,
+                    "exists": false,
+                    "status": "downloading",
+                    "title": entry.title,
+                    "quality": entry.quality,
+                    "percent": entry.percent.unwrap_or(0.0),
+                    "downloadedBytes": entry.downloaded_bytes.unwrap_or(0),
+                    "totalBytes": entry.size_bytes.unwrap_or(0),
+                    "speedBps": entry.speed_bps.unwrap_or(0),
+                    "etaSeconds": entry.eta_seconds,
+                });
+            }
+        }
+    }
+    json!({
+        "id": req_id,
+        "type": "status",
+        "videoId": video_id,
+        "exists": false,
+        "status": "none",
+    })
 }
 
 fn handle_ping(req_id: &str) -> Value {
@@ -166,6 +227,15 @@ pub fn run() -> Result<(), String> {
             "ping" => {
                 send_locked(&out, handle_ping(&req_id));
             }
+            "check" => {
+                let target = msg
+                    .get("videoId")
+                    .or_else(|| msg.get("url"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let lib = native_library_dir();
+                send_locked(&out, handle_check(&req_id, target, lib.as_ref()));
+            }
             "parse" => {
                 let target = msg
                     .get("url")
@@ -204,6 +274,10 @@ pub fn run() -> Result<(), String> {
                     .and_then(|v| v.as_str())
                     .filter(|s| !s.is_empty())
                     .map(|s| s.to_string());
+                let force = msg
+                    .get("force")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
 
                 if target.is_empty() {
                     send_locked(
@@ -220,6 +294,9 @@ pub fn run() -> Result<(), String> {
                         "--source".into(),
                         "extension".into(),
                     ];
+                    if force {
+                        sub_args.push("--force".into());
+                    }
                     if let Some(track) = caption_track {
                         sub_args.push("--caption-track".into());
                         sub_args.push(track);
@@ -283,5 +360,43 @@ mod tests {
         assert_eq!(pong["id"], "abc");
         assert_eq!(pong["type"], "pong");
         assert!(pong["version"].is_string());
+    }
+
+    #[test]
+    fn check_reports_ready_only_when_media_exists() {
+        use crate::commands::download::library_sync::{sync_entry_ready, ReadyEntryParams};
+        use std::fs;
+
+        let temp_dir = std::env::temp_dir().join(format!("ear_nh_check_{}", now_millis()));
+        fs::create_dir_all(&temp_dir).unwrap();
+        let media = temp_dir.join("dQw4w9WgXcQ.mp4");
+        fs::write(&media, b"mp4data").unwrap();
+
+        sync_entry_ready(ReadyEntryParams {
+            library_dir: &temp_dir,
+            video_id: "dQw4w9WgXcQ",
+            title: "Demo",
+            quality: "720p",
+            thumbnail_url: None,
+            source: Some("cli"),
+            final_media_path: &media,
+            captions_path: None,
+            final_size: 7,
+            is_audio: false,
+            video_dimensions: Some((1280, 720)),
+        });
+
+        let ready = handle_check("r1", "dQw4w9WgXcQ", Some(&temp_dir));
+        assert_eq!(ready["exists"], true);
+        assert_eq!(ready["status"], "ready");
+        assert_eq!(ready["quality"], "720p");
+
+        // Removing the local file must allow re-download.
+        fs::remove_file(&media).unwrap();
+        let missing = handle_check("r2", "dQw4w9WgXcQ", Some(&temp_dir));
+        assert_eq!(missing["exists"], false);
+        assert_eq!(missing["status"], "none");
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }
