@@ -8,6 +8,7 @@ import {
 } from "../shared/protocol";
 import { EAR_BRAND_LOGO_SVG, renderPopover } from "../content/popover";
 import { POPUP_STYLES } from "../content/styles";
+import { renderInfoFooterHtml, renderTaskListHtml } from "./taskList";
 
 const styleEl = document.createElement("style");
 styleEl.textContent = POPUP_STYLES;
@@ -19,35 +20,118 @@ let videoId: string | null = null;
 let tabUrl = "";
 let pageTitle = "";
 let cliConnected = true;
+let cliVersion = "";
 let cliIsDev = false;
+let cliLibraryDir: string | null = null;
 let parsing = false;
-const extIsDev = (ext.runtime.getManifest?.()?.version || "0.0.0") === "0.0.0";
+const extVersion = ext.runtime.getManifest?.()?.version || "0.0.0";
+const extIsDev = extVersion === "0.0.0";
 let parsed: ParsedVideo | null = null;
 let parseError: string | null = null;
 let selectedQuality = "720p";
 let selectedTrack: string | null = null;
 let rememberDefault = true;
-let download: DownloadState | null = null;
+const downloads = new Map<string, DownloadState>();
+
+function esc(s: string): string {
+  return s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function bindTaskListEvents(root: ParentNode) {
+  root.querySelector('[data-act="clear-finished"]')?.addEventListener("click", () => {
+    void clearFinishedDownloads();
+  });
+  root.querySelectorAll<HTMLElement>(".task-item.is-clickable[data-task-vid]").forEach((el) => {
+    const vid = el.dataset.taskVid;
+    if (!vid) return;
+    const open = () => void jumpToVideo(vid);
+    el.addEventListener("click", open);
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        open();
+      }
+    });
+  });
+}
+
+async function jumpToVideo(targetVideoId: string) {
+  const tabs: Array<{ id?: number; windowId?: number; url?: string }> = await new Promise((resolve) =>
+    ext.tabs.query({ url: ["https://www.youtube.com/*", "https://m.youtube.com/*"] }, resolve),
+  );
+  const match = tabs?.find((t) => t.id != null && extractYouTubeVideoId(t.url) === targetVideoId);
+  if (match?.id != null) {
+    ext.tabs.update(match.id, { active: true });
+    if (match.windowId != null) {
+      ext.windows?.update?.(match.windowId, { focused: true });
+    }
+  } else {
+    ext.tabs.create({ url: `https://www.youtube.com/watch?v=${targetVideoId}` });
+  }
+  window.close();
+}
+
+async function clearFinishedDownloads() {
+  const res = await ext.runtime.sendMessage({ type: "downloads:clearFinished" }).catch(() => null);
+  if (Array.isArray(res?.downloads)) {
+    downloads.clear();
+    for (const dl of res.downloads as DownloadState[]) {
+      downloads.set(dl.videoId, dl);
+    }
+  }
+  render();
+}
 
 function render() {
+  const allDownloads = Array.from(downloads.values());
+  const currentDownload = videoId ? downloads.get(videoId) ?? null : null;
+  const devBadge = extIsDev ? `<span class="badge-dev">DEV</span>` : "";
+  const cliStatus = cliConnected
+    ? cliIsDev
+      ? "● CLI 已连接 · DEV"
+      : "● CLI 已连接"
+    : "● 未连接 CLI";
+  const footerHtml = renderInfoFooterHtml({
+    extVersion,
+    extIsDev,
+    cliConnected,
+    cliVersion,
+    cliIsDev,
+    libraryDir: cliLibraryDir,
+  });
+
   if (!videoId) {
-    const devBadge = extIsDev ? `<span class="badge-dev">DEV</span>` : "";
-    const cliStatus = cliConnected
-      ? (cliIsDev ? "● CLI 已连接 · DEV" : "● CLI 已连接")
-      : "● 未连接 CLI";
-    app.innerHTML = `
-      <div class="pop-head">
-        <div class="pop-head-l">${EAR_BRAND_LOGO_SVG}<span class="pop-head-title">Ear 浏览器插件</span>${devBadge}</div>
-        <span class="badge-cli ${cliConnected ? "" : "warn"}">${cliStatus}</span>
-      </div>
-      <div class="empty">
-        <div>打开任意 YouTube 视频页（<span class="badge-mono">/watch</span>、<span class="badge-mono">/live</span> 或 <span class="badge-mono">/shorts</span>），图标会自动亮起并支持一键下载到 Ear 本地库。</div>
+    const taskHtml = renderTaskListHtml(allDownloads, null, false);
+    const bodyHtml = taskHtml
+      ? `
+        ${taskHtml}
         ${
           !cliConnected
             ? `<div class="cmd-box"><span>ear extension install</span><button class="copy-btn" id="copy-cmd">复制</button></div>`
             : ""
         }
+      `
+      : `
+        <div class="empty">
+          <div>打开任意 YouTube 视频页（<span class="badge-mono">/watch</span>、<span class="badge-mono">/live</span> 或 <span class="badge-mono">/shorts</span>），图标会自动亮起并支持一键下载到 Ear 本地库。</div>
+          ${
+            !cliConnected
+              ? `<div class="cmd-box"><span>ear extension install</span><button class="copy-btn" id="copy-cmd">复制</button></div>`
+              : ""
+          }
+        </div>
+      `;
+    app.innerHTML = `
+      <div class="pop-head">
+        <div class="pop-head-l">${EAR_BRAND_LOGO_SVG}<span class="pop-head-title">Ear 浏览器插件</span>${devBadge}</div>
+        <span class="badge-cli ${cliConnected ? "" : "warn"}">${cliStatus}</span>
       </div>
+      ${bodyHtml}
+      ${footerHtml}
     `;
     document.getElementById("copy-cmd")?.addEventListener("click", (e) => {
       const btn = e.currentTarget as HTMLButtonElement;
@@ -56,11 +140,38 @@ function render() {
         setTimeout(() => (btn.textContent = "复制"), 1500);
       });
     });
+    bindTaskListEvents(app);
     return;
   }
 
+  // On a YouTube video page where the current video is already downloading or done:
+  // merge it into the unified task list, pinned at the top with a left highlight bar.
+  if (cliConnected && currentDownload && (currentDownload.status === "downloading" || currentDownload.status === "done")) {
+    app.innerHTML = `
+      <div class="pop-head">
+        <div class="pop-head-l">
+          ${EAR_BRAND_LOGO_SVG}
+          <span class="pop-head-title">YouTube 当前页</span>
+          ${devBadge}
+          <span class="badge-mono">${esc(videoId)}</span>
+        </div>
+        <span class="badge-cli">${cliStatus}</span>
+      </div>
+      ${renderTaskListHtml(allDownloads, videoId, false)}
+      ${footerHtml}
+    `;
+    bindTaskListEvents(app);
+    return;
+  }
+
+  // Otherwise render the current video form (or CLI disconnected view) on top,
+  // with any background tasks below, and the version/info footer at the bottom.
+  app.innerHTML = `<div id="pop-main"></div><div id="pop-extra"></div>`;
+  const mainEl = document.getElementById("pop-main")!;
+  const extraEl = document.getElementById("pop-extra")!;
+
   renderPopover(
-    app,
+    mainEl,
     {
       videoId,
       pageTitle,
@@ -73,7 +184,7 @@ function render() {
       selectedQuality,
       selectedTrack,
       rememberDefault,
-      download,
+      download: currentDownload,
     },
     {
       onSelectQuality: (q) => {
@@ -98,6 +209,9 @@ function render() {
       },
     },
   );
+
+  extraEl.innerHTML = `${renderTaskListHtml(allDownloads, videoId, true)}${footerHtml}`;
+  bindTaskListEvents(extraEl);
 }
 
 async function startDownload() {
@@ -109,6 +223,7 @@ async function startDownload() {
     .sendMessage({
       type: "video:download",
       videoId,
+      title: parsed?.title || pageTitle || videoId,
       quality: selectedQuality,
       captionTrack: selectedTrack,
     })
@@ -117,7 +232,8 @@ async function startDownload() {
   if (res?.disconnected) {
     cliConnected = false;
   } else if (res?.state) {
-    download = res.state as DownloadState;
+    const st = res.state as DownloadState;
+    downloads.set(st.videoId, st);
   }
   render();
 }
@@ -170,14 +286,19 @@ async function bootstrap() {
 
   const ping = await ext.runtime.sendMessage({ type: "cli:ping" }).catch(() => ({ connected: false }));
   cliConnected = Boolean(ping?.connected);
+  cliVersion = typeof ping?.version === "string" ? ping.version : "";
   cliIsDev = Boolean(ping?.isDev);
+  cliLibraryDir = typeof ping?.libraryDir === "string" ? ping.libraryDir : null;
 
-  if (videoId) {
-    const state = await ext.runtime
-      .sendMessage({ type: "video:state", videoId })
-      .catch(() => null);
-    if (state?.parsed) parsed = state.parsed;
-    if (state?.download) download = state.download;
+  const state = await ext.runtime
+    .sendMessage({ type: "video:state", videoId })
+    .catch(() => null);
+  if (state?.parsed) parsed = state.parsed;
+  if (Array.isArray(state?.downloads)) {
+    downloads.clear();
+    for (const dl of state.downloads as DownloadState[]) {
+      downloads.set(dl.videoId, dl);
+    }
   }
   render();
 
@@ -188,8 +309,14 @@ async function bootstrap() {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ext.runtime.onMessage.addListener((msg: any) => {
-  if (msg?.type === "download:update" && msg.state?.videoId === videoId) {
-    download = msg.state as DownloadState;
+  if (msg?.type === "download:update" && msg.state?.videoId) {
+    downloads.set(msg.state.videoId, msg.state as DownloadState);
+    render();
+  } else if (msg?.type === "downloads:sync" && Array.isArray(msg.downloads)) {
+    downloads.clear();
+    for (const dl of msg.downloads as DownloadState[]) {
+      downloads.set(dl.videoId, dl);
+    }
     render();
   }
 });

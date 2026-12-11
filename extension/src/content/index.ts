@@ -276,7 +276,13 @@ async function triggerDownload(quickMode: boolean) {
   }
 
   const res = await ext.runtime
-    .sendMessage({ type: "video:download", videoId: currentVideoId, quality, captionTrack })
+    .sendMessage({
+      type: "video:download",
+      videoId: currentVideoId,
+      title: parsedVideo?.title || getPageTitle(),
+      quality,
+      captionTrack,
+    })
     .catch(() => ({ ok: false, disconnected: true }));
 
   if (res?.disconnected) {

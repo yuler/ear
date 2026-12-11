@@ -1,6 +1,7 @@
 import { ext } from "../shared/browser";
 import { renderActionIcon, type IconOverlay } from "./actionIcon";
 import {
+  aggregateDownloadingPercent,
   extractYouTubeVideoId,
   NATIVE_HOST_NAME,
   type DownloadState,
@@ -26,6 +27,7 @@ let nativePort: any = null;
 let cliConnected = false;
 let cliVersion = "";
 let cliIsDev = false;
+let cliLibraryDir: string | null = null;
 let seq = 0;
 
 interface PendingRequest {
@@ -44,16 +46,27 @@ function nextId(): string {
   return `ear-${Date.now()}-${seq}`;
 }
 
+function syncAllTabActions() {
+  ext.tabs.query({}, (tabs: Array<{ id?: number; url?: string }>) => {
+    for (const tab of tabs || []) {
+      if (tab.id != null) {
+        syncTabAction(tab.id, tab.url);
+      }
+    }
+  });
+}
+
 function broadcastState(videoId: string) {
   const state = downloadStates.get(videoId);
   if (!state) return;
   ext.runtime.sendMessage({ type: "download:update", state }).catch(() => {});
-  ext.tabs.query({ url: ["https://www.youtube.com/*", "https://m.youtube.com/*"] }, (tabs: Array<{ id?: number; url?: string }>) => {
+  ext.tabs.query({}, (tabs: Array<{ id?: number; url?: string }>) => {
     for (const tab of tabs || []) {
-      if (tab.id != null && extractYouTubeVideoId(tab.url) === videoId) {
+      if (tab.id == null) continue;
+      if (extractYouTubeVideoId(tab.url) === videoId) {
         ext.tabs.sendMessage(tab.id, { type: "download:update", state }).catch(() => {});
-        syncTabAction(tab.id, tab.url);
       }
+      syncTabAction(tab.id, tab.url);
     }
   });
 }
@@ -74,8 +87,11 @@ function overlayFor(dl: DownloadState | undefined): IconOverlay | null {
 function syncTabAction(tabId: number, url?: string) {
   clearBadge(tabId);
   const videoId = extractYouTubeVideoId(url);
-  const overlay = videoId ? overlayFor(downloadStates.get(videoId)) : null;
-  const key = !videoId ? "muted" : overlay ? JSON.stringify(overlay) : "active";
+  const videoOverlay = videoId ? overlayFor(downloadStates.get(videoId)) : null;
+  const bgPercent = !videoOverlay ? aggregateDownloadingPercent(downloadStates.values()) : null;
+  const overlay: IconOverlay | null =
+    videoOverlay ?? (bgPercent !== null ? { kind: "progress", percent: bgPercent } : null);
+  const key = overlay ? JSON.stringify(overlay) : videoId ? "active" : "muted";
   if (iconKeys.get(tabId) === key) return;
   iconKeys.set(tabId, key);
 
@@ -114,8 +130,9 @@ function ensurePort() {
       cliConnected = true;
       cliVersion = typeof msg.version === "string" ? msg.version : "";
       cliIsDev = Boolean(msg.isDev);
+      cliLibraryDir = typeof msg.libraryDir === "string" ? msg.libraryDir : null;
       if (req?.resolve) {
-        req.resolve({ connected: true, version: cliVersion, isDev: cliIsDev, libraryDir: msg.libraryDir ?? null });
+        req.resolve({ connected: true, version: cliVersion, isDev: cliIsDev, libraryDir: cliLibraryDir });
         pending.delete(reqId);
       }
       return;
@@ -268,7 +285,12 @@ function parseVideo(
   });
 }
 
-function startDownload(videoId: string, quality: string, captionTrack: string | null) {
+function startDownload(
+  videoId: string,
+  quality: string,
+  captionTrack: string | null,
+  title?: string,
+) {
   const existing = downloadStates.get(videoId);
   if (existing?.status === "downloading") {
     return { ok: true, state: existing };
@@ -278,8 +300,11 @@ function startDownload(videoId: string, quality: string, captionTrack: string | 
     return { ok: false, disconnected: true, error: "Ear Native Host not connected" };
   }
   const id = nextId();
+  const resolvedTitle = title?.trim() || parsedCache.get(videoId)?.title || existing?.title;
   const initial: DownloadState = {
     videoId,
+    title: resolvedTitle,
+    startedAt: Date.now(),
     status: "downloading",
     percent: 0,
     speedBps: 0,
@@ -342,8 +367,31 @@ ext.runtime.onMessage.addListener((msg: any, _sender: any, sendResponse: (res: u
   }
 
   if (msg.type === "video:download") {
-    const res = startDownload(msg.videoId, msg.quality || "720p", msg.captionTrack ?? null);
+    const res = startDownload(
+      msg.videoId,
+      msg.quality || "720p",
+      msg.captionTrack ?? null,
+      typeof msg.title === "string" ? msg.title : undefined,
+    );
     sendResponse(res);
+    return false;
+  }
+
+  if (msg.type === "downloads:list") {
+    sendResponse({ downloads: Array.from(downloadStates.values()) });
+    return false;
+  }
+
+  if (msg.type === "downloads:clearFinished") {
+    for (const [vid, st] of downloadStates.entries()) {
+      if (st.status === "done" || st.status === "error") {
+        downloadStates.delete(vid);
+      }
+    }
+    const downloads = Array.from(downloadStates.values());
+    ext.runtime.sendMessage({ type: "downloads:sync", downloads }).catch(() => {});
+    syncAllTabActions();
+    sendResponse({ downloads });
     return false;
   }
 
@@ -352,8 +400,10 @@ ext.runtime.onMessage.addListener((msg: any, _sender: any, sendResponse: (res: u
       connected: cliConnected,
       version: cliVersion,
       cliIsDev,
+      libraryDir: cliLibraryDir,
       parsed: msg.videoId ? parsedCache.get(msg.videoId) ?? null : null,
       download: msg.videoId ? downloadStates.get(msg.videoId) ?? null : null,
+      downloads: Array.from(downloadStates.values()),
     });
     return false;
   }

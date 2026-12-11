@@ -30,6 +30,8 @@ export interface ParsedVideo {
 
 export interface DownloadState {
   videoId: string;
+  title?: string;
+  startedAt?: number;
   status: "idle" | "downloading" | "done" | "error";
   percent: number;
   speedBps: number;
@@ -122,4 +124,51 @@ export function formatEta(sec: number | null | undefined): string {
   const m = Math.floor(sec / 60);
   const s = Math.floor(sec % 60);
   return `ETA ${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export function formatVersionLabel(version: string | undefined | null, isDev?: boolean): string {
+  const clean = (version || "").trim();
+  if (isDev || !clean || clean === "0.0.0") return "DEV";
+  return clean.startsWith("v") ? clean : `v${clean}`;
+}
+
+export function shortenPath(rawPath: string | undefined | null): string {
+  if (!rawPath) return "";
+  const trimmed = rawPath.trim();
+  if (!trimmed) return "";
+  const homeMatch = trimmed.match(/^(?:\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(.*)$/);
+  if (homeMatch) {
+    return `~${homeMatch[1].replaceAll("\\", "/")}`;
+  }
+  return trimmed;
+}
+
+export function sortDownloads(
+  downloads: DownloadState[],
+  currentVideoId?: string | null,
+): DownloadState[] {
+  const rank = (dl: DownloadState): number => {
+    if (currentVideoId && dl.videoId === currentVideoId) return 0;
+    if (dl.status === "downloading") return 1;
+    if (dl.status === "error") return 2;
+    return 3;
+  };
+  return [...downloads].sort((a, b) => {
+    const r = rank(a) - rank(b);
+    if (r !== 0) return r;
+    return (b.startedAt ?? 0) - (a.startedAt ?? 0);
+  });
+}
+
+export function aggregateDownloadingPercent(downloads: Iterable<DownloadState>): number | null {
+  let sum = 0;
+  let count = 0;
+  for (const dl of downloads) {
+    if (dl.status === "downloading") {
+      sum += Math.min(100, Math.max(0, Number(dl.percent) || 0));
+      count += 1;
+    }
+  }
+  if (count === 0) return null;
+  return Math.round(sum / count);
 }
