@@ -24,7 +24,11 @@ struct EarApp: App {
                 playerSession: playerSession,
                 coordinator: sceneCoordinator
             )
-            .preferredColorScheme(engine.settings.appearance.colorScheme)
+            .preferredColorScheme(
+                playerSession.prefersLightStatusBar
+                    ? .dark
+                    : engine.settings.appearance.colorScheme
+            )
             .tint(EarTheme.brandBlue)
         }
     }
@@ -80,12 +84,21 @@ final class AppSceneCoordinator {
 
 private struct EarSceneRootView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var environmentColorScheme
     let engine: MirrorEngine
     let playerSession: PlayerSession
     let coordinator: AppSceneCoordinator
 
     @State private var sceneId = UUID()
     @State private var incomingPairPayload: PairPayload?
+    @State private var lastSystemColorScheme: ColorScheme = .light
+
+    private var resolvedAppColorScheme: ColorScheme {
+        if let explicit = engine.settings.appearance.colorScheme {
+            return explicit
+        }
+        return playerSession.prefersLightStatusBar ? lastSystemColorScheme : environmentColorScheme
+    }
 
     var body: some View {
         LibraryView(
@@ -93,6 +106,12 @@ private struct EarSceneRootView: View {
             playerSession: playerSession,
             incomingPairPayload: $incomingPairPayload
         )
+        .environment(\.colorScheme, resolvedAppColorScheme)
+        .onChange(of: environmentColorScheme, initial: true) { _, scheme in
+            if !playerSession.prefersLightStatusBar {
+                lastSystemColorScheme = scheme
+            }
+        }
         .task {
             coordinator.updateScene(sceneId, phase: scenePhase, engine: engine)
             coordinator.startIfNeeded(engine: engine)

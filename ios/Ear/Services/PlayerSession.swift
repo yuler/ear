@@ -38,6 +38,8 @@ final class PlayerSession {
     var selectedWord: SelectedWord?
 
     var isDetailPresented = false
+    /// Drives a light (white) system status bar while the video detail has a black top safe area.
+    var prefersLightStatusBar = false
 
     @ObservationIgnored private weak var engine: MirrorEngine?
     @ObservationIgnored private var timeObserver: Any?
@@ -171,6 +173,7 @@ final class PlayerSession {
     func handleDetailDismissed(for dismissedVideoId: String) {
         guard videoId == dismissedVideoId else { return }
         isDetailPresented = false
+        prefersLightStatusBar = false
         setTempSpeedBoost(false)
         saveLastPosition()
 
@@ -202,6 +205,7 @@ final class PlayerSession {
         clipEndMs = nil
         selectedWord = nil
         isDetailPresented = false
+        prefersLightStatusBar = false
     }
 
     // MARK: - Playback Controls

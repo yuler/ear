@@ -95,6 +95,7 @@ struct VideoDetailView: View {
             let autoMode = PlayerLayoutMath.defaultMode(for: layout.posture)
 
             let isFullBleedStage = isFullscreen || !showSubtitles
+            let usesDarkTopSafeArea = isFullBleedStage || layout.inspectorPlacement == .belowVideo
             let expandedStageOriginY: CGFloat = isFullBleedStage ? 0 : safeAreaInsets.top
             let expandedStageWidth: CGFloat = {
                 if isFullBleedStage || layout.inspectorPlacement == .belowVideo {
@@ -118,6 +119,7 @@ struct VideoDetailView: View {
                 height: expandedStageHeight
             )
             let p = PlayerMorphTransitionMath.clamp01(morphProgress)
+            let wantsLightStatusBar = usesDarkTopSafeArea && isSettled && !pullDown.isDragging && p <= 0.01
             // Spring-driven `p` is the target value (0 or 1); only frame/offset/opacity endpoints animate.
             let morph = PlayerMorphTransitionMath.detailMorphGeometry(
                 progress: p,
@@ -133,12 +135,26 @@ struct VideoDetailView: View {
                 : 0
 
             ZStack(alignment: .topLeading) {
-                // Edge-to-edge backdrop pinned to the screen (not the shrinking card): black in full-bleed
-                // mode, themed ground under the top safe area and studio pane. Fades out fast on collapse.
-                (isFullBleedStage ? Color.black : theme.ground)
-                    .frame(width: fullW, height: fullH)
-                    .animation(fastFade) { $0.opacity(morph.studioPaneOpacity) }
-                    .offset(x: -cardOrigin.x, y: -cardOrigin.y)
+                // Edge-to-edge backdrop pinned to the screen (not the shrinking card):
+                // - Full-bleed stage: all black
+                // - Stacked full-width-video-top layout: black top safe area + themed ground below
+                // - Side-by-side / split-top layouts: themed ground edge-to-edge
+                Group {
+                    if isFullBleedStage {
+                        Color.black
+                    } else if usesDarkTopSafeArea {
+                        VStack(spacing: 0) {
+                            Color.black
+                                .frame(height: safeAreaInsets.top)
+                            theme.ground
+                        }
+                    } else {
+                        theme.ground
+                    }
+                }
+                .frame(width: fullW, height: fullH, alignment: .top)
+                .animation(fastFade) { $0.opacity(morph.studioPaneOpacity) }
+                .offset(x: -cardOrigin.x, y: -cardOrigin.y)
 
                 if !isFullscreen && showSubtitles && studioMounted {
                     VideoDetailStudioPane(
@@ -245,7 +261,6 @@ struct VideoDetailView: View {
                     onSeekBy: { session.seek(by: $0) },
                     onSetSpeedBoost: { session.setTempSpeedBoost($0) },
                     onToggleMute: { session.toggleMute() },
-                    onTogglePiP: { session.pipController.togglePiP() },
                     onToggleFullscreen: { toggleFullscreenByButton() },
                     onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
                     onToggleSubtitles: { toggleSubtitles() },
@@ -273,6 +288,11 @@ struct VideoDetailView: View {
                 .zIndex(isFullscreen ? 10 : 2)
             }
             .animation(.easeInOut(duration: 0.24), value: isFullscreen)
+            .onChange(of: wantsLightStatusBar, initial: true) { _, wants in
+                if session.prefersLightStatusBar != wants {
+                    session.prefersLightStatusBar = wants
+                }
+            }
         }
         .statusBarHidden(hidesSystemChrome)
         .persistentSystemOverlays(isFullscreen && hidesSystemChrome ? .hidden : .automatic)
@@ -334,6 +354,7 @@ struct VideoDetailView: View {
             )
         }
         .onDisappear {
+            session.prefersLightStatusBar = false
             if isFullscreen {
                 isFullscreen = false
                 fullscreenLockedByButton = false

@@ -44,8 +44,15 @@ struct VideoDetailStudioPane: View {
     let onResizeStageReset: () -> Void
     let onSelectVideo: (String) -> Void
 
+    private enum ResizeGesturePhase: Equatable {
+        case inactive
+        case pressing
+        case dragging
+    }
+
     @State private var resizeStartHeight: CGFloat?
     @State private var isResizeActive = false
+    @GestureState private var resizePhase: ResizeGesturePhase = .inactive
 
     private var stageReservedHeight: CGFloat {
         layout.videoHeight + safeAreaInsets.top
@@ -209,15 +216,20 @@ struct VideoDetailStudioPane: View {
 
     private var videoResizeHandle: some View {
         let active = isResizeActive
-        let directDrag = DragGesture(minimumDistance: 4, coordinateSpace: .global)
-            .onChanged { drag in
-                if !isResizeActive {
-                    resizeStartHeight = layout.videoHeight
-                    withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
-                        isResizeActive = true
-                    }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let longPressThenDrag = LongPressGesture(minimumDuration: 0.2, maximumDistance: 14)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($resizePhase) { value, state, _ in
+                switch value {
+                case .first(true):
+                    state = .pressing
+                case .second(true, _):
+                    state = .dragging
+                default:
+                    state = .inactive
                 }
+            }
+            .onChanged { value in
+                guard case .second(true, let drag?) = value else { return }
                 let base = resizeStartHeight ?? layout.videoHeight
                 let proposed = PlayerStageHeightMath.clampHeight(
                     base + drag.translation.height,
@@ -227,7 +239,8 @@ struct VideoDetailStudioPane: View {
                 )
                 onResizeStageChanged(proposed)
             }
-            .onEnded { drag in
+            .onEnded { value in
+                guard case .second(true, let drag?) = value else { return }
                 let base = resizeStartHeight ?? layout.videoHeight
                 let finalHeight = PlayerStageHeightMath.clampHeight(
                     base + drag.translation.height,
@@ -236,35 +249,52 @@ struct VideoDetailStudioPane: View {
                     mediaAspect: mediaAspect
                 )
                 onResizeStageEnded(finalHeight)
+            }
+
+        return ZStack {
+            Rectangle()
+                .fill(active ? theme.brand.opacity(0.18) : theme.ground)
+                .frame(height: 22)
+
+            Capsule()
+                .fill(active ? theme.brand : theme.dim.opacity(0.5))
+                .frame(width: active ? 64 : 38, height: active ? 5.5 : 4)
+                .scaleEffect(active ? 1.06 : 1.0)
+                .shadow(color: active ? theme.brand.opacity(0.45) : .clear, radius: 5, y: 0)
+        }
+        .overlay(alignment: .top) {
+            if active {
+                Rectangle()
+                    .fill(theme.brand.opacity(0.5))
+                    .frame(height: 1)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(active ? theme.brand.opacity(0.5) : theme.line)
+                .frame(height: active ? 1 : 0.5)
+        }
+        .contentShape(Rectangle())
+        .accessibilityLabel(copy.resizeVideoHandle)
+        .onChange(of: resizePhase) { oldPhase, newPhase in
+            if newPhase == .dragging && oldPhase != .dragging {
+                resizeStartHeight = layout.videoHeight
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                withAnimation(.spring(response: 0.18, dampingFraction: 0.78)) {
+                    isResizeActive = true
+                }
+            } else if newPhase != .dragging && isResizeActive {
                 resizeStartHeight = nil
                 withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
                     isResizeActive = false
                 }
             }
-
-        return ZStack {
-            Rectangle()
-                .fill(active ? theme.brand.opacity(0.14) : theme.ground)
-                .frame(height: active ? 22 : 18)
-
-            Capsule()
-                .fill(active ? theme.brand : theme.dim.opacity(0.5))
-                .frame(width: active ? 56 : 38, height: active ? 5 : 4)
-                .scaleEffect(active ? 1.06 : 1.0)
-                .shadow(color: active ? theme.brand.opacity(0.38) : .clear, radius: 4, y: 0)
         }
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(active ? theme.brand.opacity(0.45) : theme.line)
-                .frame(height: active ? 1 : 0.5)
-        }
-        .contentShape(Rectangle())
-        .accessibilityLabel(copy.resizeVideoHandle)
         .onTapGesture(count: 2) {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onResizeStageReset()
         }
-        .gesture(directDrag)
+        .gesture(longPressThenDrag)
     }
 
     @ViewBuilder
@@ -399,11 +429,13 @@ struct VideoDetailSheetsModifier: ViewModifier {
                 if let item {
                     VideoInfoSheetView(item: item, captionTrack: captionTrack, mediaURL: mediaURL, copy: copy)
                         .environment(\.colorScheme, appColorScheme)
+                        .preferredColorScheme(appColorScheme)
                 }
             }
             .sheet(isPresented: $rawSubsPresented) {
                 RawSubtitlesSheetView(cues: rawCues, sentences: sentences, copy: copy)
                     .environment(\.colorScheme, appColorScheme)
+                    .preferredColorScheme(appColorScheme)
             }
             .sheet(item: $noteSheetSentence) { sentence in
                 NoteEditorSheetView(
@@ -414,6 +446,7 @@ struct VideoDetailSheetsModifier: ViewModifier {
                     onSaveNote(sentence.index, updated)
                 }
                 .environment(\.colorScheme, appColorScheme)
+                .preferredColorScheme(appColorScheme)
             }
     }
 }
