@@ -238,12 +238,12 @@ public final class MirrorEngine {
         return await files.thumbnailURL(videoId: item.videoId, fileName: fileName)
     }
 
-    public func loadCaptions(for videoId: String, mode: SentenceLengthMode) async -> LoadedLocalCaptions {
+    public func loadCaptions(for videoId: String) async -> LoadedLocalCaptions {
         let fileName = localItems[videoId]?.captionsFileName
         guard let data = await files.readCaptions(videoId: videoId, fileName: fileName) else {
             return LoadedLocalCaptions()
         }
-        return CaptionSegmentation.parseCaptionsPayload(data, mode: mode)
+        return CaptionPlayback.parseCaptionsPayload(data)
     }
 
     public func loadStudyState(for videoId: String) async -> VideoStudyState {

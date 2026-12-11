@@ -19,7 +19,6 @@ struct VideoStageView: View {
     let playbackTime: PlaybackTimeState
     let durationSec: Double
     let sentences: [Sentence]
-    let sentenceLength: SentenceLengthMode
     let blockerEnabled: Bool
     let blockerRect: SubtitleBlockerRect
     let stageSize: CGSize
@@ -52,7 +51,6 @@ struct VideoStageView: View {
     let onToggleLayout: () -> Void
     let onToggleSubtitles: () -> Void
     let onToggleFullscreenSubtitles: () -> Void
-    let onChangeSentenceLength: (SentenceLengthMode) -> Void
     let onToggleBlocker: (Bool) -> Void
     let onCommitBlockerRect: (SubtitleBlockerRect) -> Void
     let onOpenRawSubtitles: () -> Void
@@ -238,7 +236,6 @@ struct VideoStageView: View {
                         pipActive: pipController.isActive,
                         showLayoutToggle: showLayoutToggle,
                         layoutMode: layoutMode,
-                        sentenceLength: sentenceLength,
                         copy: copy,
                         onBack: isFullscreen ? onToggleFullscreen : onBack,
                         onToggleMute: {
@@ -261,7 +258,6 @@ struct VideoStageView: View {
                             onToggleLayout()
                             bumpAutoHide()
                         },
-                        onChangeSentenceLength: onChangeSentenceLength,
                         onOpenRawSubtitles: onOpenRawSubtitles,
                         onOpenVideoInfo: onOpenVideoInfo,
                         onBarInteraction: { bumpAutoHide() },

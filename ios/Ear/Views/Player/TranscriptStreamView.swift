@@ -88,7 +88,7 @@ private struct TranscriptSentenceRow: View {
                 .padding(.top, 3)
                 .animation(.easeOut(duration: 0.2), value: isActive)
 
-            Text(CaptionSegmentation.formatTime(sentence.startMs))
+            Text(CaptionPlayback.formatTime(sentence.startMs))
                 .font(.system(size: 11, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(isActive ? theme.brand.opacity(0.85) : theme.dim)

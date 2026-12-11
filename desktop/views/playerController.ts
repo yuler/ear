@@ -3,7 +3,6 @@ import type { LibraryEntry } from "../library/types";
 import { msToSeconds, type PlaybackRate } from "../player";
 import { setBlockerEnabled } from "../store";
 import { settings, updateSettings } from "../ui/settings";
-import type { SentenceLengthMode } from "../youtube/captions";
 import type { CaptionCue, Sentence } from "../youtube/types";
 import {
   clampSentenceIndex,
@@ -12,7 +11,6 @@ import {
   findSentenceIndexAtTime,
   getNextSentenceIndex,
   getPrevSentenceIndex,
-  resegmentSentences,
   stepRate,
 } from "./sentencePlayer";
 import { fetchLessonCaptions } from "./videoDetailLoader";
@@ -27,8 +25,6 @@ export function createPlayerController(opts: {
   entry: () => LibraryEntry;
   disabled?: () => boolean;
   onClose: () => void;
-  /** Called after the sentence list is replaced (row refs are stale). */
-  onResegment?: () => void;
 }) {
   const entry = opts.entry;
   let videoNode: VideoNode | null = null;
@@ -43,11 +39,7 @@ export function createPlayerController(opts: {
   );
   const errorMsg = signal<string | null>(null);
 
-  const sentenceLength = signal<SentenceLengthMode>(
-    untracked(() => settings().sentenceLength) ?? "short",
-  );
   const rawCues = signal<CaptionCue[]>([]);
-  const rawSentences = signal<Sentence[]>([]);
   const sentences = signal<Sentence[]>([]);
   const loadingSentences = signal(true);
   const activeIndex = signal(0);
@@ -84,11 +76,10 @@ export function createPlayerController(opts: {
     loadedCaptionKey = key;
     const seq = ++captionLoadSeq;
     loadingSentences.set(true);
-    void fetchLessonCaptions(cur, untracked(sentenceLength))
+    void fetchLessonCaptions(cur)
       .then((data) => {
         if (seq !== captionLoadSeq) return;
         rawCues.set(data.cues);
-        rawSentences.set(data.rawSentences);
         sentences.set(data.sentences);
       })
       .finally(() => {
@@ -115,18 +106,6 @@ export function createPlayerController(opts: {
     sentencePause.set(next);
     const cur = currentSentence();
     clipEndMs.set(next && cur ? cur.endMs : null);
-  };
-
-  const changeSentenceLength = (mode: SentenceLengthMode) => {
-    if (mode === sentenceLength()) return;
-    sentenceLength.set(mode);
-    updateSettings({ sentenceLength: mode });
-    opts.onResegment?.();
-    const next = resegmentSentences(rawCues(), rawSentences(), mode);
-    sentences.set(next);
-    revealedMap.set({});
-    const idx = findSentenceIndexAtTime(next, currentTimeSec());
-    activeIndex.set(idx >= 0 ? idx : 0);
   };
 
   const seek = (sec: number) => {
@@ -247,9 +226,6 @@ export function createPlayerController(opts: {
       "0": guard(() => rate.set(1)),
       up: guard(() => volume.set(Math.min(1, Math.round((volume() + 0.1) * 10) / 10))),
       down: guard(() => volume.set(Math.max(0, Math.round((volume() - 0.1) * 10) / 10))),
-      "alt+1": guard(() => changeSentenceLength("short")),
-      "alt+2": guard(() => changeSentenceLength("medium")),
-      "alt+3": guard(() => changeSentenceLength("long")),
     },
     { when: "notEditing" },
   );
@@ -262,7 +238,6 @@ export function createPlayerController(opts: {
     currentTimeSec,
     durationSec,
     errorMsg,
-    sentenceLength,
     rawCues,
     sentences,
     loadingSentences,
@@ -276,7 +251,6 @@ export function createPlayerController(opts: {
     togglePlay,
     toggleMute,
     toggleSentencePause,
-    changeSentenceLength,
     seek,
     playSentence,
     repeatCurrent,

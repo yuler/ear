@@ -153,7 +153,7 @@ struct ActiveSentenceInspectorView: View {
                 }
             } else {
                 HStack(spacing: 6) {
-                    Text(CaptionSegmentation.formatTimeRange(startMs: sentence.startMs, endMs: sentence.endMs))
+                    Text(CaptionPlayback.formatTimeRange(startMs: sentence.startMs, endMs: sentence.endMs))
                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(.primary)

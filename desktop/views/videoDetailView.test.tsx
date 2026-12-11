@@ -12,9 +12,7 @@ import {
   getNextSentenceIndex,
   getPrevSentenceIndex,
   isSentenceMasked,
-  resegmentSentences,
 } from "./sentencePlayer";
-import type { SentenceLengthMode } from "../youtube/captions";
 import { VideoDetailView } from "./VideoDetailView";
 import { shouldShowPlayerHeader } from "./VideoDetailHeader";
 import {
@@ -185,7 +183,6 @@ test("i18n supports English-first by default and switches all action buttons to 
   expect(en.maskedCaptions).toBe("Masked (Listen)");
   expect(en.showCaptions).toBe("Show Captions");
   expect(en.maskedBadge).toBe("Masked");
-  expect(en.shortSentences).toBe("Short");
   expect(en.sentenceCounter(1, 10)).toBe("Sentence 1 / 10");
 
   // 2. Chinese translations
@@ -205,7 +202,6 @@ test("i18n supports English-first by default and switches all action buttons to 
   expect(zh.maskedCaptions).toBe("字幕已打码 (去听)");
   expect(zh.showCaptions).toBe("显示原文字幕");
   expect(zh.maskedBadge).toBe("已打码");
-  expect(zh.shortSentences).toBe("短句");
   expect(zh.sentenceCounter(1, 10)).toBe("第 1 / 10 句");
   expect(zh.sentencePauseOn).toBe("逐句暂停: 开");
   expect(zh.sentencePauseOff).toBe("逐句暂停: 关");
@@ -227,24 +223,6 @@ test("normalizeSettings defaults language to English and validates Chinese", () 
   // @ts-expect-error test fallback on invalid language
   const fallback = normalizeSettings({ language: "fr" });
   expect(fallback.language).toBe("en");
-});
-
-test("Sentence length switching updates sentences in real time", () => {
-  const cues = [
-    { startMs: 0, endMs: 1500, text: "Hello everyone," },
-    { startMs: 1500, endMs: 3000, text: "welcome to the channel," },
-    { startMs: 3000, endMs: 5000, text: "today we practice listening." },
-  ];
-
-  let currentMode: SentenceLengthMode = "short";
-  let sentences = resegmentSentences(cues, [], currentMode);
-  expect(sentences.length).toBeGreaterThanOrEqual(2);
-
-  // Switch to long mode
-  currentMode = "long";
-  sentences = resegmentSentences(cues, [], currentMode);
-  expect(sentences.length).toBe(1);
-  expect(sentences[0]!.text).toContain("Hello everyone, welcome to the channel, today we practice listening.");
 });
 
 test("Sentence pause listening flow: continuous playback by default (sentencePause=false), pauses per sentence when sentencePause=true", () => {
@@ -380,22 +358,18 @@ test("VideoPlayerControls hides while playing unless hovered or focused", () => 
   // Progressive single-line density prevents wrapping on portrait and minimum-size stages.
   expect(resolveControlsDensity(1200)).toEqual({
     iconOnlyToggles: false,
-    compactLength: false,
     compactTime: false,
   });
   expect(resolveControlsDensity(800)).toEqual({
     iconOnlyToggles: true,
-    compactLength: false,
     compactTime: false,
   });
   expect(resolveControlsDensity(648)).toEqual({
     iconOnlyToggles: true,
-    compactLength: true,
     compactTime: false,
   });
   expect(resolveControlsDensity(432)).toEqual({
     iconOnlyToggles: true,
-    compactLength: true,
     compactTime: true,
   });
 });

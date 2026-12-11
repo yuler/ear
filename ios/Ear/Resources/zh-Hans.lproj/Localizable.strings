@@ -128,10 +128,6 @@
 "selected_count" = "已选 %lld";
 "selected_word" = "已选单词";
 "sentence_index_wpm" = "%lld/%lld · %lld wpm";
-"sentence_length" = "分句长度";
-"sentence_length_long" = "长句";
-"sentence_length_medium" = "中句";
-"sentence_length_short" = "短句";
 "sentence_pause" = "单句暂停";
 "settings_title" = "设置";
 "site" = "来源";

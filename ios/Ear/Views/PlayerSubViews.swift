@@ -71,7 +71,7 @@ struct NoteEditorSheetView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("#\(sentence.index + 1) · \(CaptionSegmentation.formatTimeRange(startMs: sentence.startMs, endMs: sentence.endMs))")
+                    Text("#\(sentence.index + 1) · \(CaptionPlayback.formatTimeRange(startMs: sentence.startMs, endMs: sentence.endMs))")
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.secondary)
                     Text(sentence.text)
@@ -176,7 +176,7 @@ struct VideoInfoSheetView: View {
                 LabeledContent(copy.infoFormat, value: "\(item.mediaExt.uppercased()) · \(item.mimeType)")
                 LabeledContent(copy.infoSize, value: formatBytes(item.sizeBytes))
                 if let durationMs = item.durationMs {
-                    LabeledContent(copy.infoDuration, value: CaptionSegmentation.formatTime(durationMs))
+                    LabeledContent(copy.infoDuration, value: CaptionPlayback.formatTime(durationMs))
                 }
                 if let sha = item.contentSha256 {
                     LabeledContent(copy.infoSha256, value: String(sha.prefix(16)) + "...")
@@ -208,7 +208,7 @@ struct RawSubtitlesSheetView: View {
                 if !cues.isEmpty {
                     ForEach(cues) { cue in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(CaptionSegmentation.formatTimeRange(startMs: cue.startMs, endMs: cue.endMs))
+                            Text(CaptionPlayback.formatTimeRange(startMs: cue.startMs, endMs: cue.endMs))
                                 .font(.caption2)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
@@ -219,7 +219,7 @@ struct RawSubtitlesSheetView: View {
                 } else {
                     ForEach(sentences) { s in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(CaptionSegmentation.formatTimeRange(startMs: s.startMs, endMs: s.endMs))
+                            Text(CaptionPlayback.formatTimeRange(startMs: s.startMs, endMs: s.endMs))
                                 .font(.caption2)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)

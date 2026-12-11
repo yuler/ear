@@ -1,5 +1,5 @@
 import { exists, mkdir, readFile, readdir, rmdir, unlink, writeFile } from "fs/promises";
-import { mergeSentences } from "../youtube/captions";
+import { sentencesFromCues } from "../youtube/captions";
 import type {
   CaptionCue,
   CaptionTrack,
@@ -410,12 +410,12 @@ export async function loadLessonFromEntry(
       videoId: string;
       title: string;
       track: CaptionTrack | null;
-      cues: CaptionCue[];
-      sentences: Sentence[];
+      cues?: CaptionCue[];
+      sentences?: Sentence[];
     };
     const cues = parsed.cues ?? [];
     const sentences =
-      cues.length > 0 ? mergeSentences(cues) : parsed.sentences ?? [];
+      cues.length > 0 ? sentencesFromCues(cues) : (parsed.sentences ?? []);
     const lastEnd =
       sentences.length > 0
         ? sentences[sentences.length - 1]!.endMs

@@ -27,7 +27,6 @@ final class PlayerSession {
     var studyState = VideoStudyState()
     private(set) var captionTrack: CaptionTrackInfo?
     private(set) var rawCues: [CaptionCue] = []
-    private(set) var rawSentences: [Sentence] = []
     private(set) var sentences: [Sentence] = []
     private(set) var activeIndex: Int = 0
     private(set) var activeTokens: [String] = []
@@ -124,11 +123,10 @@ final class PlayerSession {
         studyState = loadedStudy
         thumbURL = await engine.thumbnailURL(for: item)
 
-        let loadedCaptions = await engine.loadCaptions(for: targetId, mode: loadedStudy.sentenceLength)
+        let loadedCaptions = await engine.loadCaptions(for: targetId)
         guard loadGeneration == gen, !Task.isCancelled else { return }
         captionTrack = loadedCaptions.track
         rawCues = loadedCaptions.cues
-        rawSentences = loadedCaptions.rawSentences
         sentences = loadedCaptions.sentences
         refreshActiveTokens()
 
@@ -198,7 +196,6 @@ final class PlayerSession {
         durationSec = 0
         captionTrack = nil
         rawCues = []
-        rawSentences = []
         sentences = []
         activeIndex = 0
         activeTokens = []
@@ -268,7 +265,7 @@ final class PlayerSession {
         let clamped = max(0, durationSec > 0 ? min(durationSec, seconds) : seconds)
         let cm = CMTime(seconds: clamped, preferredTimescale: 600)
         player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
-        activeIndex = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: clamped)
+        activeIndex = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: clamped)
         refreshActiveTokens()
         refreshPlaybackTime(timeSec: clamped)
         clipEndMs = nil
@@ -344,24 +341,6 @@ final class PlayerSession {
         if studyState.setNote(text, for: index) {
             persistStudyState()
         }
-    }
-
-    func changeSentenceLength(_ mode: SentenceLengthMode) {
-        guard mode != studyState.sentenceLength else { return }
-        studyState.sentenceLength = mode
-        persistStudyState()
-        sentences = CaptionSegmentation.resegmentSentences(
-            cues: rawCues,
-            fallbackSentences: rawSentences,
-            mode: mode
-        )
-        revealedIndices = []
-        revealedWords = []
-        selectedWord = nil
-        activeIndex = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: currentTimeSec)
-        refreshActiveTokens()
-        refreshPlaybackTime(timeSec: currentTimeSec)
-        clipEndMs = sentencePause ? currentSentence?.endMs : nil
     }
 
     func refreshPlaybackTime(timeSec: Double? = nil, showSubtitles: Bool? = nil) {
@@ -515,7 +494,7 @@ final class PlayerSession {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let sec = time.seconds.isFinite ? max(0, time.seconds) : 0
-                let eval = CaptionSegmentation.evaluatePlaybackProgress(
+                let eval = CaptionPlayback.evaluatePlaybackProgress(
                     currentTimeSec: sec,
                     sentences: self.sentences,
                     paused: !self.isPlaying,

@@ -127,7 +127,7 @@ export async function downloadLesson(
   options: DownloadOptions = {},
 ): Promise<DownloadResult> {
   const folder = mediaRoot(options.downloadFolder);
-  const { video, track, cues, sentences } = lesson;
+  const { video, track, cues } = lesson;
   const now = Date.now();
   const existing = await readEntry(video.videoId).catch(() => null);
   if (isActiveExternalDownload(existing, now)) {
@@ -266,7 +266,6 @@ export async function downloadLesson(
           title: video.title,
           track,
           cues,
-          sentences,
         },
         null,
         2,

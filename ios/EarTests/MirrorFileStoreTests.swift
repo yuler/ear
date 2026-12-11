@@ -94,7 +94,6 @@ final class MirrorFileStoreTests: XCTestCase {
             notes: [3: "Check pronunciation"],
             blockerEnabled: true,
             blockerRect: SubtitleBlockerRect(x: -5, y: 80, width: 120, height: 15),
-            sentenceLength: .medium,
             lastPositionSec: 42.5,
             lastOpenedAt: 1_700_000_010_000,
             lastSentenceIndex: 12,

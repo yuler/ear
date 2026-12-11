@@ -72,7 +72,6 @@ struct VideoStageTopBar: View {
     let pipActive: Bool
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
-    let sentenceLength: SentenceLengthMode
     let copy: AppCopy
 
     let onBack: () -> Void
@@ -81,7 +80,6 @@ struct VideoStageTopBar: View {
     let onToggleSubtitles: () -> Void
     let onToggleSentencePause: () -> Void
     let onToggleLayout: () -> Void
-    let onChangeSentenceLength: (SentenceLengthMode) -> Void
     let onOpenRawSubtitles: () -> Void
     let onOpenVideoInfo: () -> Void
     let onBarInteraction: () -> Void
@@ -188,17 +186,6 @@ struct VideoStageTopBar: View {
                     set: { _ in onToggleSentencePause() }
                 )) {
                     Label(copy.sentencePause, systemImage: "text.line.last.and.arrowtriangle.forward")
-                }
-            }
-
-            Divider()
-
-            Picker(copy.sentenceLength, selection: Binding(
-                get: { sentenceLength },
-                set: { onChangeSentenceLength($0) }
-            )) {
-                ForEach(SentenceLengthMode.allCases) { mode in
-                    Text(copy.sentenceLengthName(mode)).tag(mode)
                 }
             }
 
@@ -342,11 +329,11 @@ struct VideoTimeLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(CaptionSegmentation.formatTime(Int(max(0, playbackTime.currentTimeSec) * 1000)))
+            Text(CaptionPlayback.formatTime(Int(max(0, playbackTime.currentTimeSec) * 1000)))
                 .foregroundStyle(.white.opacity(0.95))
             Text("/")
                 .foregroundStyle(.white.opacity(0.45))
-            Text(CaptionSegmentation.formatTime(Int(max(0, durationSec) * 1000)))
+            Text(CaptionPlayback.formatTime(Int(max(0, durationSec) * 1000)))
                 .foregroundStyle(.white.opacity(0.7))
         }
         .font(.system(size: isFullscreen ? 12 : 11, weight: .medium, design: .monospaced))
@@ -386,7 +373,7 @@ struct FullscreenSubtitleOverlay: View {
     let isRegularWidth: Bool
 
     var body: some View {
-        let text = CaptionSegmentation.activeSubtitleText(in: sentences, at: playbackTime.currentTimeSec)
+        let text = CaptionPlayback.activeSubtitleText(in: sentences, at: playbackTime.currentTimeSec)
         Group {
             if let text {
                 Text(text)

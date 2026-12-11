@@ -68,7 +68,7 @@ struct LibraryItemRow: View {
                         copy: copy
                     )
                     if let durationMs = item.durationMs, durationMs > 0 {
-                        Text(CaptionSegmentation.formatTime(durationMs))
+                        Text(CaptionPlayback.formatTime(durationMs))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -144,7 +144,7 @@ struct LibraryItemRow: View {
             }
 
             if let durationMs = item.durationMs, durationMs > 0 {
-                Text(CaptionSegmentation.formatTime(durationMs))
+                Text(CaptionPlayback.formatTime(durationMs))
                     .font(.system(size: 10, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
