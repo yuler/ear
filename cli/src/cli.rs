@@ -43,8 +43,8 @@ pub enum Commands {
     #[command(alias = "check", after_help = "Examples:\n  ear doctor\n  ear doctor --preflight --json")]
     Doctor(DoctorArgs),
 
-    /// Install, uninstall, or inspect the Ear browser extension and native host
-    #[command(alias = "ext", after_help = "Examples:\n  ear extension install\n  ear extension install --browser firefox\n  ear extension status")]
+    /// Install, upgrade, uninstall, or inspect the Ear browser extension and native host
+    #[command(alias = "ext", after_help = "Examples:\n  ear extension install\n  ear extension upgrade\n  ear extension install --browser firefox\n  ear extension status")]
     Extension {
         #[command(subcommand)]
         command: Option<ExtensionCommands>,
@@ -297,6 +297,26 @@ pub enum ExtensionCommands {
         /// Only register the native host manifest without downloading the extension bundle
         #[arg(long)]
         host_only: bool,
+
+        /// Re-download and overwrite the extension bundle even if already at the target version
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// Check and upgrade installed browser extension bundles to the latest release
+    #[command(alias = "update")]
+    Upgrade {
+        /// Target browser bundle to upgrade (defaults to installed bundles)
+        #[arg(short = 'b', long, value_enum)]
+        browser: Option<BrowserArg>,
+
+        /// Release tag to upgrade the extension bundle to (e.g. v0.0.92)
+        #[arg(long)]
+        version: Option<String>,
+
+        /// Re-download and overwrite even if already at the target version
+        #[arg(long)]
+        force: bool,
     },
 
     /// Remove the Ear Native Messaging host manifests

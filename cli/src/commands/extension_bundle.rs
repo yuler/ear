@@ -7,7 +7,42 @@ use std::process::Command;
 pub struct BundleInstallResult {
     pub kind: String,
     pub tag: String,
+    pub previous_version: Option<String>,
+    pub skipped: bool,
     pub dest_dir: PathBuf,
+}
+
+pub fn read_manifest_version(bundle_dir: &Path) -> Option<String> {
+    let manifest_path = bundle_dir.join("manifest.json");
+    let text = fs::read_to_string(manifest_path).ok()?;
+    let val: Value = serde_json::from_str(&text).ok()?;
+    val.get("version")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+pub fn installed_bundle_version(kind: &str) -> Option<String> {
+    let dir = extension_bundle_dir(kind).ok()?;
+    read_manifest_version(&dir)
+}
+
+pub fn versions_match(installed: &str, target_tag: &str) -> bool {
+    let a = installed.trim().trim_start_matches('v');
+    let b = target_tag.trim().trim_start_matches('v');
+    !a.is_empty() && a == b
+}
+
+pub fn resolve_target_tag(version_tag: Option<&str>) -> Result<String, String> {
+    if let Some(v) = version_tag.map(str::trim).filter(|s| !s.is_empty()) {
+        return Ok(v.to_string());
+    }
+    let repo = env::var("EAR_GITHUB_REPO")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "yuler/ear".to_string());
+    resolve_latest_tag(&repo)
 }
 
 pub fn extension_bundle_dir(kind: &str) -> Result<PathBuf, String> {
@@ -198,6 +233,7 @@ fn replace_bundle_dir(staging_dir: &Path, dest_dir: &Path) -> Result<(), String>
 pub fn download_and_unpack_extension(
     kind: &str,
     version_tag: Option<&str>,
+    force: bool,
 ) -> Result<BundleInstallResult, String> {
     let repo = env::var("EAR_GITHUB_REPO")
         .ok()
@@ -207,6 +243,22 @@ pub fn download_and_unpack_extension(
         Some(v) => v.to_string(),
         None => resolve_latest_tag(&repo)?,
     };
+
+    let dest_dir = extension_bundle_dir(kind)?;
+    let previous_version = read_manifest_version(&dest_dir);
+    if !force {
+        if let Some(ref prev) = previous_version {
+            if versions_match(prev, &tag) {
+                return Ok(BundleInstallResult {
+                    kind: kind.to_string(),
+                    tag,
+                    previous_version,
+                    skipped: true,
+                    dest_dir,
+                });
+            }
+        }
+    }
 
     let asset = format!("ear-extension-{kind}.zip");
     let url = format!("https://github.com/{repo}/releases/download/{tag}/{asset}");
@@ -233,7 +285,6 @@ pub fn download_and_unpack_extension(
         return Err(err);
     }
 
-    let dest_dir = extension_bundle_dir(kind)?;
     // Stage next to dest_dir so the final swap is a same-filesystem rename and a
     // failed copy leaves the previously installed extension untouched.
     let staging_dir = sibling_bundle_temp(&dest_dir, "staging");
@@ -253,6 +304,8 @@ pub fn download_and_unpack_extension(
     Ok(BundleInstallResult {
         kind: kind.to_string(),
         tag,
+        previous_version,
+        skipped: false,
         dest_dir,
     })
 }
@@ -336,5 +389,19 @@ mod tests {
             dir.parent().and_then(|p| p.file_name()).and_then(|s| s.to_str()),
             Some("extension")
         );
+    }
+
+    #[test]
+    fn test_read_manifest_version_and_match() {
+        let root = temp_root("version");
+        assert_eq!(read_manifest_version(&root), None);
+        fs::write(root.join("manifest.json"), r#"{"version":"0.0.92"}"#).unwrap();
+        assert_eq!(read_manifest_version(&root).as_deref(), Some("0.0.92"));
+
+        assert!(versions_match("0.0.92", "v0.0.92"));
+        assert!(versions_match("v0.0.92", "0.0.92"));
+        assert!(!versions_match("0.0.91", "v0.0.92"));
+        assert!(!versions_match("", "v0.0.92"));
+        let _ = fs::remove_dir_all(&root);
     }
 }
