@@ -1,4 +1,5 @@
 // Top bar & center chrome: VideoStageChromeViews.swift. Bottom bar: VideoStageBottomBar.swift.
+// Gesture, auto-hide and brightness/volume handlers: VideoStageView+Interactions.swift.
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -54,23 +55,25 @@ struct VideoStageView: View {
     let onCommitBlockerRect: (SubtitleBlockerRect) -> Void
     let onOpenRawSubtitles: () -> Void
     let onOpenVideoInfo: () -> Void
+    /// Reports whether the custom controls overlay is on screen (drives status bar / home indicator).
+    var onControlsVisibilityChange: (Bool) -> Void = { _ in }
 
-    @State private var controlsVisible = true
-    @State private var hideTask: Task<Void, Never>?
-    @State private var seekBurst: SeekBurstFeedback?
-    @State private var seekBurstTask: Task<Void, Never>?
+    @State var controlsVisible = true
+    @State var hideTask: Task<Void, Never>?
+    @State var seekBurst: SeekBurstFeedback?
+    @State var seekBurstTask: Task<Void, Never>?
     @State private var blockerFocused = false
     @State private var blockerIntensity = SubtitleBlockerIntensity.load()
     @State private var seekBarFrame: CGRect = .zero
     @State private var topBarFrame: CGRect = .zero
     @State private var bottomBarFrame: CGRect = .zero
-    @State private var isScrubbing = false
+    @State var isScrubbing = false
 
     // Fullscreen brightness/volume vertical pan state
-    @State private var verticalControlStartLevel: Float = 0.5
-    @State private var hudFeedback: FullscreenHUDFeedback?
-    @State private var hudHideTask: Task<Void, Never>?
-    @State private var volumeBridge = SystemVolumeBridge()
+    @State var verticalControlStartLevel: Float = 0.5
+    @State var hudFeedback: FullscreenHUDFeedback?
+    @State var hudHideTask: Task<Void, Never>?
+    @State var volumeBridge = SystemVolumeBridge()
 
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var hasSentences: Bool { !sentences.isEmpty }
@@ -80,7 +83,7 @@ struct VideoStageView: View {
     private var isCompactStage: Bool {
         !isFullscreen && PlayerStageHeightMath.isCompactControls(videoHeight: visibleVideoHeight)
     }
-    private var showOverlay: Bool { !blockerFocused && !isBoosted2x && controlsVisible }
+    var showOverlay: Bool { !blockerFocused && !isBoosted2x && controlsVisible }
 
     var body: some View {
         let width = max(1, stageSize.width)
@@ -183,6 +186,8 @@ struct VideoStageView: View {
                 isBoosted2x: isBoosted2x,
                 hudFeedback: hudFeedback,
                 topInset: isFullscreen ? safeAreaInsets.top : max(0, safeAreaInsets.top),
+                leadingInset: max(0, leadingInset),
+                trailingInset: max(0, trailingInset),
                 brandColor: theme.brand,
                 speedBoostLabel: copy.speedBoost2x
             )
@@ -361,6 +366,9 @@ struct VideoStageView: View {
         .clipped()
         .coordinateSpace(name: "videoStageLocal")
         .animation(.easeOut(duration: 0.2), value: showOverlay)
+        .onChange(of: showOverlay, initial: true) { _, shown in
+            onControlsVisibilityChange(shown)
+        }
         .onChange(of: isPlaying) { _, playing in
             if playing {
                 scheduleAutoHide()
@@ -386,124 +394,6 @@ struct VideoStageView: View {
             hudHideTask?.cancel()
             if isBoosted2x {
                 onSetSpeedBoost(false)
-            }
-        }
-    }
-
-    private func handleFullscreenVerticalPanBegan(_ side: FullscreenVerticalControlSide) {
-        switch side {
-        case .brightness:
-            verticalControlStartLevel = FullscreenDeviceController.currentScreenBrightness()
-        case .volume:
-            verticalControlStartLevel = volumeBridge.currentVolume()
-        }
-    }
-
-    private func handleFullscreenVerticalPanChanged(_ side: FullscreenVerticalControlSide, translationY: CGFloat) {
-        let nextLevel = PlayerGestureMath.adjustedLevel(
-            startLevel: verticalControlStartLevel,
-            translationY: translationY
-        )
-        switch side {
-        case .brightness:
-            FullscreenDeviceController.setScreenBrightness(nextLevel)
-        case .volume:
-            volumeBridge.setVolume(nextLevel)
-        }
-        hudFeedback = FullscreenHUDFeedback(side: side, level: nextLevel)
-        hudHideTask?.cancel()
-    }
-
-    private func handleFullscreenVerticalPanEnded() {
-        hudHideTask?.cancel()
-        hudHideTask = Task {
-            try? await Task.sleep(for: .milliseconds(650))
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                hudFeedback = nil
-            }
-        }
-    }
-
-    private func handleStageTap() {
-        controlsVisible.toggle()
-        if controlsVisible && isPlaying {
-            scheduleAutoHide()
-        } else {
-            hideTask?.cancel()
-        }
-    }
-
-    private func handleDoubleTap(_ zone: DoubleTapSeekZone, location: CGPoint) {
-        switch zone {
-        case .backward:
-            triggerSeekBurst(isForward: false, tapLocation: location)
-        case .forward:
-            triggerSeekBurst(isForward: true, tapLocation: location)
-        case .center:
-            onTogglePlay()
-            bumpAutoHide()
-        }
-    }
-
-    private func triggerSeekBurst(isForward: Bool, tapLocation: CGPoint) {
-        let delta = isForward ? PlayerGestureMath.seekDeltaSeconds : -PlayerGestureMath.seekDeltaSeconds
-        onSeekBy(delta)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-
-        let step = Int(PlayerGestureMath.seekDeltaSeconds)
-        if let existing = seekBurst, existing.isForward == isForward {
-            seekBurst = SeekBurstFeedback(
-                isForward: isForward,
-                totalSeconds: existing.totalSeconds + step,
-                pulseId: existing.pulseId + 1,
-                tapLocation: tapLocation
-            )
-        } else {
-            seekBurst = SeekBurstFeedback(
-                isForward: isForward,
-                totalSeconds: step,
-                pulseId: 1,
-                tapLocation: tapLocation
-            )
-        }
-
-        seekBurstTask?.cancel()
-        seekBurstTask = Task {
-            try? await Task.sleep(for: .milliseconds(780))
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                seekBurst = nil
-            }
-        }
-    }
-
-    private func handleLongPressChanged(_ active: Bool) {
-        if active {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        }
-        onSetSpeedBoost(active)
-    }
-
-    private func bumpAutoHide() {
-        controlsVisible = true
-        if isPlaying && !isScrubbing {
-            scheduleAutoHide()
-        } else {
-            hideTask?.cancel()
-        }
-    }
-
-    private func scheduleAutoHide() {
-        hideTask?.cancel()
-        guard !isScrubbing else { return }
-        hideTask = Task {
-            try? await Task.sleep(for: .seconds(isFullscreen ? 3.0 : 2.6))
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                if isPlaying && !isScrubbing {
-                    controlsVisible = false
-                }
             }
         }
     }

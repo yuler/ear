@@ -30,6 +30,8 @@ struct VideoDetailView: View {
     @State private var infoPresented = false
     @State private var rawSubsPresented = false
     @State private var noteSheetSentence: Sentence?
+    @State private var stageControlsShown = true
+    @State private var topInsetMemory = StableTopInsetMemory()
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: appColorScheme) }
@@ -45,8 +47,22 @@ struct VideoDetailView: View {
         isEditingInlineNote || infoPresented || rawSubsPresented || noteSheetSentence != nil || isFullscreen
     }
 
+    /// Top inset kept stable while the status bar toggles (see StableTopInsetMemory).
+    private var stableSafeAreaInsets: EdgeInsets {
+        var insets = safeAreaInsets
+        insets.top = topInsetMemory.resolvedTop(current: safeAreaInsets.top, size: fullScreenSize)
+        return insets
+    }
+
+    /// Status bar / home indicator follow the controls while the player is fully expanded.
+    private var hidesSystemChrome: Bool {
+        !stageControlsShown && PlayerMorphTransitionMath.clamp01(morphProgress) <= 0.001
+    }
+
     var body: some View {
         GeometryReader { geo in
+            // Shadows the raw insets for the layout below.
+            let safeAreaInsets = stableSafeAreaInsets
             let fullW = max(1, fullScreenSize.width)
             let fullH = max(1, fullScreenSize.height)
             let safeW = max(1, fullW - safeAreaInsets.leading - safeAreaInsets.trailing)
@@ -242,7 +258,13 @@ struct VideoDetailView: View {
                     onToggleBlocker: { session.setBlockerEnabled($0) },
                     onCommitBlockerRect: { session.commitBlockerRect($0) },
                     onOpenRawSubtitles: { rawSubsPresented = true },
-                    onOpenVideoInfo: { infoPresented = true }
+                    onOpenVideoInfo: { infoPresented = true },
+                    onControlsVisibilityChange: { shown in
+                        guard shown != stageControlsShown else { return }
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            stageControlsShown = shown
+                        }
+                    }
                 )
                 .clipShape(RoundedRectangle(cornerRadius: activeStageCornerRadius, style: .continuous))
                 .overlay {
@@ -257,8 +279,11 @@ struct VideoDetailView: View {
             }
             .animation(.easeInOut(duration: 0.24), value: isFullscreen)
         }
-        .statusBarHidden(isFullscreen)
-        .persistentSystemOverlays(isFullscreen ? .hidden : .automatic)
+        .statusBarHidden(hidesSystemChrome)
+        .persistentSystemOverlays(isFullscreen && hidesSystemChrome ? .hidden : .automatic)
+        .onChange(of: [safeAreaInsets.top, fullScreenSize.width, fullScreenSize.height], initial: true) { _, _ in
+            topInsetMemory.record(top: safeAreaInsets.top, size: fullScreenSize)
+        }
         .modifier(PlayerDismissModifier(pullDown: pullDown, onDismiss: {
             if isFullscreen {
                 exitFullscreen(requestPortrait: true)
