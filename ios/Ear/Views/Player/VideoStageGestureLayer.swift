@@ -46,23 +46,31 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
         doubleTap.cancelsTouchesInView = false
+        doubleTap.delaysTouchesBegan = false
+        doubleTap.delaysTouchesEnded = false
         doubleTap.delegate = context.coordinator
 
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
         singleTap.require(toFail: doubleTap)
         singleTap.cancelsTouchesInView = false
+        singleTap.delaysTouchesBegan = false
+        singleTap.delaysTouchesEnded = false
         singleTap.delegate = context.coordinator
 
         let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
         longPress.minimumPressDuration = 0.35
         longPress.allowableMovement = 18
         longPress.cancelsTouchesInView = false
+        longPress.delaysTouchesBegan = false
+        longPress.delaysTouchesEnded = false
         longPress.delegate = context.coordinator
 
         let verticalPan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleVerticalPan(_:)))
         verticalPan.maximumNumberOfTouches = 1
         verticalPan.cancelsTouchesInView = false
+        verticalPan.delaysTouchesBegan = false
+        verticalPan.delaysTouchesEnded = false
         verticalPan.delegate = context.coordinator
 
         view.addGestureRecognizer(doubleTap)

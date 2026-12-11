@@ -81,7 +81,7 @@ struct VideoStageTopBar: View {
 
     var body: some View {
         let size = Self.glassButtonSize
-        let resolvedTopPad: CGFloat = isFullscreen ? topInset + 4 : (topInset > 0 ? max(10, topInset - 6) : 10)
+        let resolvedTopPad: CGFloat = topInset > 0 ? topInset + 4 : 10
 
         HStack(spacing: 12) {
             Button(action: onBack) {

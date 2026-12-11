@@ -177,8 +177,10 @@ final class PlayerSession {
         setTempSpeedBoost(false)
         saveLastPosition()
 
-        // Keep playing as a bottom miniplayer only if actively playing; otherwise close cleanly.
-        if !isPlaying {
+        // Keep the bottom mini-player alive regardless of play/pause state so swiping back never
+        // drops the card unexpectedly; users close it explicitly via the mini-player X or swipe-away.
+        // Only tear down if media never finished loading.
+        if mediaURL == nil {
             close()
         }
     }

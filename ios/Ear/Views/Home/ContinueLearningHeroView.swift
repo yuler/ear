@@ -52,13 +52,15 @@ struct ContinueLearningHeroView: View {
         }
         .task(id: "\(item.videoId)-\(item.thumbnailFileName ?? "")") {
             guard item.thumbnailFileName != nil,
-                  let url = await engine.thumbnailURL(for: item),
-                  let data = try? Data(contentsOf: url),
-                  let image = UIImage(data: data) else {
+                  let url = await engine.thumbnailURL(for: item) else {
                 localThumbnail = nil
                 return
             }
-            localThumbnail = image
+            if let cached = ThumbnailImageCache.shared.cachedImage(for: url, maxPixelSize: 960) {
+                localThumbnail = cached
+                return
+            }
+            localThumbnail = await ThumbnailImageCache.shared.loadImage(from: url, maxPixelSize: 960)
         }
     }
 

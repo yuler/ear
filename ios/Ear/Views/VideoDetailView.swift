@@ -64,7 +64,7 @@ struct VideoDetailView: View {
     }
 
     /// Hide status bar during fullscreen playback or when full-bleed controls auto-hide;
-    /// keep it visible on the themed top safe area during normal study mode.
+    /// keep it visible (light text on the black top safe area) during normal study mode.
     private var hidesSystemChrome: Bool {
         guard PlayerMorphTransitionMath.clamp01(morphProgress) <= 0.001 else { return false }
         if isFullscreen { return true }
@@ -96,7 +96,7 @@ struct VideoDetailView: View {
 
             let isFullBleedStage = isFullscreen || !showSubtitles
             let usesDarkTopSafeArea = isFullBleedStage || layout.inspectorPlacement == .belowVideo
-            let expandedStageOriginY: CGFloat = isFullBleedStage ? 0 : safeAreaInsets.top
+            let expandedStageOriginY: CGFloat = 0
             let expandedStageWidth: CGFloat = {
                 if isFullBleedStage || layout.inspectorPlacement == .belowVideo {
                     return fullW
@@ -104,13 +104,10 @@ struct VideoDetailView: View {
                 return layout.videoWidth + safeAreaInsets.leading
             }()
             let expandedStageHeight: CGFloat = {
-                if isFullBleedStage {
+                if isFullBleedStage || layout.inspectorPlacement == .rightAboveTranscript {
                     return fullH
                 }
-                if layout.inspectorPlacement == .rightAboveTranscript {
-                    return max(1, fullH - safeAreaInsets.top)
-                }
-                return layout.videoHeight
+                return layout.videoHeight + safeAreaInsets.top
             }()
             let expandedStageRect = CGRect(
                 x: 0,
@@ -137,7 +134,7 @@ struct VideoDetailView: View {
             ZStack(alignment: .topLeading) {
                 // Edge-to-edge backdrop pinned to the screen (not the shrinking card):
                 // - Full-bleed stage: all black
-                // - Stacked full-width-video-top layout: black top safe area + themed ground below
+                // - Stacked full-width-video-top layout: black behind top video stage + themed ground below
                 // - Side-by-side / split-top layouts: themed ground edge-to-edge
                 Group {
                     if isFullBleedStage {
@@ -145,8 +142,9 @@ struct VideoDetailView: View {
                     } else if usesDarkTopSafeArea {
                         VStack(spacing: 0) {
                             Color.black
-                                .frame(height: safeAreaInsets.top)
+                                .frame(width: fullW, height: expandedStageHeight)
                             theme.ground
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     } else {
                         theme.ground
@@ -234,7 +232,7 @@ struct VideoDetailView: View {
                     blockerRect: session.studyState.blockerRect,
                     stageSize: morph.rect.size,
                     safeAreaInsets: EdgeInsets(
-                        top: isFullBleedStage ? safeAreaInsets.top : 0,
+                        top: safeAreaInsets.top,
                         leading: stageLeadingInset,
                         bottom: safeAreaInsets.bottom,
                         trailing: stageTrailingInset
@@ -285,9 +283,7 @@ struct VideoDetailView: View {
                     }
                 }
                 .offset(x: morph.rect.minX, y: morph.rect.minY)
-                .zIndex(isFullscreen ? 10 : 2)
             }
-            .animation(.easeInOut(duration: 0.24), value: isFullscreen)
             .onChange(of: wantsLightStatusBar, initial: true) { _, wants in
                 if session.prefersLightStatusBar != wants {
                     session.prefersLightStatusBar = wants
@@ -295,7 +291,10 @@ struct VideoDetailView: View {
             }
         }
         .statusBarHidden(hidesSystemChrome)
-        .persistentSystemOverlays(isFullscreen && hidesSystemChrome ? .hidden : .automatic)
+        .persistentSystemOverlays(isFullscreen && !stageControlsShown ? .hidden : .automatic)
+        .onChange(of: isFullscreen) { _, _ in
+            pullDown.resetImmediate()
+        }
         .onChange(of: [safeAreaInsets.top, fullScreenSize.width, fullScreenSize.height], initial: true) { _, _ in
             topInsetMemory.record(top: safeAreaInsets.top, size: fullScreenSize)
         }
