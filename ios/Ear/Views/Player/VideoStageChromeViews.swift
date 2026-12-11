@@ -89,7 +89,7 @@ struct VideoStageTopBar: View {
 
     var body: some View {
         let size = Self.glassButtonSize
-        let resolvedTopPad: CGFloat = isFullscreen ? topInset + 4 : max(0, topInset - 6)
+        let resolvedTopPad: CGFloat = isFullscreen ? topInset + 4 : (topInset > 0 ? max(10, topInset - 6) : 10)
 
         HStack(spacing: 12) {
             Button(action: onBack) {
@@ -372,6 +372,42 @@ struct CollapsedProgressHairline: View {
             }
         }
         .frame(height: 3)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Floating closed-caption overlay shown during fullscreen playback.
+/// Reads `playbackTime` locally so 10Hz ticks only re-render the caption pill.
+struct FullscreenSubtitleOverlay: View {
+    let playbackTime: PlaybackTimeState
+    let sentences: [Sentence]
+    let leadingInset: CGFloat
+    let trailingInset: CGFloat
+    let isRegularWidth: Bool
+
+    var body: some View {
+        let text = CaptionSegmentation.activeSubtitleText(in: sentences, at: playbackTime.currentTimeSec)
+        Group {
+            if let text {
+                Text(text)
+                    .font(.system(size: isRegularWidth ? 20 : 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(.black.opacity(0.68))
+                    )
+                    .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+                    .frame(maxWidth: isRegularWidth ? 680 : 520)
+                    .padding(.leading, max(16, leadingInset + 12))
+                    .padding(.trailing, max(16, trailingInset + 12))
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.14), value: text)
         .allowsHitTesting(false)
     }
 }

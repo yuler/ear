@@ -95,11 +95,11 @@ public enum PlayerMorphTransitionMath {
         let rect = lerp(expandedStageRect, miniThumbSlot, t: p)
         let cornerRadius: CGFloat = p <= 0.001 ? 0 : lerp(0, miniThumbCornerRadius, t: p)
 
-        // Fade out detail controls immediately, fade out studio pane + backdrop early,
-        // and reveal mini-player right-hand chrome in the second half.
+        // Fade out detail controls immediately and fade out studio pane + backdrop early,
+        // leaving only the video stage traveling cleanly into the mini-player thumbnail slot.
         let detailChromeOpacity = Double(clamp01(1.0 - p * 4.5))
         let studioPaneOpacity = contentOpacity(progress: p)
-        let miniChromeOpacity = Double(clamp01((p - 0.36) / 0.56))
+        let miniChromeOpacity = miniBarRevealOpacity(progress: p)
 
         return VideoStageGeometry(
             rect: rect,
@@ -108,6 +108,13 @@ public enum PlayerMorphTransitionMath {
             studioPaneOpacity: studioPaneOpacity,
             miniChromeOpacity: miniChromeOpacity
         )
+    }
+
+    /// Opacity for revealing the underlying home `MiniPlayerBarView` during the final stage of
+    /// landing so the morphing video stage drops cleanly into its bottom-left thumbnail slot.
+    public static func miniBarRevealOpacity(progress rawProgress: CGFloat) -> Double {
+        let p = clamp01(rawProgress)
+        return Double(clamp01((p - 0.65) / 0.35))
     }
 
     /// Opacity of the studio pane and in-place backdrop: gone by `contentFadeEndProgress`

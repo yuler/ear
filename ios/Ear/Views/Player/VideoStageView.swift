@@ -30,6 +30,7 @@ struct VideoStageView: View {
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
     let showSubtitles: Bool
+    let showFullscreenSubtitles: Bool
     var morphProgress: CGFloat = 0
     var chromeOpacity: Double = 1
     let theme: EarTheme
@@ -50,6 +51,7 @@ struct VideoStageView: View {
     let onToggleFullscreen: () -> Void
     let onToggleLayout: () -> Void
     let onToggleSubtitles: () -> Void
+    let onToggleFullscreenSubtitles: () -> Void
     let onChangeSentenceLength: (SentenceLengthMode) -> Void
     let onToggleBlocker: (Bool) -> Void
     let onCommitBlockerRect: (SubtitleBlockerRect) -> Void
@@ -282,6 +284,17 @@ struct VideoStageView: View {
 
                 Spacer(minLength: 0)
 
+                if isFullscreen && showFullscreenSubtitles && hasSentences && morphProgress <= 0.001 {
+                    FullscreenSubtitleOverlay(
+                        playbackTime: playbackTime,
+                        sentences: sentences,
+                        leadingInset: leadingInset,
+                        trailingInset: trailingInset,
+                        isRegularWidth: isRegularWidth
+                    )
+                    .padding(.bottom, showOverlay ? 8 : max(16, bottomInset + 8))
+                }
+
                 if showOverlay {
                     VideoStageBottomBar(
                         playbackTime: playbackTime,
@@ -290,6 +303,7 @@ struct VideoStageView: View {
                         rate: rate,
                         maskAll: maskAll,
                         showSubtitles: showSubtitles,
+                        showFullscreenSubtitles: showFullscreenSubtitles,
                         blockerEnabled: blockerEnabled,
                         isAudioOnly: isAudioOnly,
                         hasMedia: mediaURL != nil,
@@ -323,6 +337,10 @@ struct VideoStageView: View {
                         },
                         onToggleMask: {
                             onToggleMask()
+                            bumpAutoHide()
+                        },
+                        onToggleFullscreenSubtitles: {
+                            onToggleFullscreenSubtitles()
                             bumpAutoHide()
                         },
                         onToggleBlockerTap: {
