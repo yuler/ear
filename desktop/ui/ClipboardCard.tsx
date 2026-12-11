@@ -2,6 +2,7 @@ import { Image, keymap, Text, View } from "nsh";
 import { Button, Select } from "nsh/base";
 import { QUALITY_IDS } from "../appPreview";
 import type { ClipboardVideoPreview } from "../clipboard";
+import type { LibraryEntry } from "../library/types";
 import {
   captionTrackBadge,
   captionTrackId,
@@ -88,6 +89,10 @@ export function ClipboardCard(props: {
   onSelectQuality: (qualityId: string) => void;
   selectedTrackId: () => string | null;
   onSelectTrack: (trackId: string) => void;
+  existingEntry?: () => LibraryEntry | null;
+  isDownloading?: () => boolean;
+  onOpenExisting?: (entry: LibraryEntry) => void;
+  onRedownload?: (preview: ClipboardVideoPreview) => void;
   onDownload: (preview: ClipboardVideoPreview) => void;
   onDismiss: () => void;
 }) {
@@ -131,6 +136,8 @@ export function ClipboardCard(props: {
 
   const isBusy = () => props.parsing();
   const isParsing = () => props.parsing() || !props.preview().isParsed;
+  const existingEntry = () => props.existingEntry?.() ?? null;
+  const isDownloading = () => Boolean(props.isDownloading?.());
   const parseError = () => props.preview().parseError ?? null;
   const parseTimedOut = () => Boolean(props.preview().parseTimedOut);
   const displayParseMessage = () => {
@@ -165,6 +172,17 @@ export function ClipboardCard(props: {
               {props.preview().videoId}
             </Text>
           </View>
+
+          <If when={Boolean(existingEntry())}>
+            <View class="flex-row items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5">
+              <Icon name="check" size={11} tone="primary" />
+              <Text class="font-mono text-[11px] font-medium text-emerald-500">
+                {existingEntry()?.quality
+                  ? `${shellT().alreadyInLibrary} · ${existingEntry()!.quality}`
+                  : shellT().alreadyInLibrary}
+              </Text>
+            </View>
+          </If>
 
           <If when={isBusy()}>
             <View class="flex-row items-center gap-1.5 rounded-md border border-line bg-well/90 px-2 py-0.5">
@@ -234,22 +252,67 @@ export function ClipboardCard(props: {
         </View>
 
         <View class="shrink-0 items-end gap-1.5">
-          <Button
-            onPress={() => props.onDownload(props.preview())}
-            class="flex-row items-center gap-1.5 rounded-lg bg-brand px-4 py-2.5 shadow-[0_0_14px_rgba(47,124,246,0.4)] ring-2 ring-brand/60 transition active:opacity-90"
-            accessibilityLabel={shellT().download}
-          >
-            <Icon name="download" size={14} color="#ffffff" />
-            <Text class="text-sm font-semibold text-white">
-              {shellT().download}
-            </Text>
-          </Button>
-          <View class="flex-row items-center gap-1">
-            <View class="rounded border border-line bg-well px-1 py-0.5 shadow-xs">
-              <Text class="font-mono text-[10px] font-semibold text-foreground">↵</Text>
+          <If when={Boolean(existingEntry())}>
+            <Button
+              onPress={() => {
+                const entry = existingEntry();
+                if (entry) props.onOpenExisting?.(entry);
+              }}
+              class="flex-row items-center gap-1.5 rounded-lg bg-brand px-4 py-2.5 shadow-[0_0_14px_rgba(47,124,246,0.4)] ring-2 ring-brand/60 transition active:opacity-90"
+              accessibilityLabel={shellT().playItem}
+            >
+              <Icon name="play" size={14} color="#ffffff" />
+              <Text class="text-sm font-semibold text-white">
+                {shellT().playItem}
+              </Text>
+            </Button>
+            <View class="flex-row items-center gap-2">
+              <View class="flex-row items-center gap-1">
+                <View class="rounded border border-line bg-well px-1 py-0.5 shadow-xs">
+                  <Text class="font-mono text-[10px] font-semibold text-foreground">↵</Text>
+                </View>
+                <Text class="font-mono text-[11px] text-dim">{shellT().returnToPlay}</Text>
+              </View>
+              <If when={Boolean(props.onRedownload)}>
+                <Button
+                  onPress={() => props.onRedownload?.(props.preview())}
+                  class="flex-row items-center gap-1 rounded-md border border-line bg-well px-2 py-0.5 transition hover:bg-accent active:opacity-85"
+                  accessibilityLabel={shellT().redownload}
+                >
+                  <Icon name="repeat" size={11} tone="muted-foreground" />
+                  <Text class="text-[11px] font-medium text-muted-foreground">
+                    {shellT().redownload}
+                  </Text>
+                </Button>
+              </If>
             </View>
-            <Text class="font-mono text-[11px] text-dim">Return ↵ to download</Text>
-          </View>
+          </If>
+          <If when={!existingEntry() && isDownloading()}>
+            <View class="flex-row items-center gap-1.5 rounded-lg border border-line bg-well px-3.5 py-2">
+              <Icon name="loader" size={13} tone="brand" class="animate-spin" />
+              <Text class="text-sm font-medium text-muted-foreground">
+                {shellT().alreadyDownloading}
+              </Text>
+            </View>
+          </If>
+          <If when={!existingEntry() && !isDownloading()}>
+            <Button
+              onPress={() => props.onDownload(props.preview())}
+              class="flex-row items-center gap-1.5 rounded-lg bg-brand px-4 py-2.5 shadow-[0_0_14px_rgba(47,124,246,0.4)] ring-2 ring-brand/60 transition active:opacity-90"
+              accessibilityLabel={shellT().download}
+            >
+              <Icon name="download" size={14} color="#ffffff" />
+              <Text class="text-sm font-semibold text-white">
+                {shellT().download}
+              </Text>
+            </Button>
+            <View class="flex-row items-center gap-1">
+              <View class="rounded border border-line bg-well px-1 py-0.5 shadow-xs">
+                <Text class="font-mono text-[10px] font-semibold text-foreground">↵</Text>
+              </View>
+              <Text class="font-mono text-[11px] text-dim">{shellT().returnToDownload}</Text>
+            </View>
+          </If>
         </View>
       </View>
 

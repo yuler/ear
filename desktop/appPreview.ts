@@ -66,7 +66,12 @@ export function pickDefaultTrack(
  * The link the top bar shows a card for (typed or read from the clipboard),
  * its parsed metadata, and the quality and subtitle chosen for it.
  */
-export function createPreviewController(url: Signal<string>) {
+export function createPreviewController(
+  url: Signal<string>,
+  options: {
+    shouldSkipAutoClipboard?: (videoId: string) => boolean;
+  } = {},
+) {
   const clipboardPreview = signal<ClipboardVideoPreview | null>(null);
   const seededPreview = signal<ClipboardVideoPreview | null>(null);
   const metaMap = signal<Record<string, ClipboardVideoPreview>>({});
@@ -181,6 +186,7 @@ export function createPreviewController(url: Signal<string>) {
     const preview = buildVideoPreview(await readSystemClipboard(), "clipboard");
     if (!preview) return;
     if (!forceShow && dismissedVideoId() === preview.videoId) return;
+    if (!forceShow && options.shouldSkipAutoClipboard?.(preview.videoId)) return;
     if (forceShow) dismissedVideoId.set(null);
     clipboardPreview.set(preview);
     if (!url().trim()) url.set(preview.rawUrl);

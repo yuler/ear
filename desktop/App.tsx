@@ -120,7 +120,14 @@ function App() {
   let beforeCommitMerge:
     | ((videoId: string, thumbnailUrl: string) => Promise<void>)
     | null = null;
-  const preview = createPreviewController(url);
+  const findReadyEntry = (videoId: string): LibraryEntry | null =>
+    savedEntries().find(
+      (e) =>
+        e.videoId === videoId &&
+        e.state === "ready" &&
+        Boolean(e.videoPath || e.audioPath),
+    ) ?? null;
+
   const downloads = createDownloadController({
     savedEntries,
     onError: (message) => {
@@ -129,6 +136,11 @@ function App() {
     },
     onBeforeCommitMerge: (videoId, thumbnailUrl) =>
       beforeCommitMerge?.(videoId, thumbnailUrl),
+  });
+  const preview = createPreviewController(url, {
+    shouldSkipAutoClipboard: (vid) =>
+      Boolean(findReadyEntry(vid)) ||
+      downloads.list().some((d) => d.videoId === vid),
   });
 
   const isLink = () => isLinkText(url());
@@ -158,11 +170,7 @@ function App() {
   if (isNativeHost()) void refreshCliState();
   void loadDiscover();
 
-  void initSettings().then((s) => {
-    if (s.clipboardAuto) void preview.checkClipboard();
-    if (s.mirrorEnabled) startMirrorServer();
-  });
-  void listEntriesSafe().then((entries) => {
+  const entriesLoaded = listEntriesSafe().then((entries) => {
     savedEntries.set(entries);
     void backfillMissingPosters(entries, async (updated) => {
       if (unmounted) return;
@@ -176,6 +184,12 @@ function App() {
         list.map((e) => (e.videoId === updated.videoId ? { ...e, posterPath: updated.posterPath } : e)),
       );
     });
+  });
+  void initSettings().then((s) => {
+    if (s.mirrorEnabled) startMirrorServer();
+    if (s.clipboardAuto) {
+      void entriesLoaded.then(() => preview.checkClipboard());
+    }
   });
 
   // Probe dimensions once for legacy local videos missing videoWidth/videoHeight
@@ -243,8 +257,25 @@ function App() {
     return () => clearInterval(interval);
   });
 
-  const downloadPreview = (p: ClipboardVideoPreview | null = preview.active()) => {
+  const downloadPreview = (
+    p: ClipboardVideoPreview | null = preview.active(),
+    options: { force?: boolean } = {},
+  ) => {
     if (!p) return;
+    if (!options.force) {
+      const existing = findReadyEntry(p.videoId);
+      if (existing) {
+        preview.reset(p.videoId);
+        urlInputRef?.blur();
+        void openEntry(existing);
+        return;
+      }
+      if (downloads.list().some((d) => d.videoId === p.videoId)) {
+        preview.reset(p.videoId);
+        urlInputRef?.blur();
+        return;
+      }
+    }
     const qualityId = preview.qualityId();
     const trackId = preview.trackId();
     preview.reset(p.videoId);
@@ -258,6 +289,7 @@ function App() {
       trackId,
       parsed: p.parsedVideo ?? null,
       language: p.language ?? null,
+      force: options.force,
     });
   };
 
@@ -421,6 +453,20 @@ function App() {
         onSelectQuality={preview.selectQuality}
         selectedTrackId={preview.trackId}
         onSelectTrack={preview.selectTrack}
+        existingEntry={() => {
+          const cur = preview.active();
+          return cur ? findReadyEntry(cur.videoId) : null;
+        }}
+        isDownloading={() => {
+          const cur = preview.active();
+          return cur ? downloads.list().some((d) => d.videoId === cur.videoId) : false;
+        }}
+        onOpenExisting={(entry) => {
+          preview.reset(entry.videoId);
+          urlInputRef?.blur();
+          void openEntry(entry);
+        }}
+        onRedownload={(p) => downloadPreview(p, { force: true })}
         onDownload={(p) => downloadPreview(p)}
         onDismissPreview={preview.dismiss}
       />

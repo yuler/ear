@@ -2,6 +2,7 @@ import { platform, signal, Text, View, type InputRef } from "nsh";
 import { Button, Input } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import type { ClipboardVideoPreview } from "../clipboard";
+import type { LibraryEntry } from "../library/types";
 import { globalUpdateAvailable } from "../updater";
 import { ClipboardCard } from "./ClipboardCard";
 import { EarMark } from "./EarMark";
@@ -40,6 +41,10 @@ export function TopBar(props: {
   onSelectQuality: (qualityId: string) => void;
   selectedTrackId: () => string | null;
   onSelectTrack: (trackId: string) => void;
+  existingEntry?: () => LibraryEntry | null;
+  isDownloading?: () => boolean;
+  onOpenExisting?: (entry: LibraryEntry) => void;
+  onRedownload?: (preview: ClipboardVideoPreview) => void;
   onDownload: (preview: ClipboardVideoPreview) => void;
   onDismissPreview: () => void;
 }) {
@@ -179,6 +184,10 @@ export function TopBar(props: {
                 onSelectQuality={props.onSelectQuality}
                 selectedTrackId={props.selectedTrackId}
                 onSelectTrack={props.onSelectTrack}
+                existingEntry={props.existingEntry}
+                isDownloading={props.isDownloading}
+                onOpenExisting={props.onOpenExisting}
+                onRedownload={props.onRedownload}
                 onDownload={props.onDownload}
                 onDismiss={props.onDismissPreview}
               />

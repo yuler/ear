@@ -147,19 +147,26 @@ function render() {
   // On a YouTube video page where the current video is already downloading or done:
   // merge it into the unified task list, pinned at the top with a left highlight bar.
   if (cliConnected && currentDownload && (currentDownload.status === "downloading" || currentDownload.status === "done")) {
+    const redownloadBtn =
+      currentDownload.status === "done"
+        ? `<button class="refresh-btn" id="redownload-current" title="强制重新下载并覆盖本地文件">↻ 重新下载</button>`
+        : "";
     app.innerHTML = `
       <div class="pop-head">
         <div class="pop-head-l">
           ${EAR_BRAND_LOGO_SVG}
-          <span class="pop-head-title">YouTube 当前页</span>
+          <span class="pop-head-title">${currentDownload.status === "done" && currentDownload.alreadyExists ? "已在 Ear 本地库" : "YouTube 当前页"}</span>
           ${devBadge}
           <span class="badge-mono">${esc(videoId)}</span>
         </div>
-        <span class="badge-cli">${cliStatus}</span>
+        ${redownloadBtn || `<span class="badge-cli">${cliStatus}</span>`}
       </div>
       ${renderTaskListHtml(allDownloads, videoId, false)}
       ${footerHtml}
     `;
+    document.getElementById("redownload-current")?.addEventListener("click", () => {
+      void startDownload(true);
+    });
     bindTaskListEvents(app);
     return;
   }
@@ -214,7 +221,7 @@ function render() {
   bindTaskListEvents(extraEl);
 }
 
-async function startDownload() {
+async function startDownload(force = false) {
   if (!videoId) return;
   if (rememberDefault) {
     await saveDefaults({ quality: selectedQuality, captionTrack: selectedTrack });
@@ -226,6 +233,7 @@ async function startDownload() {
       title: parsed?.title || pageTitle || videoId,
       quality: selectedQuality,
       captionTrack: selectedTrack,
+      force,
     })
     .catch(() => ({ ok: false, disconnected: true }));
 
@@ -302,7 +310,8 @@ async function bootstrap() {
   }
   render();
 
-  if (videoId && cliConnected && !parsed) {
+  const currentDl = videoId ? downloads.get(videoId) ?? null : null;
+  if (videoId && cliConnected && !parsed && currentDl?.status !== "done") {
     await runParse(false);
   }
 }

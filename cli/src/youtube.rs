@@ -8,6 +8,10 @@ pub(crate) use crate::youtube_clients::PlayerBundle;
 
 pub const WATCH_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
+fn is_id_boundary(next: Option<char>) -> bool {
+    matches!(next, None | Some('&' | '?' | '#' | '/'))
+}
+
 pub fn extract_video_id(input: &str) -> Option<String> {
     let raw = input.trim();
     if is_valid_id(raw) {
@@ -16,10 +20,17 @@ pub fn extract_video_id(input: &str) -> Option<String> {
 
     for marker in ["v=", "youtu.be/", "/embed/", "/shorts/", "/live/"] {
         if let Some(idx) = raw.find(marker) {
+            if marker == "v=" && idx > 0 {
+                let prev = raw.as_bytes()[idx - 1];
+                if prev != b'?' && prev != b'&' {
+                    continue;
+                }
+            }
             let start = idx + marker.len();
             let rest = &raw[start..];
-            let candidate: String = rest.chars().take(11).collect();
-            if is_valid_id(&candidate) {
+            let mut chars = rest.chars();
+            let candidate: String = chars.by_ref().take(11).collect();
+            if is_valid_id(&candidate) && is_id_boundary(chars.next()) {
                 return Some(candidate);
             }
         }
