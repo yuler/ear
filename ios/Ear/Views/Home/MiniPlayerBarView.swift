@@ -20,8 +20,8 @@ struct MiniPlayerBarView: View {
     }
 
     private var subtitleLine: String {
-        let cur = CaptionSegmentation.formatTime(Int(max(0, session.currentTimeSec) * 1000))
-        let dur = CaptionSegmentation.formatTime(Int(max(0, session.durationSec) * 1000))
+        let cur = CaptionPlayback.formatTime(Int(max(0, session.currentTimeSec) * 1000))
+        let dur = CaptionPlayback.formatTime(Int(max(0, session.durationSec) * 1000))
         return "\(cur) / \(dur)"
     }
 
@@ -182,8 +182,8 @@ struct MiniPlayerMorphChromeView: View {
     }
 
     private var subtitleLine: String {
-        let cur = CaptionSegmentation.formatTime(Int(max(0, session.currentTimeSec) * 1000))
-        let dur = CaptionSegmentation.formatTime(Int(max(0, session.durationSec) * 1000))
+        let cur = CaptionPlayback.formatTime(Int(max(0, session.currentTimeSec) * 1000))
+        let dur = CaptionPlayback.formatTime(Int(max(0, session.durationSec) * 1000))
         return "\(cur) / \(dur)"
     }
 

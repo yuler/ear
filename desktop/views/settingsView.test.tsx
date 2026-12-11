@@ -63,10 +63,10 @@ test("normalizeSettings drops retired keys and keeps blocker positions", () => {
     "subtitleBlockerMosaic",
     "subtitleBlockerBlur",
     "subtitleBlockerFeather",
+    "sentenceLength",
   ]) {
     expect(key in s).toBe(false);
   }
-  expect(s.sentenceLength).toBe("long");
   expect(s.subtitleBlockerDefault).toEqual(rect);
   expect(s.subtitleBlockerVideos).toEqual({ abc: rect });
 });

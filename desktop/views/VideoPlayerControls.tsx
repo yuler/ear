@@ -4,7 +4,6 @@ import type { PlaybackRate } from "../player";
 import { AppTooltip } from "../ui/AppTooltip";
 import { Icon, type IconName } from "../ui/Icon";
 import { t, type EarLocale } from "../ui/i18n";
-import type { SentenceLengthMode } from "../youtube/captions";
 import type { Sentence } from "../youtube/types";
 import type { PlayerLayoutMode } from "./playerLayout";
 import { formatSentenceTime } from "./sentencePlayer";
@@ -28,8 +27,6 @@ export type VideoPlayerControlsProps = {
   onToggleSentencePause: () => void;
   maskAll: () => boolean;
   onToggleMask: () => void;
-  sentenceLength: () => SentenceLengthMode;
-  onChangeSentenceLength: (mode: SentenceLengthMode) => void;
   /** Omitted for audio-only entries (nothing to block). */
   blockerEnabled?: () => boolean;
   onToggleBlocker?: () => void;
@@ -63,8 +60,6 @@ export function shouldShowPlayerControls(
 export type PlayerControlsDensity = {
   /** Collapse text labels on toggle buttons into icon-only + hover tooltip. */
   iconOnlyToggles: boolean;
-  /** Collapse Short/Medium/Long 3-way pill into a single cycle badge + hover tooltip. */
-  compactLength: boolean;
   /** Show only elapsed time (omit "/ total") on ultra-narrow stages (e.g. 800x560 portrait). */
   compactTime: boolean;
 };
@@ -76,27 +71,8 @@ export function resolveControlsDensity(
 ): PlayerControlsDensity {
   return {
     iconOnlyToggles: forceCompact || videoWidth < 860,
-    compactLength: forceCompact || videoWidth < 680,
     compactTime: videoWidth > 0 && videoWidth < 480,
   };
-}
-
-const LENGTH_ORDER: readonly SentenceLengthMode[] = ["short", "medium", "long"];
-
-function nextSentenceLength(cur: SentenceLengthMode): SentenceLengthMode {
-  const i = LENGTH_ORDER.indexOf(cur);
-  return LENGTH_ORDER[(i + 1) % LENGTH_ORDER.length]!;
-}
-
-function compactLengthBadge(mode: SentenceLengthMode, locale: EarLocale): string {
-  if (locale === "zh") {
-    if (mode === "short") return "短";
-    if (mode === "long") return "长";
-    return "中";
-  }
-  if (mode === "short") return "S";
-  if (mode === "long") return "L";
-  return "M";
 }
 
 const BTN =
@@ -193,14 +169,6 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
   const dur = () => Math.max(0.1, props.durationSec());
   const percent = () =>
     Math.min(100, Math.max(0, (Math.max(0, props.currentTimeSec()) / dur()) * 100));
-
-  const lengths: { mode: SentenceLengthMode; label: () => string; desc: () => string }[] = [
-    { mode: "short", label: () => m().shortSentences, desc: () => m().shortSentencesDesc },
-    { mode: "medium", label: () => m().mediumSentences, desc: () => m().mediumSentencesDesc },
-    { mode: "long", label: () => m().longSentences, desc: () => m().longSentencesDesc },
-  ];
-  const activeLengthEntry = () =>
-    lengths.find((l) => l.mode === props.sentenceLength()) ?? lengths[0]!;
 
   return (
     <>
@@ -387,54 +355,6 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                   </Text>
                 </If>
               </Button>
-            </If>
-
-            <If
-              when={!density().compactLength}
-              else={
-                <Button
-                  onPress={() =>
-                    props.onChangeSentenceLength(
-                      nextSentenceLength(props.sentenceLength()),
-                    )
-                  }
-                  class={`${BTN} w-7 border border-white/20 bg-black/45 hover:bg-white/15`}
-                  accessibilityLabel={activeLengthEntry().desc()}
-                  tooltip={<AppTooltip label={activeLengthEntry().desc()} />}
-                >
-                  <Text class="font-mono text-[11px] font-semibold text-white">
-                    {compactLengthBadge(props.sentenceLength(), props.language())}
-                  </Text>
-                </Button>
-              }
-            >
-              <View class="ml-0.5 flex-row items-center rounded-md border border-white/15 bg-black/45 p-0.5">
-                <Each of={lengths} key={(l) => l.mode}>
-                  {(l) => (
-                    <Button
-                      onPress={() => props.onChangeSentenceLength(l().mode)}
-                      class={`h-6 justify-center rounded px-1.5 transition ${
-                        props.sentenceLength() === l().mode
-                          ? "bg-brand shadow-xs"
-                          : "hover:bg-white/15"
-                      }`}
-                      accessibilityLabel={l().desc()}
-                      tooltip={<AppTooltip label={l().desc()} />}
-                      selected={props.sentenceLength() === l().mode}
-                    >
-                      <Text
-                        class={`text-xs ${
-                          props.sentenceLength() === l().mode
-                            ? "font-medium text-white"
-                            : "text-white/70"
-                        }`}
-                      >
-                        {l().label()}
-                      </Text>
-                    </Button>
-                  )}
-                </Each>
-              </View>
             </If>
 
             <If when={Boolean(props.onToggleSubtitles)}>

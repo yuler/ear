@@ -35,9 +35,6 @@ function SettingsModalDialog(props: {
       "[": () => {},
       "]": () => {},
       "0": () => {},
-      "alt+1": () => {},
-      "alt+2": () => {},
-      "alt+3": () => {},
     },
     { when: "notEditing" },
   );

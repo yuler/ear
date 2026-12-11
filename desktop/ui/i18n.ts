@@ -6,12 +6,6 @@ export interface I18nMessages {
   // VideoDetailHeader
   back: string;
   backToLibrary: string;
-  shortSentences: string;
-  shortSentencesDesc: string;
-  mediumSentences: string;
-  mediumSentencesDesc: string;
-  longSentences: string;
-  longSentencesDesc: string;
   maskedCaptions: string;
   showCaptions: string;
   english: string;
@@ -147,12 +141,6 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
   en: {
     back: "Back",
     backToLibrary: "Back to library",
-    shortSentences: "Short",
-    shortSentencesDesc: "Short sentences (Beginner friendly)",
-    mediumSentences: "Medium",
-    mediumSentencesDesc: "Medium sentences",
-    longSentences: "Long",
-    longSentencesDesc: "Long sentences",
     maskedCaptions: "Masked (Listen)",
     showCaptions: "Show Captions",
     english: "English",
@@ -279,12 +267,6 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
   zh: {
     back: "返回列表",
     backToLibrary: "返回列表",
-    shortSentences: "短句",
-    shortSentencesDesc: "短句分句 (适合入门训练)",
-    mediumSentences: "适中",
-    mediumSentencesDesc: "适中分句",
-    longSentences: "长句",
-    longSentencesDesc: "长句分句",
     maskedCaptions: "字幕已打码 (去听)",
     showCaptions: "显示原文字幕",
     english: "English",

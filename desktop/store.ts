@@ -1,7 +1,6 @@
 import { Storage } from "nsh";
 
 export type Appearance = "dark" | "light" | "system";
-export type SentenceLengthMode = "short" | "medium" | "long";
 export type EarLocale = "en" | "zh";
 export type DefaultQuality = "360p" | "720p" | "1080p" | "audio";
 
@@ -24,8 +23,6 @@ export type EarSettings = {
   appearance: Appearance;
   /** Display language for buttons and labels. */
   language: EarLocale;
-  /** Sentence segmentation length; the player remembers the last choice here. */
-  sentenceLength: SentenceLengthMode;
   /** Default download quality (360p keeps downloads small and fast). */
   defaultQuality: DefaultQuality;
   /** Read the system clipboard for YouTube links on launch / focus. */
@@ -52,7 +49,6 @@ export const DEFAULT_SETTINGS: EarSettings = {
   lastUrl: "",
   appearance: "dark",
   language: "en",
-  sentenceLength: "short",
   defaultQuality: "360p",
   clipboardAuto: true,
   downloadFolder: "",
@@ -88,12 +84,6 @@ export function normalizeSettings(parsed: Partial<EarSettings>): EarSettings {
         ? parsed.appearance
         : d.appearance,
     language: parsed.language === "zh" ? "zh" : "en",
-    sentenceLength:
-      parsed.sentenceLength === "medium" ||
-      parsed.sentenceLength === "long" ||
-      parsed.sentenceLength === "short"
-        ? parsed.sentenceLength
-        : d.sentenceLength,
     defaultQuality:
       parsed.defaultQuality === "1080p" ||
       parsed.defaultQuality === "720p" ||

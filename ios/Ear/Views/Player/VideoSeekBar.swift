@@ -62,9 +62,9 @@ struct VideoSeekBar: View {
                         if started {
                             onScrubbingChanged(true)
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            lastSentenceIndex = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: targetSec)
+                            lastSentenceIndex = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: targetSec)
                         } else if !sentences.isEmpty {
-                            let idx = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: targetSec)
+                            let idx = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: targetSec)
                             if idx != lastSentenceIndex {
                                 lastSentenceIndex = idx
                                 UISelectionFeedbackGenerator().selectionChanged()
@@ -87,10 +87,10 @@ struct VideoSeekBar: View {
     @ViewBuilder
     private func scrubPreviewBubble(ratio: Double, duration: Double, trackWidth: CGFloat) -> some View {
         let targetSec = ratio * duration
-        let timeText = CaptionSegmentation.formatTime(Int(max(0, targetSec) * 1000))
+        let timeText = CaptionPlayback.formatTime(Int(max(0, targetSec) * 1000))
         let previewSentence: String? = {
             guard showSentencePreview, !sentences.isEmpty else { return nil }
-            let idx = CaptionSegmentation.findSentenceIndexAtTime(sentences, currentTimeSec: targetSec)
+            let idx = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: targetSec)
             guard idx >= 0, idx < sentences.count else { return nil }
             let text = sentences[idx].text.trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? nil : text

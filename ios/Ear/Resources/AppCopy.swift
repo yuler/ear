@@ -179,14 +179,6 @@ public struct AppCopy: Sendable {
     public var holdToDrag: String { t("hold_to_drag") }
     public var resetBlocker: String { t("reset_blocker") }
     public var closeBlocker: String { t("close_blocker") }
-    public var sentenceLength: String { t("sentence_length") }
-    public func sentenceLengthName(_ m: SentenceLengthMode) -> String {
-        switch m {
-        case .short: return t("sentence_length_short")
-        case .medium: return t("sentence_length_medium")
-        case .long: return t("sentence_length_long")
-        }
-    }
 
     public var rawSubtitles: String { t("raw_subtitles") }
     public var videoInfo: String { t("video_info") }

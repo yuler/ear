@@ -17,7 +17,7 @@ struct RemovedVideosSheetView: View {
                                 .lineLimit(2)
                             HStack(spacing: 6) {
                                 if let durationMs = item.durationMs, durationMs > 0 {
-                                    Text(CaptionSegmentation.formatTime(durationMs))
+                                    Text(CaptionPlayback.formatTime(durationMs))
                                 }
                                 Text(formatBytes(item.sizeBytes))
                             }

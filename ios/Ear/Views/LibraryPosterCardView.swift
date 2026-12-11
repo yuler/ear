@@ -74,7 +74,7 @@ struct LibraryPosterCardView: View {
                     }
 
                     if let durationMs = item.durationMs, durationMs > 0 {
-                        Text(CaptionSegmentation.formatTime(durationMs))
+                        Text(CaptionPlayback.formatTime(durationMs))
                             .font(.system(size: 10, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(.white)

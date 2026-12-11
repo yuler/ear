@@ -5,10 +5,9 @@ import {
   saveSettings,
   type EarLocale,
   type EarSettings,
-  type SentenceLengthMode,
 } from "../store";
 
-export type { EarLocale, SentenceLengthMode };
+export type { EarLocale };
 
 /** App-wide reactive settings; read anywhere, write through `updateSettings`. */
 export const settings = signal<EarSettings>({ ...DEFAULT_SETTINGS });

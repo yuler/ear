@@ -436,39 +436,6 @@ pub fn fetch_and_save_captions(
         return None;
     }
 
-    // Build merged sentences from cues
-    let mut sentences = Vec::new();
-    let mut current_text = String::new();
-    let mut sent_start = 0u64;
-    let mut sent_end;
-    let mut sent_idx = 0;
-
-    for (i, cue) in cues.iter().enumerate() {
-        if current_text.is_empty() {
-            sent_start = cue.start_ms;
-        } else {
-            current_text.push(' ');
-        }
-        current_text.push_str(&cue.text);
-        sent_end = cue.end_ms;
-
-        let trimmed = cue.text.trim();
-        let ends_punct = trimmed.ends_with('.') || trimmed.ends_with('?') || trimmed.ends_with('!');
-        let too_long = sent_end.saturating_sub(sent_start) >= 6000;
-        let is_last = i == cues.len() - 1;
-
-        if ends_punct || too_long || is_last {
-            sent_idx += 1;
-            sentences.push(json!({
-                "id": format!("s_{sent_idx}"),
-                "startMs": sent_start.saturating_sub(150),
-                "endMs": sent_end + 150,
-                "text": current_text.trim()
-            }));
-            current_text.clear();
-        }
-    }
-
     let entry_folder = library_dir.join(video_id);
     let _ = fs::create_dir_all(&entry_folder);
     let cap_file = entry_folder.join("captions.json");
@@ -482,8 +449,7 @@ pub fn fetch_and_save_captions(
             "kind": chosen_track.kind,
             "vssId": chosen_track.vss_id
         },
-        "cues": cues,
-        "sentences": sentences
+        "cues": cues
     });
 
     if let Ok(formatted) = serde_json::to_string_pretty(&payload) {

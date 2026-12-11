@@ -1,23 +1,21 @@
 import { loadLessonFromEntry } from "../library/index";
 import type { LibraryEntry } from "../library/types";
+import { sentencesFromCues } from "../youtube/captions";
 import { hostFetch } from "../youtube/host";
 import { loadLesson } from "../youtube/parse";
 import type { CaptionCue, Sentence } from "../youtube/types";
-import type { SentenceLengthMode } from "../youtube/captions";
-import { resegmentSentences } from "./sentencePlayer";
 
 export type LoadedLessonCaptions = {
   cues: CaptionCue[];
-  rawSentences: Sentence[];
   sentences: Sentence[];
 };
 
 /**
- * Loads captions and segmented sentences for a video lesson from local library or remote fetch.
+ * Loads raw captions for a video lesson from local library or remote fetch,
+ * mapping cues 1:1 into sentences (falling back to legacy stored sentences only if cues are absent).
  */
 export async function fetchLessonCaptions(
   entry: LibraryEntry,
-  lengthMode: SentenceLengthMode,
 ): Promise<LoadedLessonCaptions> {
   try {
     const loaded = await loadLessonFromEntry(entry).catch(() => null);
@@ -31,10 +29,10 @@ export async function fetchLessonCaptions(
     }
 
     const cues = res?.cues ?? [];
-    const rawSentences = res?.sentences ?? [];
-    const sentences = resegmentSentences(cues, rawSentences, lengthMode);
-    return { cues, rawSentences, sentences };
+    const sentences =
+      cues.length > 0 ? sentencesFromCues(cues) : (res?.sentences ?? []);
+    return { cues, sentences };
   } catch {
-    return { cues: [], rawSentences: [], sentences: [] };
+    return { cues: [], sentences: [] };
   }
 }

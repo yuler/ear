@@ -1,4 +1,4 @@
-import { mergeSentences } from "./captions";
+import { sentencesFromCues } from "./captions";
 import {
   earBinaryCandidates,
   earCaptions,
@@ -341,7 +341,7 @@ export async function loadLessonFromParsed(
   }
 
   const cues = await earCaptions(track.baseUrl);
-  const sentences = mergeSentences(cues);
+  const sentences = sentencesFromCues(cues);
   return {
     video: updatedVideo,
     track,

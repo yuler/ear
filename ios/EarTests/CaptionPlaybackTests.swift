@@ -1,22 +1,28 @@
 import XCTest
 @testable import Ear
 
-final class CaptionSegmentationTests: XCTestCase {
+final class CaptionPlaybackTests: XCTestCase {
     func testWordCountHandlesEnglishAndCJK() {
-        XCTAssertEqual(CaptionSegmentation.countWords("Hello world from Ear"), 4)
-        XCTAssertEqual(CaptionSegmentation.countWords("你好，世界！"), 4)
+        XCTAssertEqual(CaptionPlayback.countWords("Hello world from Ear"), 4)
+        XCTAssertEqual(CaptionPlayback.countWords("你好，世界！"), 4)
     }
 
-    func testMergeSentencesDeduplicatesRollingOverlap() {
+    func testSentencesFromCuesMapsRawCuesOneToOne() {
         let cues = [
-            CaptionCue(startMs: 1000, endMs: 2000, text: "Hello there"),
+            CaptionCue(startMs: 1000, endMs: 2000, text: "  Hello there "),
+            CaptionCue(startMs: 2000, endMs: 2050, text: "   "),
             CaptionCue(startMs: 2050, endMs: 3200, text: "there my friend.")
         ]
-        let merged = CaptionSegmentation.mergeSentences(cues, mode: .medium)
-        XCTAssertEqual(merged.count, 1)
-        XCTAssertEqual(merged[0].text, "Hello there my friend.")
-        XCTAssertEqual(merged[0].startMs, 850)
-        XCTAssertEqual(merged[0].endMs, 3350)
+        let sentences = CaptionPlayback.sentences(from: cues)
+        XCTAssertEqual(sentences.count, 2)
+        XCTAssertEqual(sentences[0].index, 0)
+        XCTAssertEqual(sentences[0].text, "Hello there")
+        XCTAssertEqual(sentences[0].startMs, 1000)
+        XCTAssertEqual(sentences[0].endMs, 2000)
+        XCTAssertEqual(sentences[1].index, 1)
+        XCTAssertEqual(sentences[1].text, "there my friend.")
+        XCTAssertEqual(sentences[1].startMs, 2050)
+        XCTAssertEqual(sentences[1].endMs, 3200)
     }
 
     func testEvaluatePlaybackProgressHandlesSentencePauseAndAdvance() {
@@ -25,7 +31,7 @@ final class CaptionSegmentationTests: XCTestCase {
             Sentence(index: 1, startMs: 2100, endMs: 5000, text: "Second.", wordCount: 1, wpm: 20, difficulty: .easy)
         ]
 
-        let advance = CaptionSegmentation.evaluatePlaybackProgress(
+        let advance = CaptionPlayback.evaluatePlaybackProgress(
             currentTimeSec: 2.5,
             sentences: sentences,
             paused: false,
@@ -35,7 +41,7 @@ final class CaptionSegmentationTests: XCTestCase {
         )
         XCTAssertEqual(advance, .advance(activeIndex: 1))
 
-        let pauseAtClipEnd = CaptionSegmentation.evaluatePlaybackProgress(
+        let pauseAtClipEnd = CaptionPlayback.evaluatePlaybackProgress(
             currentTimeSec: 1.98,
             sentences: sentences,
             paused: false,
@@ -46,7 +52,7 @@ final class CaptionSegmentationTests: XCTestCase {
         XCTAssertEqual(pauseAtClipEnd, .pause(clearClipEnd: false))
     }
 
-    func testParseCaptionsPayloadSupportsCuesAndFallbackSentences() {
+    func testParseCaptionsPayloadMapsCuesDirectly() {
         let json = """
         {
           "videoId": "abc123",
@@ -55,31 +61,33 @@ final class CaptionSegmentationTests: XCTestCase {
           "cues": [{"startMs": 500, "endMs": 1500, "text": "Good morning."}]
         }
         """
-        let loaded = CaptionSegmentation.parseCaptionsPayload(Data(json.utf8), mode: .short)
+        let loaded = CaptionPlayback.parseCaptionsPayload(Data(json.utf8))
         XCTAssertEqual(loaded.videoId, "abc123")
         XCTAssertEqual(loaded.title, "Morning Lesson")
         XCTAssertEqual(loaded.track, CaptionTrackInfo(lang: "en", name: "English (auto-generated)", isAuto: true))
         XCTAssertEqual(loaded.cues.count, 1)
         XCTAssertEqual(loaded.sentences.count, 1)
         XCTAssertEqual(loaded.sentences[0].text, "Good morning.")
+        XCTAssertEqual(loaded.sentences[0].startMs, 500)
+        XCTAssertEqual(loaded.sentences[0].endMs, 1500)
     }
 
-    func testParseCaptionsPayloadKeepsCuesWhenDesktopSentencesLackStudyFields() {
+    func testParseCaptionsPayloadFallsBackToLegacySentencesWhenCuesMissing() {
         let json = """
         {
           "videoId": "abc123",
           "title": "Lesson",
           "track": {"name": "English", "languageCode": "en", "kind": null, "vssId": ".en"},
-          "cues": [{"startMs": 0, "endMs": 1200, "text": "Hello there."}],
           "sentences": [{"id": "s_1", "startMs": 0, "endMs": 1350, "text": "Hello there."}]
         }
         """
-        let loaded = CaptionSegmentation.parseCaptionsPayload(Data(json.utf8), mode: .short)
+        let loaded = CaptionPlayback.parseCaptionsPayload(Data(json.utf8))
         XCTAssertEqual(loaded.videoId, "abc123")
-        XCTAssertEqual(loaded.cues.count, 1)
-        XCTAssertEqual(loaded.cues[0].text, "Hello there.")
-        XCTAssertFalse(loaded.sentences.isEmpty)
+        XCTAssertTrue(loaded.cues.isEmpty)
+        XCTAssertEqual(loaded.sentences.count, 1)
         XCTAssertEqual(loaded.sentences[0].text, "Hello there.")
+        XCTAssertEqual(loaded.sentences[0].startMs, 0)
+        XCTAssertEqual(loaded.sentences[0].endMs, 1350)
     }
 
     func testCaptionTrackInfoDecodesAlternateKeys() throws {

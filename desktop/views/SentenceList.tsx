@@ -1,7 +1,6 @@
 import { Text, View, type ViewRef } from "nsh";
 import { Icon } from "../ui/Icon";
 import { t, type EarLocale } from "../ui/i18n";
-import type { SentenceLengthMode } from "../youtube/captions";
 import type { Sentence } from "../youtube/types";
 import type { SubtitleTextSize } from "./playerLayout";
 import { SentenceRow } from "./SentenceRow";
@@ -10,8 +9,6 @@ import { computeSentenceWindow } from "./sentenceWindow";
 export type SentenceListProps = {
   title?: () => string;
   sentences: () => Sentence[];
-  sentenceLength?: () => SentenceLengthMode;
-  onChangeSentenceLength?: (mode: SentenceLengthMode) => void;
   loading: () => boolean;
   activeIndex: () => number;
   paused: () => boolean;

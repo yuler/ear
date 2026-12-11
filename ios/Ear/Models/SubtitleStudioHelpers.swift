@@ -42,7 +42,7 @@ public enum SubtitleStudioHelpers {
         var tokens: [String] = []
 
         for chunk in chunks {
-            if !CaptionSegmentation.isCJK(chunk) {
+            if !CaptionPlayback.isCJK(chunk) {
                 tokens.append(chunk)
                 continue
             }

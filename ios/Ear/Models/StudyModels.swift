@@ -30,7 +30,6 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
     public var notes: [Int: String]
     public var blockerEnabled: Bool
     public var blockerRect: SubtitleBlockerRect
-    public var sentenceLength: SentenceLengthMode
     public var lastPositionSec: Double?
     public var lastOpenedAt: Int64?
     public var lastSentenceIndex: Int?
@@ -42,7 +41,6 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
         notes: [Int: String] = [:],
         blockerEnabled: Bool = false,
         blockerRect: SubtitleBlockerRect = .defaultRect,
-        sentenceLength: SentenceLengthMode = .short,
         lastPositionSec: Double? = nil,
         lastOpenedAt: Int64? = nil,
         lastSentenceIndex: Int? = nil,
@@ -53,7 +51,6 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
         self.notes = notes
         self.blockerEnabled = blockerEnabled
         self.blockerRect = blockerRect.clamped()
-        self.sentenceLength = sentenceLength
         self.lastPositionSec = lastPositionSec
         self.lastOpenedAt = lastOpenedAt
         self.lastSentenceIndex = lastSentenceIndex
@@ -66,7 +63,6 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
         case notes
         case blockerEnabled
         case blockerRect
-        case sentenceLength
         case lastPositionSec
         case lastOpenedAt
         case lastSentenceIndex
@@ -80,7 +76,6 @@ public struct VideoStudyState: Codable, Equatable, Sendable {
         self.notes = try c.decodeIfPresent([Int: String].self, forKey: .notes) ?? [:]
         self.blockerEnabled = try c.decodeIfPresent(Bool.self, forKey: .blockerEnabled) ?? false
         self.blockerRect = (try c.decodeIfPresent(SubtitleBlockerRect.self, forKey: .blockerRect) ?? .defaultRect).clamped()
-        self.sentenceLength = try c.decodeIfPresent(SentenceLengthMode.self, forKey: .sentenceLength) ?? .short
         self.lastPositionSec = try c.decodeIfPresent(Double.self, forKey: .lastPositionSec)
         self.lastOpenedAt = try c.decodeIfPresent(Int64.self, forKey: .lastOpenedAt)
         self.lastSentenceIndex = try c.decodeIfPresent(Int.self, forKey: .lastSentenceIndex)

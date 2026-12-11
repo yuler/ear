@@ -128,10 +128,6 @@
 "selected_count" = "%lld Selected";
 "selected_word" = "Selected Word";
 "sentence_index_wpm" = "%lld/%lld · %lld wpm";
-"sentence_length" = "Sentence Length";
-"sentence_length_long" = "Long";
-"sentence_length_medium" = "Medium";
-"sentence_length_short" = "Short";
 "sentence_pause" = "Sentence Pause";
 "settings_title" = "Settings";
 "site" = "Site";

@@ -180,7 +180,6 @@ export function VideoDetailView(props: VideoDetailViewProps) {
     entry,
     disabled: playerDisabled,
     onClose: handleClose,
-    onResegment: () => rowNodes.clear(),
   });
 
   effect(() => {
@@ -338,8 +337,6 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         onToggleSentencePause={ctl.toggleSentencePause}
         maskAll={ctl.maskAll}
         onToggleMask={ctl.toggleMask}
-        sentenceLength={ctl.sentenceLength}
-        onChangeSentenceLength={ctl.changeSentenceLength}
         blockerEnabled={audioOnly() ? undefined : ctl.blockerEnabled}
         onToggleBlocker={audioOnly() ? undefined : ctl.toggleBlocker}
         language={language}

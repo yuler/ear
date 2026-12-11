@@ -36,7 +36,7 @@ struct NoCaptionsUpNextView: View {
 
             HStack(spacing: 8) {
                 if let durationMs = item.durationMs, durationMs > 0 {
-                    metaChip(icon: "clock", text: CaptionSegmentation.formatTime(durationMs))
+                    metaChip(icon: "clock", text: CaptionPlayback.formatTime(durationMs))
                 }
                 if let sourceName = item.sources.first?.shortName ?? item.fallbackSourceShortName,
                    !sourceName.isEmpty {
