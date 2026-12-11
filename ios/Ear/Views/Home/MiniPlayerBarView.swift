@@ -233,8 +233,17 @@ struct MiniPlayerMorphChromeView: View {
             .padding(.vertical, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.ultraThinMaterial)
-        .background(theme.card.opacity(0.82))
+        // Mirrors MiniPlayerBarView's own card styling so the morph hands off seamlessly;
+        // the overlay card around it stays transparent.
+        .background(.ultraThinMaterial, in: shape)
+        .background(theme.card.opacity(0.82), in: shape)
+        .clipShape(shape)
+        .overlay(shape.stroke(theme.line, lineWidth: 0.75))
+        .shadow(color: .black.opacity(theme.isDark ? 0.45 : 0.14), radius: 14, y: 5)
         .allowsHitTesting(false)
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: PlayerMorphTransitionMath.miniBarCornerRadius, style: .continuous)
     }
 }

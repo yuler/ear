@@ -211,7 +211,7 @@ struct LibraryView: View {
                     morphMode: playerPresentation.morphMode,
                     pullDown: playerPresentation.pullDown,
                     isRegularWidth: isRegularWidth
-                ) { safeInsets, fullScreenSize, morphProgress, isMiniPlayerMorph in
+                ) { safeInsets, fullScreenSize, morphProgress, isMiniPlayerMorph, cardOrigin in
                     VideoDetailView(
                         videoId: videoId,
                         engine: engine,
@@ -221,6 +221,8 @@ struct LibraryView: View {
                         fullScreenSize: fullScreenSize,
                         morphProgress: morphProgress,
                         isMiniPlayerMorph: isMiniPlayerMorph,
+                        cardOrigin: cardOrigin,
+                        isSettled: playerPresentation.isSettled,
                         appColorScheme: colorScheme,
                         onSelectVideo: { nextVideoId in
                             playerPresentation.present(videoId: nextVideoId, fromMiniPlayer: false, session: playerSession)
@@ -229,7 +231,9 @@ struct LibraryView: View {
                         onToast: { showToast($0) }
                     )
                 }
-                .preferredColorScheme(playerPresentation.collapseProgress < 0.5 ? .dark : nil)
+                // Window-wide dark (light status bar) only while fully presented. The player pins its own dark
+                // scheme, so this flip never repaints it and happens while home is covered by the full player.
+                .preferredColorScheme(playerPresentation.isSettled ? .dark : nil)
                 .zIndex(50)
             }
         }

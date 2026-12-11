@@ -19,7 +19,6 @@ public enum PlayerMorphTransitionMath {
         public let rect: CGRect
         public let cornerRadius: CGFloat
         public let scrimOpacity: Double
-        public let shadowOpacity: Double
     }
 
     public struct VideoStageGeometry: Equatable {
@@ -78,13 +77,11 @@ public enum PlayerMorphTransitionMath {
             : lerp(28, resolvedCorner, t: p) * min(1, p / 0.08)
 
         let scrimOpacity = Double(max(0, 1.0 - p * 1.35)) * 0.44
-        let shadowOpacity = p > 0.005 ? Double(min(1, p * 4.0)) * 0.28 : 0
 
         return CardGeometry(
             rect: rect,
             cornerRadius: cornerRadius,
-            scrimOpacity: scrimOpacity,
-            shadowOpacity: shadowOpacity
+            scrimOpacity: scrimOpacity
         )
     }
 
@@ -98,10 +95,10 @@ public enum PlayerMorphTransitionMath {
         let rect = lerp(expandedStageRect, miniThumbSlot, t: p)
         let cornerRadius: CGFloat = p <= 0.001 ? 0 : lerp(0, miniThumbCornerRadius, t: p)
 
-        // Fade out detail controls immediately, fade out studio pane in the first half,
+        // Fade out detail controls immediately, fade out studio pane + backdrop early,
         // and reveal mini-player right-hand chrome in the second half.
         let detailChromeOpacity = Double(clamp01(1.0 - p * 4.5))
-        let studioPaneOpacity = Double(clamp01(1.0 - p * 2.4))
+        let studioPaneOpacity = contentOpacity(progress: p)
         let miniChromeOpacity = Double(clamp01((p - 0.36) / 0.56))
 
         return VideoStageGeometry(
@@ -110,6 +107,45 @@ public enum PlayerMorphTransitionMath {
             detailChromeOpacity: detailChromeOpacity,
             studioPaneOpacity: studioPaneOpacity,
             miniChromeOpacity: miniChromeOpacity
+        )
+    }
+
+    /// Opacity of the studio pane and in-place backdrop: gone by `contentFadeEndProgress`
+    /// so only the video stage travels during a collapse.
+    public static let contentFadeEndProgress: CGFloat = 0.3
+
+    public static func contentOpacity(progress rawProgress: CGFloat) -> Double {
+        Double(clamp01(1.0 - clamp01(rawProgress) / contentFadeEndProgress))
+    }
+
+    /// Resolves the video stage rect/corner and layer opacities inside the morphing card for
+    /// either target: the mini-player thumbnail slot or the whole tapped home card (`cardSize`).
+    public static func detailMorphGeometry(
+        progress rawProgress: CGFloat,
+        isMiniPlayerMorph: Bool,
+        expandedStageRect: CGRect,
+        cardSize: CGSize
+    ) -> VideoStageGeometry {
+        let p = clamp01(rawProgress)
+        guard p > 0.001 else {
+            return VideoStageGeometry(
+                rect: expandedStageRect,
+                cornerRadius: 0,
+                detailChromeOpacity: 1,
+                studioPaneOpacity: 1,
+                miniChromeOpacity: 0
+            )
+        }
+        if isMiniPlayerMorph {
+            return videoStageGeometry(progress: p, expandedStageRect: expandedStageRect)
+        }
+        let cardRect = CGRect(x: 0, y: 0, width: max(1, cardSize.width), height: max(1, cardSize.height))
+        return VideoStageGeometry(
+            rect: lerp(expandedStageRect, cardRect, t: p),
+            cornerRadius: lerp(0, sourceCardCornerRadius, t: p),
+            detailChromeOpacity: Double(clamp01(1.0 - p * 3.5)),
+            studioPaneOpacity: contentOpacity(progress: p),
+            miniChromeOpacity: 0
         )
     }
 
