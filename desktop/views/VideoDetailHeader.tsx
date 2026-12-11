@@ -1,4 +1,4 @@
-import { signal, Text, View } from "nsh";
+import { platform, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { AppTooltip } from "../ui/AppTooltip";
 import { Icon } from "../ui/Icon";
@@ -67,45 +67,66 @@ export function VideoDetailHeader(props: VideoDetailHeaderProps) {
     );
   const showSubtitlesToggle = () => Boolean(props.onToggleSubtitles);
   const hasTrailingCapsule = () => showLayoutToggle() || showSubtitlesToggle();
+  const isMac = platform.os === "macos";
 
   return (
-    <View
-      onMouseEnter={() => {
-        hovered.set(true);
-        props.onControlsMouseEnter?.();
-      }}
-      onMouseLeave={() => {
-        hovered.set(false);
-        props.onControlsMouseLeave?.();
-      }}
-      onPressDown={(e: any) => {
-        e?.stopPropagation?.();
-      }}
-      style={{
-        height: PLAYER_HEADER_H + 18,
-        ...(props.width ? { width: props.width() } : {}),
-        opacity: visible() ? 1 : 0,
-        pointerEvents: visible() ? "auto" : "none",
-        transitionProperty: "opacity",
-        transitionDuration: "240ms",
-        transitionTimingFunction: "ease-out",
-      }}
-      focusWithinStyle={{ opacity: 1 }}
-      class={`absolute top-0 left-0 z-30 flex-col justify-start ${
-        props.width ? "" : "right-0"
-      } ${
-        overVideo()
-          ? "bg-linear-to-b from-black/75 via-black/35 to-transparent"
-          : "bg-linear-to-b from-background/95 via-background/65 to-transparent"
-      }`}
-    >
+    <>
+      {/* Always-active macOS titlebar drag strip: works even when the floating header fades out while playing. */}
+      <If when={isMac}>
+        <View
+          desktop={{ windowDrag: true }}
+          onMouseEnter={() => {
+            hovered.set(true);
+            props.onControlsMouseEnter?.();
+          }}
+          onMouseLeave={() => {
+            hovered.set(false);
+            props.onControlsMouseLeave?.();
+          }}
+          style={{
+            height: PLAYER_HEADER_H,
+            ...(props.width ? { width: props.width() } : {}),
+          }}
+          class={`absolute top-0 left-0 z-30 ${props.width ? "" : "right-0"}`}
+        />
+      </If>
+
       <View
-        style={{
-          height: PLAYER_HEADER_H + 4,
-          paddingLeft: leftInset() > 0 ? leftInset() + 10 : 12,
+        onMouseEnter={() => {
+          hovered.set(true);
+          props.onControlsMouseEnter?.();
         }}
-        class="relative w-full flex-row items-center gap-2.5 pr-3 pt-1"
+        onMouseLeave={() => {
+          hovered.set(false);
+          props.onControlsMouseLeave?.();
+        }}
+        style={{
+          height: PLAYER_HEADER_H + 18,
+          ...(props.width ? { width: props.width() } : {}),
+          opacity: visible() ? 1 : 0,
+          pointerEvents: visible() ? "box-none" : "none",
+          transitionProperty: "opacity",
+          transitionDuration: "240ms",
+          transitionTimingFunction: "ease-out",
+        }}
+        focusWithinStyle={{ opacity: 1 }}
+        class={`absolute top-0 left-0 z-30 flex-col justify-start ${
+          props.width ? "" : "right-0"
+        } ${
+          overVideo()
+            ? "bg-linear-to-b from-black/75 via-black/35 to-transparent"
+            : "bg-linear-to-b from-background/95 via-background/65 to-transparent"
+        }`}
       >
+        <View
+          desktop={{ windowDrag: isMac }}
+          style={{
+            height: PLAYER_HEADER_H + 4,
+            paddingLeft: leftInset() > 0 ? leftInset() + 10 : 12,
+            pointerEvents: visible() ? "auto" : "none",
+          }}
+          class="relative w-full flex-row items-center gap-2.5 pr-3 pt-1"
+        >
         <Button
           onPress={props.onBack}
           style={GLASS_INTERACTIVE_STYLE}
@@ -205,7 +226,8 @@ export function VideoDetailHeader(props: VideoDetailHeaderProps) {
             </If>
           </View>
         </If>
+        </View>
       </View>
-    </View>
+    </>
   );
 }

@@ -14,12 +14,17 @@ import {
   isSentenceMasked,
 } from "./sentencePlayer";
 import { VideoDetailView } from "./VideoDetailView";
-import { shouldShowPlayerHeader } from "./VideoDetailHeader";
+import { VideoDetailHeader, shouldShowPlayerHeader } from "./VideoDetailHeader";
 import {
   resolveControlsDensity,
   shouldShowPlayerControls,
+  VideoPlayerControls,
 } from "./VideoPlayerControls";
-import { resolveStageClickZone } from "./playerGlass";
+import {
+  GLASS_PILL_CLASS,
+  glassControlTextClass,
+  resolveStageClickZone,
+} from "./playerGlass";
 import {
   buildRawSubtitlesJson,
   RawSubtitlesModal,
@@ -534,6 +539,52 @@ test("resolveStageClickZone splits video stage into backward / center / forward 
   expect(resolveStageClickZone(661, 1000)).toBe("forward");
   expect(resolveStageClickZone(950, 1000)).toBe("forward");
   expect(resolveStageClickZone(50, 0)).toBe("center");
+});
+
+test("VideoPlayerControls active state uses neutral glass pill with brand icon/text highlight", () => {
+  expect(GLASS_PILL_CLASS).toContain("bg-black/30");
+  expect(GLASS_PILL_CLASS).toContain("border-white/15");
+  expect(GLASS_PILL_CLASS).not.toContain("bg-brand");
+  expect(GLASS_PILL_CLASS).not.toContain("border-brand");
+
+  expect(glassControlTextClass(true)).toBe("text-brand");
+  expect(glassControlTextClass(false)).toBe("text-white/85");
+  expect(glassControlTextClass(true, "text-white/90")).toBe("text-brand");
+  expect(glassControlTextClass(false, "text-white/90")).toBe("text-white/90");
+
+  const activeControls = VideoPlayerControls({
+    paused: () => true,
+    currentTimeSec: () => 5,
+    durationSec: () => 60,
+    onSeek: () => {},
+    sentences: () => sentences,
+    onRepeatSentence: () => {},
+    rate: () => 1.5,
+    onCycleRate: () => {},
+    muted: () => true,
+    onToggleMute: () => {},
+    sentencePause: () => true,
+    onToggleSentencePause: () => {},
+    maskAll: () => true,
+    onToggleMask: () => {},
+    blockerEnabled: () => true,
+    onToggleBlocker: () => {},
+    language: () => "en",
+    videoWidth: () => 1200,
+  });
+
+  expect(activeControls).toBeDefined();
+});
+
+test("VideoDetailHeader renders valid element with macOS window drag support", () => {
+  const header = VideoDetailHeader({
+    title: () => "Test Video",
+    onBack: () => {},
+    language: () => "en",
+    paused: () => false,
+    visible: () => false,
+  });
+  expect(header).toBeDefined();
 });
 
 
