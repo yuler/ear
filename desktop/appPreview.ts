@@ -84,9 +84,9 @@ export function createPreviewController(url: Signal<string>) {
     s.set(next);
   };
 
-  const enrich = (preview: ClipboardVideoPreview) => {
+  const enrich = (preview: ClipboardVideoPreview, force = false) => {
     const vid = preview.videoId;
-    if (metaMap()[vid] || fetching.has(vid)) return;
+    if ((!force && metaMap()[vid]) || fetching.has(vid)) return;
     fetching.add(vid);
     setKey(parsingMap, vid, true);
     setKey(parseMessageMap, vid, "fetching metadata…");
@@ -99,6 +99,13 @@ export function createPreviewController(url: Signal<string>) {
         setKey(parsingMap, vid, undefined);
         setKey(parseMessageMap, vid, undefined);
       });
+  };
+
+  const retryParse = () => {
+    const cur = active();
+    if (!cur || fetching.has(cur.videoId)) return;
+    setKey(metaMap, cur.videoId, undefined);
+    enrich({ ...cur, isParsed: false, parseError: null, parseTimedOut: false }, true);
   };
 
   const withEnriched = (base: ClipboardVideoPreview): ClipboardVideoPreview => {
@@ -212,6 +219,7 @@ export function createPreviewController(url: Signal<string>) {
     active,
     isParsing,
     parseMessage,
+    retryParse,
     qualityId,
     trackId,
     checkClipboard,

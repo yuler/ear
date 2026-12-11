@@ -103,6 +103,18 @@ class EarApplicationError extends Error {
   }
 }
 
+export const EAR_PARSE_TIMEOUT_MS = 15_000;
+
+export class EarParseTimeoutError extends EarApplicationError {
+  readonly timeoutMs: number;
+
+  constructor(timeoutMs: number = EAR_PARSE_TIMEOUT_MS) {
+    super(`ear parse timed out after ${Math.round(timeoutMs / 1000)}s`);
+    this.name = "EarParseTimeoutError";
+    this.timeoutMs = timeoutMs;
+  }
+}
+
 export class DownloadAlreadyInProgressError extends EarApplicationError {
   readonly holderSource: string | null;
   readonly holderPid: number | null;
@@ -139,7 +151,11 @@ export function resolveEarLibraryDir(
   return dataDir ? `${dataDir}/library` : null;
 }
 
-export function spawnEar(bin: string, args: string[]): SpawnChildLike | null {
+export function spawnEar(
+  bin: string,
+  args: string[],
+  timeoutMs = 600_000,
+): SpawnChildLike | null {
   if (currentSpawnHook) {
     return currentSpawnHook(bin, args);
   }
@@ -147,7 +163,7 @@ export function spawnEar(bin: string, args: string[]): SpawnChildLike | null {
     if (isNativeHost() && typeof process.spawn === "function") {
       return process.spawn(bin, args, {
         lines: true,
-        timeoutMs: 600_000,
+        timeoutMs,
       }) as unknown as SpawnChildLike;
     }
   } catch {
@@ -159,8 +175,10 @@ export function spawnEar(bin: string, args: string[]): SpawnChildLike | null {
 export async function earParse(
   input: string,
   onProgress?: (ev: ParseProgressEvent) => void,
+  options?: { timeoutMs?: number },
 ): Promise<ParsedVideo> {
   const bins = earBinaryCandidates();
+  const timeoutMs = options?.timeoutMs ?? EAR_PARSE_TIMEOUT_MS;
   let lastErr = "ear binary not available";
 
   for (const bin of bins) {
@@ -168,13 +186,33 @@ export async function earParse(
       return await new Promise<ParsedVideo>((resolve, reject) => {
         let resultVideo: ParsedVideo | null = null;
         let errMsg: string | null = null;
-        const child = spawnEar(bin, ["parse", input, "--json"]);
+        let settled = false;
+        const child = spawnEar(bin, ["parse", input, "--json"], timeoutMs);
         if (!child) {
           reject(new Error("process.spawn not supported in current environment"));
           return;
         }
 
+        const timer =
+          timeoutMs > 0
+            ? setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                try {
+                  (child as { kill?: () => void }).kill?.();
+                } catch {
+                  // ignore
+                }
+                reject(new EarParseTimeoutError(timeoutMs));
+              }, timeoutMs)
+            : null;
+
+        const clearTimer = () => {
+          if (timer) clearTimeout(timer);
+        };
+
         child.on("stdout", (line: string) => {
+          if (settled) return;
           const trimmed = line.trim();
           if (!trimmed) return;
           try {
@@ -205,6 +243,9 @@ export async function earParse(
         });
 
         child.on("exit", (res: { code: number; error?: string }) => {
+          clearTimer();
+          if (settled) return;
+          settled = true;
           if (resultVideo) {
             resolve(resultVideo);
           } else if (errMsg) {

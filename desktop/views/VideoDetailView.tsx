@@ -1,5 +1,6 @@
 // Playback / sentence state and key bindings: desktop/views/playerController.ts
 // Layout math (side-by-side vs stacked): desktop/views/playerLayout.ts
+// Liquid Glass styles & stage double-click seek: desktop/views/playerGlass.ts
 import {
   effect,
   Image,
@@ -12,7 +13,6 @@ import {
   type ViewRef,
 } from "nsh";
 import { windowState } from "nsh/desktop";
-import { Button } from "nsh/base";
 import type { LibraryEntry } from "../library/types";
 import { Icon } from "../ui/Icon";
 import { t } from "../ui/i18n";
@@ -34,6 +34,11 @@ import { computeSentenceWindow } from "./sentenceWindow";
 import { SubtitleStudio } from "./SubtitleStudio";
 import { VideoDetailHeader } from "./VideoDetailHeader";
 import { shouldShowPlayerControls, VideoPlayerControls } from "./VideoPlayerControls";
+import { createStageInteraction } from "./playerGlass";
+import {
+  SeekBurstHud,
+  VideoStageCenterControls,
+} from "./VideoStageCenterControls";
 import {
   animateLayoutTransition,
   calculateFallbackOriginRect,
@@ -150,8 +155,20 @@ export function VideoDetailView(props: VideoDetailViewProps) {
     }
   };
 
+  const onControlsMouseEnter = () => {
+    clearControlsTimer();
+    controlsHovered.set(true);
+    videoHovered.set(true);
+  };
+
+  const onControlsMouseLeave = () => {
+    controlsHovered.set(false);
+    scheduleControlsHide();
+  };
+
   effect(() => () => {
     clearControlsTimer();
+    stage.dispose();
     if (closeTimer) {
       clearTimeout(closeTimer);
       closeTimer = null;
@@ -180,6 +197,15 @@ export function VideoDetailView(props: VideoDetailViewProps) {
     entry,
     disabled: playerDisabled,
     onClose: handleClose,
+    onSeekBy: (delta) => stage.triggerSeekBurstHud(delta),
+  });
+
+  const stage = createStageInteraction({
+    getWidth: () => layout().videoWidth,
+    onRevealControls: revealControls,
+    onTogglePlay: ctl.togglePlay,
+    onSeekBy: ctl.seekBy,
+    onToggleSubtitles: ctl.toggleSubtitles,
   });
 
   effect(() => {
@@ -299,18 +325,24 @@ export function VideoDetailView(props: VideoDetailViewProps) {
           class="pointer-events-none absolute inset-0 h-full w-full object-contain"
         />
       </If>
-      {/* Click video surface to play/pause; sits below SubtitleBlocker (z-10) and Controls (z-20) */}
-      <Button
-        onPress={ctl.togglePlay}
-        class="absolute inset-0 items-center justify-center cursor-pointer"
+      {/* Single-click video surface to play/pause; double-click left/right to seek ±10s, center to toggle subtitles */}
+      <View
+        onPress={stage.handlePress}
+        class="absolute inset-0 cursor-pointer"
         accessibilityLabel={ctl.paused() ? m().play : m().pause}
-      >
-        <If when={ctl.paused()}>
-          <View class="h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-brand/90 shadow-xl backdrop-blur-sm transition hover:scale-105 hover:bg-brand active:scale-95">
-            <Icon name="play" size={22} color="#ffffff" />
-          </View>
-        </If>
-      </Button>
+      />
+      <VideoStageCenterControls
+        paused={ctl.paused}
+        hasSentences={() => ctl.sentences().length > 0}
+        visible={controlsVisible}
+        language={language}
+        onPrevSentence={ctl.prevSentence}
+        onTogglePlay={ctl.togglePlay}
+        onNextSentence={ctl.nextSentence}
+        onControlsMouseEnter={onControlsMouseEnter}
+        onControlsMouseLeave={onControlsMouseLeave}
+      />
+      <SeekBurstHud burst={stage.seekBurst} />
       <If when={!audioOnly()}>
         <SubtitleBlocker
           videoId={() => entry().videoId}
@@ -321,14 +353,11 @@ export function VideoDetailView(props: VideoDetailViewProps) {
       </If>
       <VideoPlayerControls
         paused={ctl.paused}
-        onTogglePlay={ctl.togglePlay}
         currentTimeSec={ctl.currentTimeSec}
         durationSec={ctl.durationSec}
         onSeek={ctl.seek}
         sentences={ctl.sentences}
-        onPrevSentence={ctl.prevSentence}
         onRepeatSentence={ctl.repeatCurrent}
-        onNextSentence={ctl.nextSentence}
         rate={ctl.rate}
         onCycleRate={ctl.cycleRate}
         muted={ctl.muted}
@@ -342,20 +371,8 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         language={language}
         visible={controlsVisible}
         videoWidth={() => layout().videoWidth}
-        layoutMode={effectiveMode}
-        layoutManual={() => layoutOverride() !== null}
-        onToggleLayout={toggleLayout}
-        showSubtitles={ctl.showSubtitles}
-        onToggleSubtitles={ctl.toggleSubtitles}
-        onControlsMouseEnter={() => {
-          clearControlsTimer();
-          controlsHovered.set(true);
-          videoHovered.set(true);
-        }}
-        onControlsMouseLeave={() => {
-          controlsHovered.set(false);
-          scheduleControlsHide();
-        }}
+        onControlsMouseEnter={onControlsMouseEnter}
+        onControlsMouseLeave={onControlsMouseLeave}
       />
     </View>
   );
@@ -499,8 +516,16 @@ export function VideoDetailView(props: VideoDetailViewProps) {
           onBack={handleClose}
           language={language}
           paused={ctl.paused}
+          visible={controlsVisible}
           overVideo={() => true}
           width={() => layout().mainWidth}
+          layoutMode={effectiveMode}
+          layoutManual={() => layoutOverride() !== null}
+          onToggleLayout={toggleLayout}
+          showSubtitles={ctl.showSubtitles}
+          onToggleSubtitles={ctl.toggleSubtitles}
+          onControlsMouseEnter={onControlsMouseEnter}
+          onControlsMouseLeave={onControlsMouseLeave}
         />
       </View>
 

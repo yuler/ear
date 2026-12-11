@@ -19,6 +19,7 @@ import {
   resolveControlsDensity,
   shouldShowPlayerControls,
 } from "./VideoPlayerControls";
+import { resolveStageClickZone } from "./playerGlass";
 import {
   buildRawSubtitlesJson,
   RawSubtitlesModal,
@@ -522,6 +523,17 @@ test("RawSubtitlesModal formats raw cues and sentences JSON for inspection", () 
     language: () => "zh",
   });
   expect(modal).toBeDefined();
+});
+
+test("resolveStageClickZone splits video stage into backward / center / forward zones matching iOS", () => {
+  expect(resolveStageClickZone(100, 1000)).toBe("backward");
+  expect(resolveStageClickZone(339, 1000)).toBe("backward");
+  expect(resolveStageClickZone(340, 1000)).toBe("center");
+  expect(resolveStageClickZone(500, 1000)).toBe("center");
+  expect(resolveStageClickZone(660, 1000)).toBe("center");
+  expect(resolveStageClickZone(661, 1000)).toBe("forward");
+  expect(resolveStageClickZone(950, 1000)).toBe("forward");
+  expect(resolveStageClickZone(50, 0)).toBe("center");
 });
 
 

@@ -416,6 +416,7 @@ function App() {
         preview={preview.active}
         parsing={preview.isParsing}
         parseMessage={preview.parseMessage}
+        onRetryParse={preview.retryParse}
         selectedQualityId={preview.qualityId}
         onSelectQuality={preview.selectQuality}
         selectedTrackId={preview.trackId}

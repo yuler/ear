@@ -1,4 +1,5 @@
 import { Clipboard } from "nsh";
+import { EAR_PARSE_TIMEOUT_MS, EarParseTimeoutError } from "./youtube/earClient";
 import { hostFetch, isNativeHost } from "./youtube/host";
 import {
   extractVideoId,
@@ -24,6 +25,9 @@ export type ClipboardVideoPreview = {
   qualities?: VideoQualityOption[];
   captionTracks?: CaptionTrack[];
   isParsed?: boolean;
+  /** Set when parsing timed out or failed so the UI can show a Retry action. */
+  parseError?: string | null;
+  parseTimedOut?: boolean;
 };
 
 /** True when text looks like a URL (prevents plain search words from triggering link mode). */
@@ -102,36 +106,62 @@ export function buildVideoPreview(
 
 /**
  * Fetch live YouTube metadata, video resolutions, and subtitle tracks
- * (Manual vs CC) via Rust `ear parse` (with TS fetch fallback).
+ * (Manual vs CC) via Rust `ear parse` with timeout and automatic retry.
  */
 export async function fetchVideoPreviewMeta(
   preview: ClipboardVideoPreview,
   fetchImpl: typeof fetch = hostFetch,
   onProgress?: (ev: ParseProgressEvent) => void,
+  options?: { timeoutMs?: number; maxRetries?: number },
 ): Promise<ClipboardVideoPreview> {
   if (!isNativeHost()) return preview;
-  try {
-    const parsed = await parseYouTubeWithRust(
-      preview.rawUrl,
-      onProgress,
-      fetchImpl,
-    );
-    const author = parsed.author?.trim() || "YouTube";
-    return {
-      ...preview,
-      title: parsed.title || preview.title,
-      channel: author === "YouTube" ? "YouTube" : `YouTube · ${author}`,
-      durationLabel: formatDurationMs(parsed.durationMs),
-      thumbnailUrl: parsed.thumbnailUrl || preview.thumbnailUrl,
-      parsedVideo: parsed,
-      qualities: parsed.qualities ?? [],
-      captionTracks: parsed.captionTracks ?? [],
-      isParsed: true,
-    };
-  } catch {
-    return {
-      ...preview,
-      isParsed: true,
-    };
+  const timeoutMs = options?.timeoutMs ?? EAR_PARSE_TIMEOUT_MS;
+  const maxRetries = options?.maxRetries ?? 1;
+  let lastErr: unknown = null;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (attempt > 0) {
+      onProgress?.({
+        stage: "retrying",
+        progress: 10,
+        message: "retrying…",
+      });
+    }
+    try {
+      const parsed = await parseYouTubeWithRust(
+        preview.rawUrl,
+        onProgress,
+        fetchImpl,
+        { timeoutMs },
+      );
+      const author = parsed.author?.trim() || "YouTube";
+      return {
+        ...preview,
+        title: parsed.title || preview.title,
+        channel: author === "YouTube" ? "YouTube" : `YouTube · ${author}`,
+        durationLabel: formatDurationMs(parsed.durationMs),
+        thumbnailUrl: parsed.thumbnailUrl || preview.thumbnailUrl,
+        parsedVideo: parsed,
+        qualities: parsed.qualities ?? [],
+        captionTracks: parsed.captionTracks ?? [],
+        isParsed: true,
+        parseError: null,
+        parseTimedOut: false,
+      };
+    } catch (err) {
+      lastErr = err;
+    }
   }
+
+  const timedOut = lastErr instanceof EarParseTimeoutError;
+  const message =
+    lastErr instanceof Error && lastErr.message
+      ? lastErr.message
+      : "Failed to parse video metadata";
+  return {
+    ...preview,
+    isParsed: true,
+    parseError: message,
+    parseTimedOut: timedOut,
+  };
 }

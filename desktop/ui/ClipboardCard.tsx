@@ -1,4 +1,4 @@
-import { createMotion, effect, Image, LayoutAnimation, Text, View } from "nsh";
+import { Image, keymap, Text, View } from "nsh";
 import { Button, Select } from "nsh/base";
 import { QUALITY_IDS } from "../appPreview";
 import type { ClipboardVideoPreview } from "../clipboard";
@@ -83,6 +83,7 @@ export function ClipboardCard(props: {
   preview: () => ClipboardVideoPreview;
   parsing: () => boolean;
   parseMessage?: () => string;
+  onRetryParse?: () => void;
   selectedQualityId: () => string;
   onSelectQuality: (qualityId: string) => void;
   selectedTrackId: () => string | null;
@@ -90,19 +91,8 @@ export function ClipboardCard(props: {
   onDownload: (preview: ClipboardVideoPreview) => void;
   onDismiss: () => void;
 }) {
-  const dropdownMotion = createMotion({
-    enter: "fadeInDown",
-    duration: 180,
-  });
-
-  effect(() => {
-    const _parsed = props.preview().isParsed;
-    const _parsing = props.parsing();
-    try {
-      LayoutAnimation.easeInEaseOut();
-    } catch {
-      // ignore on test host
-    }
+  keymap.bind({
+    escape: props.onDismiss,
   });
 
   const qualities = (): readonly VideoQualityOption[] => {
@@ -141,6 +131,13 @@ export function ClipboardCard(props: {
 
   const isBusy = () => props.parsing();
   const isParsing = () => props.parsing() || !props.preview().isParsed;
+  const parseError = () => props.preview().parseError ?? null;
+  const parseTimedOut = () => Boolean(props.preview().parseTimedOut);
+  const displayParseMessage = () => {
+    const raw = props.parseMessage?.() ?? "";
+    if (raw === "retrying…") return shellT().parseRetrying;
+    return raw || shellT().parsing;
+  };
 
   const sourceLabel = () => {
     const src = props.preview().source;
@@ -150,7 +147,7 @@ export function ClipboardCard(props: {
   };
 
   return (
-    <View style={dropdownMotion.style} class="w-full gap-3.5 px-4 pt-3 pb-4">
+    <View class="w-full gap-3.5 px-4 pt-3 pb-4">
       {/* 1. Top status header: source + videoId + CLI parse indicator */}
       <View class="flex-row items-center justify-between gap-2">
         <View class="min-w-0 flex-1 flex-row flex-wrap items-center gap-2">
@@ -173,7 +170,7 @@ export function ClipboardCard(props: {
             <View class="flex-row items-center gap-1.5 rounded-md border border-line bg-well/90 px-2 py-0.5">
               <Text class="font-mono text-xs font-bold text-brand">❯</Text>
               <Text class="font-mono text-[11px] text-muted-foreground">
-                ear parse: {props.parseMessage?.() || "fetching metadata…"}
+                ear parse: {displayParseMessage()}
               </Text>
             </View>
           </If>
@@ -255,6 +252,32 @@ export function ClipboardCard(props: {
           </View>
         </View>
       </View>
+
+      {/* 2.5 Parse timeout / error notice with manual Retry */}
+      <If when={!isBusy() && Boolean(parseError())}>
+        <View class="flex-row items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2">
+          <View class="min-w-0 flex-1 flex-col gap-0.5">
+            <Text class="text-xs font-medium text-foreground">
+              {parseTimedOut() ? shellT().parseTimedOut : shellT().parseFailed}
+            </Text>
+            <Text class="truncate text-[11px] text-muted-foreground">
+              {shellT().parseRetryHint}
+            </Text>
+          </View>
+          <If when={Boolean(props.onRetryParse)}>
+            <Button
+              onPress={() => props.onRetryParse?.()}
+              class="h-7 shrink-0 flex-row items-center gap-1.5 rounded-md border border-line bg-popover px-2.5 transition hover:bg-accent active:opacity-85"
+              accessibilityLabel={shellT().retry}
+            >
+              <Icon name="repeat" size={12} tone="foreground" />
+              <Text class="text-xs font-medium text-foreground">
+                {shellT().retry}
+              </Text>
+            </Button>
+          </If>
+        </View>
+      </If>
 
       {/* 3. Resolution / Quality selector + Subtitle selector */}
       <View class="gap-2.5 border-t border-line pt-2.5">
