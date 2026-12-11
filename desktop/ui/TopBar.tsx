@@ -1,5 +1,5 @@
 import { platform, signal, Text, View, type InputRef } from "nsh";
-import { Button, Input, Popover } from "nsh/base";
+import { Button, Input } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import type { ClipboardVideoPreview } from "../clipboard";
 import { globalUpdateAvailable } from "../updater";
@@ -35,6 +35,7 @@ export function TopBar(props: {
   preview: () => ClipboardVideoPreview | null;
   parsing: () => boolean;
   parseMessage?: () => string;
+  onRetryParse?: () => void;
   selectedQualityId: () => string;
   onSelectQuality: (qualityId: string) => void;
   selectedTrackId: () => string | null;
@@ -44,8 +45,12 @@ export function TopBar(props: {
 }) {
   const t = shellT;
   const insets = () => macTitleBarInsets();
-  const triggerWidth = signal<number | null>(null);
   const logoHovered = signal(false);
+
+  const leftPad = () => (insets().left > 0 ? insets().left + 8 : 16);
+  const rightPad = () => (titleBar().right ? titleBar().right + 8 : 16);
+  const fieldLeft = () => leftPad() + 36 + 12;
+  const fieldRight = () => rightPad() + 32 + 12;
 
   const field = (
     <View class="h-9 w-full flex-row items-center gap-2.5 rounded-xl border border-line bg-well px-3">
@@ -99,87 +104,88 @@ export function TopBar(props: {
   );
 
   return (
-    <View
-      desktop={{ windowDrag: platform.os === "macos" }}
-      style={{
-        height: TOP_BAR_HEIGHT,
-        paddingLeft: insets().left > 0 ? insets().left + 8 : 16,
-        paddingRight: titleBar().right ? titleBar().right + 8 : 16,
-      }}
-      class="shrink-0 flex-row items-center gap-3 bg-background"
-    >
+    <>
       <View
-        class="shrink-0"
-        onMouseEnter={() => logoHovered.set(true)}
-        onMouseLeave={() => logoHovered.set(false)}
+        desktop={{ windowDrag: platform.os === "macos" }}
+        style={{
+          height: TOP_BAR_HEIGHT,
+          paddingLeft: leftPad(),
+          paddingRight: rightPad(),
+        }}
+        class="relative z-40 shrink-0 flex-row items-center gap-3 bg-background"
       >
-        <Button
-          onPress={() => props.onLogoPress?.()}
-          class="h-9 w-9 items-center justify-center rounded-xl border border-line bg-well transition hover:bg-accent active:opacity-80"
-          accessibilityLabel="Ear"
+        <View
+          class="shrink-0"
+          onMouseEnter={() => logoHovered.set(true)}
+          onMouseLeave={() => logoHovered.set(false)}
         >
-          <EarMark size={19} animated={logoHovered} />
+          <Button
+            onPress={() => props.onLogoPress?.()}
+            class="h-9 w-9 items-center justify-center rounded-xl border border-line bg-well transition hover:bg-accent active:opacity-80"
+            accessibilityLabel="Ear"
+          >
+            <EarMark size={19} animated={logoHovered} />
+          </Button>
+        </View>
+
+        <View class="min-w-0 flex-1 flex-row items-center">
+          <View class="w-full max-w-[760px]">{field}</View>
+        </View>
+
+        <Button
+          onPress={props.onOpenSettings}
+          selected={props.settingsOpen()}
+          class={`relative h-8 w-8 shrink-0 items-center justify-center rounded-md transition ${
+            props.settingsOpen() ? "bg-well" : "hover:bg-well"
+          }`}
+          accessibilityLabel={t().settings}
+        >
+          <Icon
+            name="settings"
+            size={16}
+            tone={props.settingsOpen() ? "brand" : "muted-foreground"}
+          />
+          <If when={globalUpdateAvailable()}>
+            <View class="absolute top-1 right-1 h-2 w-2 rounded-full bg-brand" />
+          </If>
         </Button>
       </View>
 
-      <View class="min-w-0 flex-1 flex-row items-center">
-        <View
-          class="w-full max-w-[760px]"
-          onLayout={(e) => {
-            const w = Math.round(e.bounds.size.width);
-            if (w > 0 && w !== triggerWidth()) triggerWidth.set(w);
-          }}
-        >
-          <Popover
-            open={Boolean(props.preview())}
-            placement="bottom"
-            align="start"
-            offset={4}
-            onOpenChange={(e) => {
-              if (!e.open && (e.reason === "cancel" || e.reason === "pressOutside")) {
-                props.onDismissPreview();
-              }
-            }}
-            popupClass="rounded-xl border border-line bg-popover shadow-2xl"
-            popupStyle={{ width: triggerWidth() ?? 760 }}
-            trigger={field}
+      {/* In-window anchored overlay below TopBar so it never drifts or loses hit-testing */}
+      <If when={props.preview()}>
+        {(getPreview) => (
+          <View
+            style={{ top: TOP_BAR_HEIGHT }}
+            class="fixed right-0 bottom-0 left-0 z-40"
           >
-            <If when={props.preview()}>
-              {(getPreview) => (
-                <ClipboardCard
-                  preview={getPreview}
-                  parsing={props.parsing}
-                  parseMessage={props.parseMessage}
-                  selectedQualityId={props.selectedQualityId}
-                  onSelectQuality={props.onSelectQuality}
-                  selectedTrackId={props.selectedTrackId}
-                  onSelectTrack={props.onSelectTrack}
-                  onDownload={props.onDownload}
-                  onDismiss={props.onDismissPreview}
-                />
-              )}
-            </If>
-          </Popover>
-        </View>
-      </View>
-
-      <Button
-        onPress={props.onOpenSettings}
-        selected={props.settingsOpen()}
-        class={`relative h-8 w-8 shrink-0 items-center justify-center rounded-md transition ${
-          props.settingsOpen() ? "bg-well" : "hover:bg-well"
-        }`}
-        accessibilityLabel={t().settings}
-      >
-        <Icon
-          name="settings"
-          size={16}
-          tone={props.settingsOpen() ? "brand" : "muted-foreground"}
-        />
-        <If when={globalUpdateAvailable()}>
-          <View class="absolute top-1 right-1 h-2 w-2 rounded-full bg-brand" />
-        </If>
-      </Button>
-    </View>
+            <View
+              onPress={props.onDismissPreview}
+              class="absolute inset-0"
+            />
+            <View
+              style={{
+                left: fieldLeft(),
+                right: fieldRight(),
+                maxWidth: 760,
+              }}
+              class="absolute top-1.5 rounded-xl border border-line bg-popover shadow-2xl"
+            >
+              <ClipboardCard
+                preview={getPreview}
+                parsing={props.parsing}
+                parseMessage={props.parseMessage}
+                onRetryParse={props.onRetryParse}
+                selectedQualityId={props.selectedQualityId}
+                onSelectQuality={props.onSelectQuality}
+                selectedTrackId={props.selectedTrackId}
+                onSelectTrack={props.onSelectTrack}
+                onDownload={props.onDownload}
+                onDismiss={props.onDismissPreview}
+              />
+            </View>
+          </View>
+        )}
+      </If>
+    </>
   );
 }

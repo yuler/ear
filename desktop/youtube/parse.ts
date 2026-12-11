@@ -283,8 +283,9 @@ export async function parseYouTubeWithRust(
   input: string,
   onProgress?: (ev: ParseProgressEvent) => void,
   _fetchImpl?: unknown,
+  options?: { timeoutMs?: number },
 ): Promise<ParsedVideo> {
-  return earParse(input, onProgress);
+  return earParse(input, onProgress, options);
 }
 
 /**

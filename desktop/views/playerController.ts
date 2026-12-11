@@ -13,6 +13,7 @@ import {
   getPrevSentenceIndex,
   stepRate,
 } from "./sentencePlayer";
+import { SEEK_DELTA_SECONDS } from "./playerGlass";
 import { fetchLessonCaptions } from "./videoDetailLoader";
 
 export type VideoNode = { seek(seconds: number): void };
@@ -25,6 +26,7 @@ export function createPlayerController(opts: {
   entry: () => LibraryEntry;
   disabled?: () => boolean;
   onClose: () => void;
+  onSeekBy?: (deltaSeconds: number) => void;
 }) {
   const entry = opts.entry;
   let videoNode: VideoNode | null = null;
@@ -114,6 +116,15 @@ export function createPlayerController(opts: {
     const idx = findSentenceIndexAtTime(sentences(), sec);
     if (idx >= 0) activeIndex.set(idx);
     clipEndMs.set(null);
+  };
+
+  const seekBy = (deltaSeconds: number) => {
+    const dur = durationSec();
+    const rawNext = currentTimeSec() + deltaSeconds;
+    const clamped =
+      dur > 0 ? Math.max(0, Math.min(dur, rawNext)) : Math.max(0, rawNext);
+    seek(clamped);
+    opts.onSeekBy?.(deltaSeconds);
   };
 
   const playSentence = (s: Sentence) => {
@@ -216,6 +227,10 @@ export function createPlayerController(opts: {
       escape: guard(opts.onClose),
       left: guard(prevSentence),
       right: guard(nextSentence),
+      "shift+left": guard(() => seekBy(-SEEK_DELTA_SECONDS)),
+      "shift+right": guard(() => seekBy(SEEK_DELTA_SECONDS)),
+      j: guard(() => seekBy(-SEEK_DELTA_SECONDS)),
+      l: guard(() => seekBy(SEEK_DELTA_SECONDS)),
       r: guard(repeatCurrent),
       space: guard(spaceKey),
       m: guard(toggleMask),
@@ -252,6 +267,7 @@ export function createPlayerController(opts: {
     toggleMute,
     toggleSentencePause,
     seek,
+    seekBy,
     playSentence,
     repeatCurrent,
     prevSentence,

@@ -5,20 +5,17 @@ import { AppTooltip } from "../ui/AppTooltip";
 import { Icon, type IconName } from "../ui/Icon";
 import { t, type EarLocale } from "../ui/i18n";
 import type { Sentence } from "../youtube/types";
-import type { PlayerLayoutMode } from "./playerLayout";
+import { glassPillClass, glassPillStyle } from "./playerGlass";
 import { formatSentenceTime } from "./sentencePlayer";
 import { sampleSeekBarTicks } from "./sentenceWindow";
 
 export type VideoPlayerControlsProps = {
   paused: () => boolean;
-  onTogglePlay: () => void;
   currentTimeSec: () => number;
   durationSec: () => number;
   onSeek: (seconds: number) => void;
   sentences: () => Sentence[];
-  onPrevSentence: () => void;
   onRepeatSentence: () => void;
-  onNextSentence: () => void;
   rate: () => PlaybackRate;
   onCycleRate: () => void;
   muted?: () => boolean;
@@ -37,13 +34,6 @@ export type VideoPlayerControlsProps = {
   compact?: () => boolean;
   /** Video stage width in points for progressive single-line control density. */
   videoWidth?: () => number;
-  /** Current player layout mode ("side" | "stacked") and manual override handler. */
-  layoutMode?: () => PlayerLayoutMode;
-  layoutManual?: () => boolean;
-  onToggleLayout?: () => void;
-  /** Show/hide the subtitle studio panel (C). */
-  showSubtitles?: () => boolean;
-  onToggleSubtitles?: () => void;
   onControlsMouseEnter?: () => void;
   onControlsMouseLeave?: () => void;
 };
@@ -75,32 +65,26 @@ export function resolveControlsDensity(
   };
 }
 
-const BTN =
-  "h-7 min-w-7 flex-row items-center justify-center gap-1 rounded-md px-1.5 transition active:scale-95";
-
-function overlayToggleClass(on: boolean): string {
-  if (!on) return `${BTN} border border-transparent hover:bg-white/15 active:bg-white/20`;
-  return `${BTN} border border-brand/70 bg-brand/25 hover:bg-brand/35`;
-}
-
-function OverlayIconButton(props: {
+function GlassIconButton(props: {
   icon: IconName;
   label: string;
   onPress: () => void;
   active?: boolean;
 }) {
+  const active = () => Boolean(props.active);
   return (
     <Button
       onPress={props.onPress}
-      class={overlayToggleClass(Boolean(props.active))}
+      style={glassPillStyle(active())}
+      class={`${glassPillClass(active())} w-7 px-0`}
       accessibilityLabel={props.label}
       tooltip={<AppTooltip label={props.label} />}
     >
       <Icon
         name={props.icon}
-        size={15}
-        tone={props.active ? "brand" : undefined}
-        color={props.active ? undefined : "rgba(255, 255, 255, 0.88)"}
+        size={14}
+        tone={active() ? "brand" : undefined}
+        color={active() ? undefined : "rgba(255, 255, 255, 0.92)"}
       />
     </Button>
   );
@@ -117,7 +101,10 @@ function SeekBar(props: {
   let trackWidth = 0;
   const dur = () => Math.max(0.1, props.durationSec());
   const percent = () =>
-    Math.min(100, Math.max(0, (Math.max(0, props.currentTimeSec()) / dur()) * 100));
+    Math.min(
+      100,
+      Math.max(0, (Math.max(0, props.currentTimeSec()) / dur()) * 100),
+    );
   const ticks = () => sampleSeekBarTicks(props.sentences(), dur());
 
   return (
@@ -154,9 +141,10 @@ function SeekBar(props: {
 }
 
 /**
- * YouTube-style bottom control bar overlaid inside the video frame.
- * Auto-hides while playing unless hovered/focused, leaving a slim blue
- * progress line along the bottom edge for immersive playback.
+ * Liquid Glass bottom control bar aligned with iOS `VideoStageBottomBar`:
+ * seek bar above a single row with Repeat/Mute/Time on the left and
+ * Rate/SentencePause/Mask/Blocker on the right. Primary transport (Prev/Play/Next)
+ * lives in the centered Liquid Glass cluster.
  */
 export function VideoPlayerControls(props: VideoPlayerControlsProps) {
   const m = () => t(props.language());
@@ -168,7 +156,10 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
     );
   const dur = () => Math.max(0.1, props.durationSec());
   const percent = () =>
-    Math.min(100, Math.max(0, (Math.max(0, props.currentTimeSec()) / dur()) * 100));
+    Math.min(
+      100,
+      Math.max(0, (Math.max(0, props.currentTimeSec()) / dur()) * 100),
+    );
 
   return (
     <>
@@ -185,7 +176,7 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
         <View style={{ width: `${percent()}%` }} class="h-full bg-brand" />
       </View>
 
-      {/* Full YouTube-style bottom gradient overlay */}
+      {/* Full bottom gradient overlay */}
       <View
         onMouseEnter={() => props.onControlsMouseEnter?.()}
         onMouseLeave={() => props.onControlsMouseLeave?.()}
@@ -200,7 +191,7 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
           transitionTimingFunction: "ease-out",
         }}
         focusWithinStyle={{ opacity: 1 }}
-        class="absolute right-0 bottom-0 left-0 z-20 flex-col justify-end bg-linear-to-t from-black/85 via-black/50 to-transparent px-3 pt-7 pb-2"
+        class="absolute right-0 bottom-0 left-0 z-20 flex-col justify-end bg-linear-to-t from-black/85 via-black/48 to-transparent px-3 pt-7 pb-2.5"
       >
         <SeekBar
           currentTimeSec={props.currentTimeSec}
@@ -210,65 +201,45 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
           language={props.language}
         />
 
-        <View class="mt-0.5 flex-row items-center justify-between gap-2">
-          <View class="shrink-0 flex-row items-center gap-0.5">
-            <OverlayIconButton
-              icon="chevron-left"
-              label={m().previousSentenceFull}
-              onPress={props.onPrevSentence}
-            />
-            <Button
-              onPress={props.onTogglePlay}
-              class={`${BTN} w-8 bg-brand hover:bg-brand/90`}
-              accessibilityLabel={props.paused() ? m().play : m().pause}
-            >
-              <Icon
-                name={props.paused() ? "play" : "pause"}
-                size={14}
-                tone="brand-foreground"
-              />
-            </Button>
-            <OverlayIconButton
-              icon="chevron-right"
-              label={m().nextSentenceFull}
-              onPress={props.onNextSentence}
-            />
-            <OverlayIconButton
+        <View class="mt-1 flex-row items-center justify-between gap-2">
+          <View class="shrink-0 flex-row items-center gap-1.5">
+            <GlassIconButton
               icon="repeat"
-              label={m().repeatSentenceFull}
+              label={`${m().repeatSentenceFull} (R)`}
               onPress={props.onRepeatSentence}
             />
             <If when={Boolean(props.onToggleMute)}>
-              <OverlayIconButton
+              <GlassIconButton
                 icon={props.muted?.() ? "volume-x" : "volume"}
                 label={props.muted?.() ? m().unmute : m().mute}
                 onPress={() => props.onToggleMute?.()}
                 active={Boolean(props.muted?.())}
               />
             </If>
-            <View class="ml-1 flex-row items-center gap-1 select-none">
-              <Text class="font-mono text-[11px] tabular-nums text-white/90">
+            <View class="ml-0.5 flex-row items-center gap-1 select-none">
+              <Text class="font-mono text-[11px] font-medium tabular-nums text-white/95">
                 {formatSentenceTime(Math.max(0, props.currentTimeSec()) * 1000)}
               </Text>
               <If when={!density().compactTime}>
                 <Text class="font-mono text-[11px] text-white/45">/</Text>
-                <Text class="font-mono text-[11px] tabular-nums text-white/65">
+                <Text class="font-mono text-[11px] tabular-nums text-white/70">
                   {formatSentenceTime(dur() * 1000)}
                 </Text>
               </If>
             </View>
           </View>
 
-          <View class="shrink-0 flex-row items-center gap-1">
+          <View class="shrink-0 flex-row items-center gap-1.5">
             <Button
               onPress={props.onCycleRate}
-              class={`${overlayToggleClass(props.rate() !== 1)} w-9`}
+              style={glassPillStyle(props.rate() !== 1)}
+              class={`${glassPillClass(props.rate() !== 1)} min-w-10`}
               accessibilityLabel={m().playbackSpeed}
-              tooltip={<AppTooltip label={m().playbackSpeed} />}
+              tooltip={<AppTooltip label={`${m().playbackSpeed} ([ / ])`} />}
             >
               <Text
-                class={`font-mono text-xs font-medium ${
-                  props.rate() !== 1 ? "text-white" : "text-white/85"
+                class={`font-mono text-xs font-semibold tabular-nums ${
+                  props.rate() !== 1 ? "text-white" : "text-white/90"
                 }`}
               >
                 {props.rate()}x
@@ -277,12 +248,15 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
 
             <Button
               onPress={props.onToggleSentencePause}
-              class={overlayToggleClass(props.sentencePause())}
+              style={glassPillStyle(props.sentencePause())}
+              class={glassPillClass(props.sentencePause())}
               accessibilityLabel={m().sentencePauseToggle}
               tooltip={
                 <AppTooltip
                   label={
-                    props.sentencePause() ? m().sentencePauseOn : m().sentencePauseOff
+                    props.sentencePause()
+                      ? m().sentencePauseOn
+                      : m().sentencePauseOff
                   }
                 />
               }
@@ -292,12 +266,14 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                 name="sentence-pause"
                 size={14}
                 tone={props.sentencePause() ? "brand" : undefined}
-                color={props.sentencePause() ? undefined : "rgba(255, 255, 255, 0.85)"}
+                color={
+                  props.sentencePause() ? undefined : "rgba(255, 255, 255, 0.9)"
+                }
               />
               <If when={!density().iconOnlyToggles}>
                 <Text
                   class={`text-xs font-medium ${
-                    props.sentencePause() ? "text-white" : "text-white/80"
+                    props.sentencePause() ? "text-white" : "text-white/85"
                   }`}
                 >
                   {m().sentencePause}
@@ -307,11 +283,14 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
 
             <Button
               onPress={props.onToggleMask}
-              class={overlayToggleClass(props.maskAll())}
+              style={glassPillStyle(props.maskAll())}
+              class={glassPillClass(props.maskAll())}
               accessibilityLabel={m().toggleSubtitlesMask}
               tooltip={
                 <AppTooltip
-                  label={props.maskAll() ? m().maskedCaptions : m().showCaptions}
+                  label={`${
+                    props.maskAll() ? m().maskedCaptions : m().showCaptions
+                  } (M)`}
                 />
               }
             >
@@ -319,12 +298,12 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                 name={props.maskAll() ? "eye-off" : "eye"}
                 size={14}
                 tone={props.maskAll() ? "brand" : undefined}
-                color={props.maskAll() ? undefined : "rgba(255, 255, 255, 0.85)"}
+                color={props.maskAll() ? undefined : "rgba(255, 255, 255, 0.9)"}
               />
               <If when={!density().iconOnlyToggles}>
                 <Text
                   class={`text-xs font-medium ${
-                    props.maskAll() ? "text-white" : "text-white/80"
+                    props.maskAll() ? "text-white" : "text-white/85"
                   }`}
                 >
                   {props.maskAll() ? m().masked : m().captions}
@@ -335,7 +314,8 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
             <If when={Boolean(props.onToggleBlocker)}>
               <Button
                 onPress={() => props.onToggleBlocker?.()}
-                class={overlayToggleClass(Boolean(props.blockerEnabled?.()))}
+                style={glassPillStyle(Boolean(props.blockerEnabled?.()))}
+                class={glassPillClass(Boolean(props.blockerEnabled?.()))}
                 accessibilityLabel={m().toggleSubtitleBlocker}
                 tooltip={<AppTooltip label={m().toggleSubtitleBlocker} />}
               >
@@ -343,50 +323,22 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                   name="subtitle-block"
                   size={14}
                   tone={props.blockerEnabled?.() ? "brand" : undefined}
-                  color={props.blockerEnabled?.() ? undefined : "rgba(255, 255, 255, 0.85)"}
+                  color={
+                    props.blockerEnabled?.()
+                      ? undefined
+                      : "rgba(255, 255, 255, 0.9)"
+                  }
                 />
                 <If when={!density().iconOnlyToggles}>
                   <Text
                     class={`text-xs font-medium ${
-                      props.blockerEnabled?.() ? "text-white" : "text-white/80"
+                      props.blockerEnabled?.() ? "text-white" : "text-white/85"
                     }`}
                   >
                     {m().subtitleBlocker}
                   </Text>
                 </If>
               </Button>
-            </If>
-
-            <If when={Boolean(props.onToggleSubtitles)}>
-              <OverlayIconButton
-                icon="subtitles"
-                label={
-                  props.showSubtitles?.() !== false
-                    ? m().hideSubtitlesPanel
-                    : m().showSubtitlesPanel
-                }
-                onPress={() => props.onToggleSubtitles?.()}
-                active={props.showSubtitles?.() !== false}
-              />
-            </If>
-
-            <If
-              when={Boolean(
-                props.onToggleLayout &&
-                  props.layoutMode &&
-                  props.showSubtitles?.() !== false,
-              )}
-            >
-              <OverlayIconButton
-                icon={props.layoutMode?.() === "side" ? "layout-stacked" : "layout-side"}
-                label={
-                  props.layoutMode?.() === "side"
-                    ? m().switchToStackedLayout
-                    : m().switchToSideLayout
-                }
-                onPress={() => props.onToggleLayout?.()}
-                active={Boolean(props.layoutManual?.())}
-              />
             </If>
           </View>
         </View>

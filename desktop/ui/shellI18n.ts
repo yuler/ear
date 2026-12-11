@@ -19,6 +19,10 @@ export interface ShellMessages {
 
   // Link card
   parsing: string;
+  parseRetrying: string;
+  parseTimedOut: string;
+  parseFailed: string;
+  parseRetryHint: string;
   quality: string;
   audioOnly: string;
   subtitles: string;
@@ -114,6 +118,10 @@ const EN: ShellMessages = {
   activeDownloads: (n) => `${n} downloading`,
 
   parsing: "Reading video…",
+  parseRetrying: "Timed out, retrying…",
+  parseTimedOut: "Parse timed out (15s)",
+  parseFailed: "Couldn't read video info",
+  parseRetryHint: "Retry or download with defaults",
   quality: "Quality",
   audioOnly: "Audio only",
   subtitles: "Subtitles",
@@ -206,6 +214,10 @@ const ZH: ShellMessages = {
   activeDownloads: (n) => `${n} 个下载中`,
 
   parsing: "正在解析视频…",
+  parseRetrying: "解析超时，正在重试…",
+  parseTimedOut: "解析超时（15s）",
+  parseFailed: "视频信息解析失败",
+  parseRetryHint: "可点击重试，或直接按默认配置下载",
   quality: "清晰度",
   audioOnly: "仅音频",
   subtitles: "字幕",

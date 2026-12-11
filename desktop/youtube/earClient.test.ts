@@ -2,12 +2,15 @@ import { expect, test } from "nsh/test";
 import {
   earBinaryCandidates,
   earDownload,
+  earParse,
+  EarParseTimeoutError,
   earProbe,
   earStorage,
   resolveEarLibraryDir,
   setEarBinaryCandidates,
   setEarSpawnHook,
 } from "./earClient";
+import { buildVideoPreview, fetchVideoPreviewMeta } from "../clipboard";
 
 test("resolveEarLibraryDir isolates Dev under <dataDir>/dev/library and preserves overrides", () => {
   expect(resolveEarLibraryDir("/tmp/ear-prod", {})).toBe(
@@ -259,6 +262,71 @@ test("earProbe parses batch video dimension results from ear CLI", async () => {
       "/downloads/p.mp4": { width: 720, height: 1280 },
       "/downloads/l.mp4": { width: 1920, height: 1080 },
     });
+  } finally {
+    setEarSpawnHook(null);
+    setEarBinaryCandidates(null);
+  }
+});
+
+test("earParse rejects with EarParseTimeoutError and stops trying other candidates", async () => {
+  let spawnCount = 0;
+  let killed = false;
+  setEarBinaryCandidates(["./ear-1", "./ear-2"]);
+  setEarSpawnHook(() => {
+    spawnCount++;
+    return {
+      on() {},
+      kill() {
+        killed = true;
+      },
+    } as any;
+  });
+
+  try {
+    let caught: unknown = null;
+    try {
+      await earParse("https://www.youtube.com/watch?v=abc12345678", undefined, {
+        timeoutMs: 25,
+      });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught instanceof EarParseTimeoutError).toBe(true);
+    expect(spawnCount).toBe(1);
+    expect(killed).toBe(true);
+  } finally {
+    setEarSpawnHook(null);
+    setEarBinaryCandidates(null);
+  }
+});
+
+test("fetchVideoPreviewMeta auto-retries once on timeout and reports parseError when all attempts fail", async () => {
+  let attempts = 0;
+  const messages: string[] = [];
+  setEarBinaryCandidates(["./ear"]);
+  setEarSpawnHook(() => {
+    attempts++;
+    return { on() {} };
+  });
+
+  try {
+    const base = buildVideoPreview(
+      "https://www.youtube.com/watch?v=abc12345678",
+      "input",
+    )!;
+    const res = await fetchVideoPreviewMeta(
+      base,
+      undefined,
+      (ev) => {
+        if (ev.message) messages.push(ev.message);
+      },
+      { timeoutMs: 20, maxRetries: 1 },
+    );
+    expect(attempts).toBe(2);
+    expect(messages).toContain("retrying…");
+    expect(res.isParsed).toBe(true);
+    expect(res.parseTimedOut).toBe(true);
+    expect(Boolean(res.parseError)).toBe(true);
   } finally {
     setEarSpawnHook(null);
     setEarBinaryCandidates(null);

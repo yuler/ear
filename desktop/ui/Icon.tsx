@@ -27,6 +27,8 @@ import repeat from "./icons/repeat.svg";
 import search from "./icons/search.svg";
 import sentencePause from "./icons/sentence-pause.svg";
 import settingsIcon from "./icons/settings.svg";
+import skipBack from "./icons/skip-back.svg";
+import skipForward from "./icons/skip-forward.svg";
 import sparkles from "./icons/sparkles.svg";
 import star from "./icons/star.svg";
 import subtitles from "./icons/subtitles.svg";
@@ -67,6 +69,8 @@ const ICONS = {
   search,
   "sentence-pause": sentencePause,
   settings: settingsIcon,
+  "skip-back": skipBack,
+  "skip-forward": skipForward,
   sparkles,
   star,
   subtitles,
