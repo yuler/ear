@@ -218,6 +218,12 @@ public final class MirrorEngine {
         persist()
     }
 
+    public func updateShowFullscreenSubtitles(_ show: Bool) {
+        guard settings.showFullscreenSubtitles != show else { return }
+        settings.showFullscreenSubtitles = show
+        persist()
+    }
+
     public func macSyncCounts(for macId: String) -> (done: Int, total: Int) {
         MirrorSelectors.computeMacSyncCounts(macId: macId, catalogs: catalogs, localItems: localItems)
     }

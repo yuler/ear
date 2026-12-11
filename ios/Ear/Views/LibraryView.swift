@@ -169,7 +169,7 @@ struct LibraryView: View {
                             }
                         )
                         .frame(maxWidth: isRegularWidth ? 460 : .infinity)
-                        .opacity(playerPresentation.isOverlayVisible ? 0 : 1)
+                        .opacity(playerPresentation.miniPlayerBarOpacity)
                         .allowsHitTesting(!playerPresentation.isOverlayVisible)
                         .transition(.opacity)
                     }
@@ -231,9 +231,6 @@ struct LibraryView: View {
                         onToast: { showToast($0) }
                     )
                 }
-                // Window-wide dark (light status bar) only while fully presented. The player pins its own dark
-                // scheme, so this flip never repaints it and happens while home is covered by the full player.
-                .preferredColorScheme(playerPresentation.isSettled ? .dark : nil)
                 .zIndex(50)
             }
         }
