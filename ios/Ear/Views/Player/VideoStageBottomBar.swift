@@ -9,6 +9,7 @@ struct VideoStageBottomBar: View {
     let rate: PlaybackRate
     let maskAll: Bool
     let showSubtitles: Bool
+    let showFullscreenSubtitles: Bool
     let blockerEnabled: Bool
     let isAudioOnly: Bool
     let hasMedia: Bool
@@ -27,6 +28,7 @@ struct VideoStageBottomBar: View {
     let onBarInteraction: () -> Void
     let onCycleRate: () -> Void
     let onToggleMask: () -> Void
+    let onToggleFullscreenSubtitles: () -> Void
     let onToggleBlockerTap: () -> Void
     let onToggleFullscreen: () -> Void
 
@@ -66,6 +68,17 @@ struct VideoStageBottomBar: View {
                 Spacer(minLength: 8)
 
                 rateButton(height: btnHeight, corner: corner)
+
+                if isFullscreen && hasSentences {
+                    barButton(
+                        icon: showFullscreenSubtitles ? "captions.bubble.fill" : "captions.bubble",
+                        active: showFullscreenSubtitles,
+                        size: btnHeight,
+                        corner: corner,
+                        label: showFullscreenSubtitles ? copy.hideSubtitles : copy.showSubtitles,
+                        action: onToggleFullscreenSubtitles
+                    )
+                }
 
                 if !isFullscreen && (!showSubtitles || hasSentences) {
                     barButton(

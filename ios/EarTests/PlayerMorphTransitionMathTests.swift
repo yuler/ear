@@ -138,4 +138,11 @@ final class PlayerMorphTransitionMathTests: XCTestCase {
         XCTAssertEqual(end.studioPaneOpacity, 0.0, accuracy: 0.01)
         XCTAssertEqual(end.miniChromeOpacity, 0.0, accuracy: 0.01)
     }
+
+    func testMiniBarRevealOpacityStaysHiddenUntilFinalLandingPhase() {
+        XCTAssertEqual(PlayerMorphTransitionMath.miniBarRevealOpacity(progress: 0.0), 0.0, accuracy: 0.01)
+        XCTAssertEqual(PlayerMorphTransitionMath.miniBarRevealOpacity(progress: 0.65), 0.0, accuracy: 0.01)
+        XCTAssertGreaterThan(PlayerMorphTransitionMath.miniBarRevealOpacity(progress: 0.82), 0.4)
+        XCTAssertEqual(PlayerMorphTransitionMath.miniBarRevealOpacity(progress: 1.0), 1.0, accuracy: 0.01)
+    }
 }

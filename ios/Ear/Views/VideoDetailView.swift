@@ -16,7 +16,7 @@ struct VideoDetailView: View {
     let cardOrigin: CGPoint
     /// Expand spring settled: mounts the studio pane and starts deferred media loading.
     let isSettled: Bool
-    /// Home/window scheme, used only for the mini-player morph chrome. The player itself is always dark.
+    /// Home/window scheme shared by the detail studio pane and sheets.
     let appColorScheme: ColorScheme
     let onSelectVideo: (String) -> Void
     let onDismiss: () -> Void
@@ -42,8 +42,9 @@ struct VideoDetailView: View {
     @State private var topInsetMemory = StableTopInsetMemory()
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
-    private var theme: EarTheme { EarTheme(colorScheme: .dark) }
+    private var theme: EarTheme { EarTheme(colorScheme: appColorScheme) }
     private var showSubtitles: Bool { engine.settings.showSubtitles }
+    private var showFullscreenSubtitles: Bool { engine.settings.showFullscreenSubtitles }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
     private var upNextItems: [MirrorItemView] {
         engine.library.filter { $0.videoId != videoId && $0.status == .ready }
@@ -62,9 +63,12 @@ struct VideoDetailView: View {
         return insets
     }
 
-    /// Status bar / home indicator follow the controls while the player is fully expanded.
+    /// Hide status bar during fullscreen playback or when full-bleed controls auto-hide;
+    /// keep it visible on the themed top safe area during normal study mode.
     private var hidesSystemChrome: Bool {
-        !stageControlsShown && PlayerMorphTransitionMath.clamp01(morphProgress) <= 0.001
+        guard PlayerMorphTransitionMath.clamp01(morphProgress) <= 0.001 else { return false }
+        if isFullscreen { return true }
+        return !showSubtitles && !stageControlsShown
     }
 
     var body: some View {
@@ -91,6 +95,7 @@ struct VideoDetailView: View {
             let autoMode = PlayerLayoutMath.defaultMode(for: layout.posture)
 
             let isFullBleedStage = isFullscreen || !showSubtitles
+            let expandedStageOriginY: CGFloat = isFullBleedStage ? 0 : safeAreaInsets.top
             let expandedStageWidth: CGFloat = {
                 if isFullBleedStage || layout.inspectorPlacement == .belowVideo {
                     return fullW
@@ -102,11 +107,16 @@ struct VideoDetailView: View {
                     return fullH
                 }
                 if layout.inspectorPlacement == .rightAboveTranscript {
-                    return fullH
+                    return max(1, fullH - safeAreaInsets.top)
                 }
-                return layout.videoHeight + safeAreaInsets.top
+                return layout.videoHeight
             }()
-            let expandedStageRect = CGRect(x: 0, y: 0, width: expandedStageWidth, height: expandedStageHeight)
+            let expandedStageRect = CGRect(
+                x: 0,
+                y: expandedStageOriginY,
+                width: expandedStageWidth,
+                height: expandedStageHeight
+            )
             let p = PlayerMorphTransitionMath.clamp01(morphProgress)
             // Spring-driven `p` is the target value (0 or 1); only frame/offset/opacity endpoints animate.
             let morph = PlayerMorphTransitionMath.detailMorphGeometry(
@@ -123,28 +133,12 @@ struct VideoDetailView: View {
                 : 0
 
             ZStack(alignment: .topLeading) {
-                // Edge-to-edge backdrop pinned to the screen (not the shrinking card): black while morphing or in
-                // full-bleed mode, theme ground under the studio pane. Fades out fast on collapse.
-                (isFullBleedStage || !studioMounted ? Color.black : theme.ground)
+                // Edge-to-edge backdrop pinned to the screen (not the shrinking card): black in full-bleed
+                // mode, themed ground under the top safe area and studio pane. Fades out fast on collapse.
+                (isFullBleedStage ? Color.black : theme.ground)
                     .frame(width: fullW, height: fullH)
                     .animation(fastFade) { $0.opacity(morph.studioPaneOpacity) }
                     .offset(x: -cardOrigin.x, y: -cardOrigin.y)
-
-                if isMiniPlayerMorph && morph.miniChromeOpacity > 0.005 {
-                    MiniPlayerMorphChromeView(
-                        session: session,
-                        item: item,
-                        theme: EarTheme(colorScheme: appColorScheme),
-                        copy: copy
-                    )
-                    .environment(\.colorScheme, appColorScheme)
-                    .frame(width: max(1, geo.size.width), height: max(1, geo.size.height), alignment: .topLeading)
-                    .animation(fastFade) { $0.opacity(morph.miniChromeOpacity) }
-                    .transition(.asymmetric(
-                        insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.14)),
-                        removal: .opacity.animation(.easeOut(duration: 0.1))
-                    ))
-                }
 
                 if !isFullscreen && showSubtitles && studioMounted {
                     VideoDetailStudioPane(
@@ -224,7 +218,7 @@ struct VideoDetailView: View {
                     blockerRect: session.studyState.blockerRect,
                     stageSize: morph.rect.size,
                     safeAreaInsets: EdgeInsets(
-                        top: safeAreaInsets.top,
+                        top: isFullBleedStage ? safeAreaInsets.top : 0,
                         leading: stageLeadingInset,
                         bottom: safeAreaInsets.bottom,
                         trailing: stageTrailingInset
@@ -235,6 +229,7 @@ struct VideoDetailView: View {
                     showLayoutToggle: layout.canToggleLayout,
                     layoutMode: layout.mode,
                     showSubtitles: showSubtitles,
+                    showFullscreenSubtitles: showFullscreenSubtitles,
                     morphProgress: p,
                     chromeOpacity: morph.detailChromeOpacity,
                     theme: theme,
@@ -254,6 +249,7 @@ struct VideoDetailView: View {
                     onToggleFullscreen: { toggleFullscreenByButton() },
                     onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
                     onToggleSubtitles: { toggleSubtitles() },
+                    onToggleFullscreenSubtitles: { toggleFullscreenSubtitles() },
                     onToggleBlocker: { session.setBlockerEnabled($0) },
                     onCommitBlockerRect: { session.commitBlockerRect($0) },
                     onOpenRawSubtitles: { rawSubsPresented = true },
@@ -277,8 +273,6 @@ struct VideoDetailView: View {
                 .zIndex(isFullscreen ? 10 : 2)
             }
             .animation(.easeInOut(duration: 0.24), value: isFullscreen)
-            // Player is always dark regardless of the window scheme (mini chrome above overrides it).
-            .environment(\.colorScheme, .dark)
         }
         .statusBarHidden(hidesSystemChrome)
         .persistentSystemOverlays(isFullscreen && hidesSystemChrome ? .hidden : .automatic)
@@ -314,7 +308,7 @@ struct VideoDetailView: View {
             rawCues: session.rawCues,
             sentences: session.sentences,
             notes: session.studyState.notes,
-            appColorScheme: .dark,
+            appColorScheme: appColorScheme,
             copy: copy,
             infoPresented: $infoPresented,
             rawSubsPresented: $rawSubsPresented,
@@ -424,6 +418,13 @@ struct VideoDetailView: View {
             engine.updateShowSubtitles(nextShow)
         }
         session.refreshPlaybackTime(showSubtitles: nextShow)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func toggleFullscreenSubtitles() {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            engine.updateShowFullscreenSubtitles(!showFullscreenSubtitles)
+        }
         UISelectionFeedbackGenerator().selectionChanged()
     }
 

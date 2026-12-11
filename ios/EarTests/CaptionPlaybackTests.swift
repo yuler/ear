@@ -95,4 +95,18 @@ final class CaptionPlaybackTests: XCTestCase {
         let decoded = try JSONDecoder().decode(CaptionTrackInfo.self, from: Data(json.utf8))
         XCTAssertEqual(decoded, CaptionTrackInfo(lang: "ja", name: "Japanese", isAuto: false))
     }
+
+    func testActiveSubtitleTextReturnsCurrentSentenceAndNilInGaps() {
+        let sentences = [
+            Sentence(index: 0, startMs: 1000, endMs: 2500, text: "Hello world.", wordCount: 2, wpm: 120, difficulty: .easy),
+            Sentence(index: 1, startMs: 4000, endMs: 6000, text: "Second line.", wordCount: 2, wpm: 120, difficulty: .easy),
+        ]
+
+        XCTAssertNil(CaptionPlayback.activeSubtitleText(in: sentences, at: 0.5))
+        XCTAssertEqual(CaptionPlayback.activeSubtitleText(in: sentences, at: 1.0), "Hello world.")
+        XCTAssertEqual(CaptionPlayback.activeSubtitleText(in: sentences, at: 2.0), "Hello world.")
+        XCTAssertNil(CaptionPlayback.activeSubtitleText(in: sentences, at: 3.2))
+        XCTAssertEqual(CaptionPlayback.activeSubtitleText(in: sentences, at: 4.5), "Second line.")
+        XCTAssertNil(CaptionPlayback.activeSubtitleText(in: sentences, at: 7.0))
+    }
 }

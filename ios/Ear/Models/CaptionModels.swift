@@ -243,6 +243,20 @@ public enum CaptionPlayback {
         return 0
     }
 
+    /// Returns the trimmed sentence text active at `currentTimeSec`, or `nil` during silence gaps
+    /// outside any sentence's `[startMs, endMs]` window.
+    public static func activeSubtitleText(in sentences: [Sentence], at currentTimeSec: Double) -> String? {
+        guard !sentences.isEmpty, currentTimeSec.isFinite, currentTimeSec >= 0 else { return nil }
+        let currentMs = currentTimeSec * 1000.0
+        for sentence in sentences {
+            if currentMs >= Double(sentence.startMs) && currentMs <= Double(sentence.endMs) {
+                let trimmed = sentence.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : trimmed
+            }
+        }
+        return nil
+    }
+
     public static func evaluatePlaybackProgress(
         currentTimeSec: Double,
         sentences: [Sentence],

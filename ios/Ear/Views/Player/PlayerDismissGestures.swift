@@ -49,11 +49,16 @@ public enum PlayerPullDownDismissMath {
         translationX >= dismissDistanceThreshold || predictedEndTranslationX >= dismissPredictedThreshold
     }
 
-    /// Maps an interactive drag distance (pull-down or left-edge swipe) into a 0...0.55 collapse progress.
+    /// Maps an interactive drag distance (pull-down or left-edge swipe) into a 0...0.95 collapse progress.
+    /// Tracks 1:1 through 0.8 and gently damps above 0.8 so the gesture never hits a hard wall mid-screen.
     public static func interactiveProgress(for distance: CGFloat, travelDistance: CGFloat = 320) -> CGFloat {
         guard travelDistance > 0 else { return 0 }
         let clamped = max(0, distance)
-        return min(0.55, clamped / travelDistance)
+        let raw = clamped / travelDistance
+        if raw <= 0.8 {
+            return raw
+        }
+        return min(0.95, 0.8 + (raw - 0.8) * 0.25)
     }
 
     /// Offset required to align a full-bleed child inside a safe-area-inset GeometryReader
@@ -96,7 +101,7 @@ final class PlayerPullDownState {
     func handleEdgeSwipeChanged(_ translationX: CGFloat) {
         isDragging = true
         let clamped = max(0, translationX)
-        horizontalOffset = min(56, clamped * 0.22)
+        horizontalOffset = 0
         offset = clamped * 0.45
         collapseProgress = PlayerPullDownDismissMath.interactiveProgress(for: clamped, travelDistance: 260)
         updateHaptic(reachedThreshold: clamped >= PlayerPullDownDismissMath.dismissDistanceThreshold)
@@ -202,6 +207,16 @@ final class PlayerPresentationCoordinator {
     nonisolated static let settleDelay: Duration = .milliseconds(360)
 
     var isOverlayVisible: Bool { selectedVideoId != nil }
+
+    var effectiveCollapseProgress: CGFloat {
+        PlayerMorphTransitionMath.clamp01(max(collapseProgress, pullDown.collapseProgress))
+    }
+
+    var miniPlayerBarOpacity: Double {
+        guard isOverlayVisible else { return 1 }
+        guard case .miniPlayer = morphMode else { return 0 }
+        return PlayerMorphTransitionMath.miniBarRevealOpacity(progress: effectiveCollapseProgress)
+    }
 
     private var transitionGeneration: Int = 0
     private var dismissTask: Task<Void, Never>?

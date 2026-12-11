@@ -226,7 +226,7 @@ final class MirrorEngineTests: XCTestCase {
         XCTAssertNotNil(localThumbURL)
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(localThumbURL)), thumbBytes)
 
-        let loadedCaptions = await engine.loadCaptions(for: "v1", mode: .short)
+        let loadedCaptions = await engine.loadCaptions(for: "v1")
         XCTAssertEqual(loadedCaptions.videoId, "v1")
         XCTAssertEqual(loadedCaptions.track, CaptionTrackInfo(lang: "en", name: "English", isAuto: false))
         XCTAssertEqual(loadedCaptions.sentences.count, 1)

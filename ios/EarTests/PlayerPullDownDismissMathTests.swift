@@ -81,7 +81,9 @@ final class PlayerPullDownDismissMathTests: XCTestCase {
 
         XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: -10), 0, accuracy: 0.001)
         XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: 160, travelDistance: 320), 0.5, accuracy: 0.001)
-        XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: 500, travelDistance: 320), 0.55, accuracy: 0.001)
+        XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: 256, travelDistance: 320), 0.8, accuracy: 0.001)
+        XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: 320, travelDistance: 320), 0.85, accuracy: 0.001)
+        XCTAssertEqual(PlayerPullDownDismissMath.interactiveProgress(for: 800, travelDistance: 320), 0.95, accuracy: 0.001)
     }
 
     func testEdgeToEdgeOffsetCancelsLeadingAndTopSafeArea() {
