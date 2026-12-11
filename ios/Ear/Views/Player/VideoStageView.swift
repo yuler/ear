@@ -29,6 +29,8 @@ struct VideoStageView: View {
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
     let showSubtitles: Bool
+    var morphProgress: CGFloat = 0
+    var chromeOpacity: Double = 1
     let theme: EarTheme
     let copy: AppCopy
 
@@ -89,28 +91,33 @@ struct VideoStageView: View {
             : (showSubtitles ? 0 : max(0, safeAreaInsets.bottom))
         let leadingInset = safeAreaInsets.leading
         let trailingInset = safeAreaInsets.trailing
+        let insetScale: CGFloat = morphProgress > 0.001 ? max(0, 1.0 - morphProgress * 1.6) : 1.0
+        let mediaTopPad: CGFloat = isFullscreen ? 0 : max(0, safeAreaInsets.top) * insetScale
+        let mediaLeadingPad: CGFloat = isFullscreen ? 0 : leadingInset * insetScale
+        let mediaTrailingPad: CGFloat = isFullscreen ? 0 : trailingInset * insetScale
+        let mediaGravity: AVLayerVideoGravity = morphProgress > 0.45 ? .resizeAspectFill : .resizeAspect
 
         ZStack {
             Color.black
 
-            if isFullscreen {
-                HiddenSystemVolumeView(bridge: volumeBridge)
-                    .frame(width: 1, height: 1)
-                    .opacity(0.001)
-                    .allowsHitTesting(false)
-            }
+            HiddenSystemVolumeView(bridge: volumeBridge)
+                .frame(width: 44, height: 44)
+                .opacity(0.015)
+                .offset(x: -1000, y: -1000)
+                .allowsHitTesting(false)
 
             if mediaURL != nil {
                 InlineAVPlayerLayerView(
                     player: player,
-                    videoGravity: .resizeAspect,
+                    videoGravity: mediaGravity,
                     allowsPiP: !isAudioOnly,
                     pipController: pipController,
                     pipSurface: isFullscreen ? .fullscreen : .inlineStage
                 )
-                .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
-                .padding(.leading, isFullscreen ? 0 : leadingInset)
-                .padding(.trailing, isFullscreen ? 0 : trailingInset)
+                .allowsHitTesting(false)
+                .padding(.top, mediaTopPad)
+                .padding(.leading, mediaLeadingPad)
+                .padding(.trailing, mediaTrailingPad)
             } else if mediaLoadFailed {
                 ContentUnavailableView(copy.mediaUnavailable, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.white)
@@ -132,7 +139,7 @@ struct VideoStageView: View {
 
             VideoStageGestureLayer(
                 enabled: !blockerFocused && mediaURL != nil,
-                verticalPanEnabled: isFullscreen,
+                verticalPanEnabled: true,
                 excludedPanFrame: showOverlay ? seekBarFrame : .zero,
                 excludedTouchFrames: showOverlay ? [topBarFrame, bottomBarFrame] : [],
                 onSingleTap: handleStageTap,
@@ -142,6 +149,8 @@ struct VideoStageView: View {
                 onVerticalPanChanged: handleFullscreenVerticalPanChanged,
                 onVerticalPanEnded: handleFullscreenVerticalPanEnded
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
 
             if !isAudioOnly && blockerEnabled {
                 SubtitleBlockerOverlay(
@@ -172,7 +181,7 @@ struct VideoStageView: View {
             VideoStageFeedbackOverlay(
                 seekBurst: seekBurst,
                 isBoosted2x: isBoosted2x,
-                hudFeedback: isFullscreen ? hudFeedback : nil,
+                hudFeedback: hudFeedback,
                 topInset: isFullscreen ? safeAreaInsets.top : max(0, safeAreaInsets.top),
                 brandColor: theme.brand,
                 speedBoostLabel: copy.speedBoost2x
@@ -199,6 +208,7 @@ struct VideoStageView: View {
                     }
                 )
                 .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
+                .opacity(chromeOpacity)
                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
 
@@ -345,6 +355,7 @@ struct VideoStageView: View {
                     .transition(.opacity)
                 }
             }
+            .opacity(chromeOpacity)
         }
         .frame(width: width, height: height)
         .clipped()

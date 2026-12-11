@@ -169,7 +169,9 @@ struct LibraryView: View {
                             }
                         )
                         .frame(maxWidth: isRegularWidth ? 460 : .infinity)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .opacity(playerPresentation.isOverlayVisible ? 0 : 1)
+                        .allowsHitTesting(!playerPresentation.isOverlayVisible)
+                        .transition(.opacity)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -206,15 +208,19 @@ struct LibraryView: View {
             if let videoId = playerPresentation.selectedVideoId {
                 PlayerOverlayContainer(
                     collapseProgress: playerPresentation.collapseProgress,
+                    morphMode: playerPresentation.morphMode,
                     pullDown: playerPresentation.pullDown,
                     isRegularWidth: isRegularWidth
-                ) { safeInsets in
+                ) { safeInsets, fullScreenSize, morphProgress, isMiniPlayerMorph in
                     VideoDetailView(
                         videoId: videoId,
                         engine: engine,
                         session: playerSession,
                         pullDown: playerPresentation.pullDown,
                         safeAreaInsets: safeInsets,
+                        fullScreenSize: fullScreenSize,
+                        morphProgress: morphProgress,
+                        isMiniPlayerMorph: isMiniPlayerMorph,
                         appColorScheme: colorScheme,
                         onSelectVideo: { nextVideoId in
                             playerPresentation.present(videoId: nextVideoId, fromMiniPlayer: false, session: playerSession)
@@ -372,7 +378,14 @@ struct LibraryView: View {
                     style: metrics.heroStyle,
                     theme: theme,
                     copy: copy,
-                    onResume: { playerPresentation.present(videoId: candidate.item.videoId, fromMiniPlayer: false, session: playerSession) }
+                    onResume: { frame in
+                        playerPresentation.present(
+                            videoId: candidate.item.videoId,
+                            fromMiniPlayer: false,
+                            sourceFrame: frame,
+                            session: playerSession
+                        )
+                    }
                 )
                 .frame(width: heroWidth)
 
@@ -383,7 +396,7 @@ struct LibraryView: View {
                     bentoHeight: bentoHeight,
                     theme: theme,
                     copy: copy,
-                    onTapItem: handleTap
+                    onTapItem: { handleTap($0, sourceFrame: nil) }
                 )
                 .frame(maxWidth: .infinity)
             }
@@ -396,7 +409,14 @@ struct LibraryView: View {
                     style: metrics.heroStyle,
                     theme: theme,
                     copy: copy,
-                    onResume: { playerPresentation.present(videoId: candidate.item.videoId, fromMiniPlayer: false, session: playerSession) }
+                    onResume: { frame in
+                        playerPresentation.present(
+                            videoId: candidate.item.videoId,
+                            fromMiniPlayer: false,
+                            sourceFrame: frame,
+                            session: playerSession
+                        )
+                    }
                 )
                 .frame(maxWidth: metrics.soloHeroMaxWidth ?? .infinity, alignment: .leading)
             }
@@ -409,7 +429,7 @@ struct LibraryView: View {
                     bentoHeight: nil,
                     theme: theme,
                     copy: copy,
-                    onTapItem: handleTap
+                    onTapItem: { handleTap($0, sourceFrame: nil) }
                 )
             } else if engine.pausedInBackground {
                 noticeChip(icon: "pause.circle.fill", color: theme.amber, text: copy.bannerPausedBg)
@@ -433,7 +453,7 @@ struct LibraryView: View {
         .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func handleLibraryItemTap(_ item: MirrorItemView) {
+    private func handleLibraryItemTap(_ item: MirrorItemView, sourceFrame: CGRect?) {
         if selectionMode {
             if selectedIds.contains(item.videoId) {
                 selectedIds.remove(item.videoId)
@@ -442,7 +462,7 @@ struct LibraryView: View {
             }
             return
         }
-        handleTap(item)
+        handleTap(item, sourceFrame: sourceFrame)
     }
 
     private func exitSelectionMode() {
@@ -450,11 +470,13 @@ struct LibraryView: View {
         selectedIds = []
     }
 
-    private func handleTap(_ item: MirrorItemView) {
+    private func handleTap(_ item: MirrorItemView, sourceFrame: CGRect? = nil) {
         if item.status == .ready {
+            let fromMini = playerSession.videoId == item.videoId && playerSession.showMiniPlayer
             playerPresentation.present(
                 videoId: item.videoId,
-                fromMiniPlayer: playerSession.videoId == item.videoId && playerSession.showMiniPlayer,
+                fromMiniPlayer: fromMini,
+                sourceFrame: fromMini ? nil : sourceFrame,
                 session: playerSession
             )
             return

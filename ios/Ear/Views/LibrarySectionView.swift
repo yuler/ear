@@ -10,7 +10,7 @@ struct LibrarySectionView: View {
     let layout: HomeLayoutMetrics
     let theme: EarTheme
     let copy: AppCopy
-    let onTapItem: (MirrorItemView) -> Void
+    let onTapItem: (MirrorItemView, CGRect?) -> Void
     let onDeleteItem: (MirrorItemView) -> Void
     let onOpenRemoved: () -> Void
 
@@ -112,8 +112,8 @@ struct LibrarySectionView: View {
 
         return LazyVGrid(columns: columns, spacing: layout.isCompactOuter ? 14 : 18) {
             ForEach(items) { item in
-                Button {
-                    onTapItem(item)
+                CardFrameActionButton { frame in
+                    onTapItem(item, frame)
                 } label: {
                     LibraryPosterCardView(
                         item: item,
@@ -132,7 +132,6 @@ struct LibrarySectionView: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
                 .contextMenu {
                     if !selectionMode {
                         itemContextMenu(for: item)
@@ -177,8 +176,8 @@ struct LibrarySectionView: View {
     }
 
     private func listRowButton(for item: MirrorItemView) -> some View {
-        Button {
-            onTapItem(item)
+        CardFrameActionButton { frame in
+            onTapItem(item, frame)
         } label: {
             HStack(spacing: 0) {
                 if selectionMode {
@@ -197,7 +196,6 @@ struct LibrarySectionView: View {
                 )
             }
         }
-        .buttonStyle(.plain)
         .contextMenu {
             if !selectionMode {
                 itemContextMenu(for: item)
@@ -209,7 +207,7 @@ struct LibrarySectionView: View {
     private func itemContextMenu(for item: MirrorItemView) -> some View {
         if item.status != .ready {
             Button {
-                onTapItem(item)
+                onTapItem(item, nil)
             } label: {
                 Label(copy.prioritizeSync, systemImage: "arrow.up.circle")
             }
@@ -219,5 +217,30 @@ struct LibrarySectionView: View {
         } label: {
             Label(copy.delete, systemImage: "trash")
         }
+    }
+}
+
+/// Captures a card's global screen frame on tap without emitting preference updates during scroll.
+struct CardFrameActionButton<Label: View>: View {
+    let action: (CGRect?) -> Void
+    @ViewBuilder let label: () -> Label
+
+    @State private var latestFrame: CGRect = .zero
+
+    var body: some View {
+        Button {
+            action(latestFrame.isEmpty ? nil : latestFrame)
+        } label: {
+            label()
+                .background {
+                    GeometryReader { geo in
+                        let frame = geo.frame(in: .global)
+                        Color.clear
+                            .onAppear { latestFrame = frame }
+                            .onChange(of: frame) { _, newFrame in latestFrame = newFrame }
+                    }
+                }
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -182,17 +182,30 @@ struct PlayerDismissModifier: ViewModifier {
     }
 }
 
+enum PlayerMorphMode: Equatable {
+    case miniPlayer
+    case sourceCard(CGRect)
+}
+
 @MainActor
 @Observable
 final class PlayerPresentationCoordinator {
     var selectedVideoId: String?
     var collapseProgress: CGFloat = 0
+    var morphMode: PlayerMorphMode = .miniPlayer
     let pullDown = PlayerPullDownState()
+
+    var isOverlayVisible: Bool { selectedVideoId != nil }
 
     private var transitionGeneration: Int = 0
     private var dismissTask: Task<Void, Never>?
 
-    func present(videoId: String, fromMiniPlayer: Bool, session: PlayerSession) {
+    func present(
+        videoId: String,
+        fromMiniPlayer: Bool,
+        sourceFrame: CGRect? = nil,
+        session: PlayerSession
+    ) {
         transitionGeneration += 1
         let gen = transitionGeneration
         dismissTask?.cancel()
@@ -200,7 +213,8 @@ final class PlayerPresentationCoordinator {
 
         if selectedVideoId == videoId {
             session.isDetailPresented = true
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+            morphMode = .miniPlayer
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
                 collapseProgress = 0
             }
             return
@@ -210,15 +224,33 @@ final class PlayerPresentationCoordinator {
         if selectedVideoId != nil && collapseProgress < 0.05 {
             selectedVideoId = videoId
             collapseProgress = 0
+            morphMode = .miniPlayer
             return
         }
 
-        collapseProgress = fromMiniPlayer ? 1.0 : 0.28
+        if fromMiniPlayer {
+            morphMode = .miniPlayer
+            collapseProgress = 1.0
+        } else if let frame = sourceFrame, frame.width > 20, frame.height > 20 {
+            morphMode = .sourceCard(frame)
+            collapseProgress = 1.0
+        } else {
+            morphMode = .miniPlayer
+            collapseProgress = 0.28
+        }
+
         selectedVideoId = videoId
         DispatchQueue.main.async { [weak self] in
             guard let self, self.transitionGeneration == gen else { return }
-            withAnimation(.spring(response: fromMiniPlayer ? 0.36 : 0.30, dampingFraction: 0.88)) {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
                 self.collapseProgress = 0
+            }
+        }
+        dismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(420))
+            guard let self, !Task.isCancelled, self.transitionGeneration == gen else { return }
+            if self.collapseProgress < 0.01 {
+                self.morphMode = .miniPlayer
             }
         }
     }
@@ -232,16 +264,23 @@ final class PlayerPresentationCoordinator {
         session.handleDetailDismissed(for: videoId)
 
         let startProgress = max(collapseProgress, pullDown.collapseProgress)
+        morphMode = .miniPlayer
         collapseProgress = startProgress
-        pullDown.resetImmediate()
+        pullDown.isDragging = false
 
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+        // Animate both collapseProgress -> 1.0 and residual drag offsets -> 0 in the same spring
+        // so releasing an interactive swipe never snaps horizontally.
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
             collapseProgress = 1.0
+            pullDown.collapseProgress = 0
+            pullDown.offset = 0
+            pullDown.horizontalOffset = 0
         }
 
         dismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(340))
+            try? await Task.sleep(for: .milliseconds(360))
             guard let self, !Task.isCancelled, self.transitionGeneration == gen else { return }
+            self.pullDown.resetImmediate()
             self.selectedVideoId = nil
             self.collapseProgress = 0
         }
@@ -250,45 +289,62 @@ final class PlayerPresentationCoordinator {
 
 struct PlayerOverlayContainer<Content: View>: View {
     let collapseProgress: CGFloat
+    let morphMode: PlayerMorphMode
     let pullDown: PlayerPullDownState
     let isRegularWidth: Bool
-    @ViewBuilder let content: (EdgeInsets) -> Content
+    @ViewBuilder let content: (EdgeInsets, CGSize, CGFloat, Bool) -> Content
 
     var body: some View {
         GeometryReader { geo in
             let insets = geo.safeAreaInsets
-            let p = min(1, max(0, max(collapseProgress, pullDown.collapseProgress)))
+            let p = PlayerMorphTransitionMath.clamp01(max(collapseProgress, pullDown.collapseProgress))
             let fullH = max(1, geo.size.height + insets.top + insets.bottom)
             let fullW = max(1, geo.size.width + insets.leading + insets.trailing)
+            let screenSize = CGSize(width: fullW, height: fullH)
             let edgeOffset = PlayerPullDownDismissMath.edgeToEdgeOffset(for: insets)
-            let miniBarHeight: CGFloat = 66
-            let targetWidth = min(isRegularWidth ? 460 : fullW - 24, fullW - 24)
-            let targetScale = max(0.18, min(0.85, min(targetWidth / fullW, miniBarHeight / fullH)))
-            let scale = 1.0 - p * (1.0 - targetScale)
-            let targetBottomY = geo.size.height - 10 - miniBarHeight * 0.5
-            let fullCenterY = geo.size.height * 0.5
-            let targetOffsetY = max(0, targetBottomY - fullCenterY)
-            let offsetY = p * targetOffsetY
-            let offsetX = pullDown.isDragging ? pullDown.horizontalOffset : 0
-            let cornerRadius: CGFloat = p > 0.001 ? min(28, 12 + p * 16) : 0
-            let opacity: Double = p <= 0.68 ? 1.0 : max(0, Double(1.0 - (p - 0.68) / 0.32))
-            let scrimOpacity = Double(max(0, 1.0 - p * 1.4)) * 0.42
 
-            ZStack {
+            let targetRect: CGRect? = {
+                switch morphMode {
+                case .miniPlayer:
+                    return nil
+                case .sourceCard(let rect):
+                    return rect
+                }
+            }()
+            let isMiniPlayerMorph: Bool = {
+                if case .miniPlayer = morphMode { return true }
+                return false
+            }()
+            let card = PlayerMorphTransitionMath.cardGeometry(
+                progress: p,
+                screenSize: screenSize,
+                safeAreaInsets: insets,
+                isRegularWidth: isRegularWidth,
+                targetRect: targetRect,
+                horizontalDragOffset: pullDown.horizontalOffset
+            )
+
+            ZStack(alignment: .topLeading) {
                 Color.black
-                    .opacity(scrimOpacity)
+                    .opacity(card.scrimOpacity)
                     .frame(width: fullW, height: fullH)
-                    .offset(x: edgeOffset.width, y: edgeOffset.height)
                     .allowsHitTesting(false)
 
-                content(insets)
-                    .frame(width: fullW, height: fullH)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                    .shadow(color: .black.opacity(p > 0.01 ? 0.24 : 0), radius: 18, y: 8)
-                    .scaleEffect(scale)
-                    .offset(x: edgeOffset.width + offsetX, y: edgeOffset.height + offsetY)
-                    .opacity(opacity)
+                content(insets, screenSize, p, isMiniPlayerMorph)
+                    .frame(width: card.rect.width, height: card.rect.height, alignment: .topLeading)
+                    .clipShape(RoundedRectangle(cornerRadius: card.cornerRadius, style: .continuous))
+                    .overlay {
+                        if p > 0.005 && isMiniPlayerMorph {
+                            RoundedRectangle(cornerRadius: card.cornerRadius, style: .continuous)
+                                .stroke(Color.primary.opacity(0.14 * Double(p)), lineWidth: 0.75)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .shadow(color: .black.opacity(card.shadowOpacity), radius: 16, y: 6)
+                    .offset(x: card.rect.minX, y: card.rect.minY)
             }
+            .frame(width: fullW, height: fullH, alignment: .topLeading)
+            .offset(x: edgeOffset.width, y: edgeOffset.height)
             .allowsHitTesting(collapseProgress < 0.5)
         }
     }
