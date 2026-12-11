@@ -71,7 +71,9 @@ final class PlayerSession {
 
     // MARK: - Lifecycle
 
-    func open(videoId targetId: String, engine: MirrorEngine) async {
+    /// `loadDelay` defers file loading, caption parsing, and AVPlayerItem setup (after the synchronous
+    /// teardown/reset) so they don't compete with the expand animation.
+    func open(videoId targetId: String, engine: MirrorEngine, loadDelay: Duration = .zero) async {
         self.engine = engine
         isDetailPresented = true
 
@@ -110,6 +112,11 @@ final class PlayerSession {
         }
         if let durationMs = item.durationMs {
             durationSec = Double(durationMs) / 1000.0
+        }
+
+        if loadDelay > .zero {
+            try? await Task.sleep(for: loadDelay)
+            guard loadGeneration == gen, !Task.isCancelled else { return }
         }
 
         let loadedStudy = await engine.loadStudyState(for: targetId)

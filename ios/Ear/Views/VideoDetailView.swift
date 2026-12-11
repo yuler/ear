@@ -12,6 +12,11 @@ struct VideoDetailView: View {
     let fullScreenSize: CGSize
     let morphProgress: CGFloat
     let isMiniPlayerMorph: Bool
+    /// Origin of the morphing overlay card; the backdrop and studio pane counter-offset by it to stay in place.
+    let cardOrigin: CGPoint
+    /// Expand spring settled: mounts the studio pane and starts deferred media loading.
+    let isSettled: Bool
+    /// Home/window scheme, used only for the mini-player morph chrome. The player itself is always dark.
     let appColorScheme: ColorScheme
     let onSelectVideo: (String) -> Void
     let onDismiss: () -> Void
@@ -24,6 +29,9 @@ struct VideoDetailView: View {
     @State private var layoutOverride: PlayerLayoutMode?
     @State private var customVideoHeight: CGFloat?
     @State private var isEditingInlineNote = false
+    /// Becomes true once the first expand settles and stays true for this overlay's lifetime, so a
+    /// collapse fades the pane in place instead of unmounting it mid-animation.
+    @State private var studioMounted = false
 
     @State private var isFullscreen = false
     @State private var fullscreenLockedByButton = false
@@ -34,7 +42,7 @@ struct VideoDetailView: View {
     @State private var topInsetMemory = StableTopInsetMemory()
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
-    private var theme: EarTheme { EarTheme(colorScheme: appColorScheme) }
+    private var theme: EarTheme { EarTheme(colorScheme: .dark) }
     private var showSubtitles: Bool { engine.settings.showSubtitles }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
     private var upNextItems: [MirrorItemView] {
@@ -100,27 +108,14 @@ struct VideoDetailView: View {
             }()
             let expandedStageRect = CGRect(x: 0, y: 0, width: expandedStageWidth, height: expandedStageHeight)
             let p = PlayerMorphTransitionMath.clamp01(morphProgress)
-            let miniMorph = PlayerMorphTransitionMath.videoStageGeometry(
+            // Spring-driven `p` is the target value (0 or 1); only frame/offset/opacity endpoints animate.
+            let morph = PlayerMorphTransitionMath.detailMorphGeometry(
                 progress: p,
-                expandedStageRect: expandedStageRect
+                isMiniPlayerMorph: isMiniPlayerMorph,
+                expandedStageRect: expandedStageRect,
+                cardSize: geo.size
             )
-
-            let activeStageRect: CGRect = {
-                guard p > 0.001 else { return expandedStageRect }
-                if isMiniPlayerMorph {
-                    return miniMorph.rect
-                }
-                let cardRect = CGRect(x: 0, y: 0, width: max(1, geo.size.width), height: max(1, geo.size.height))
-                return PlayerMorphTransitionMath.lerp(expandedStageRect, cardRect, t: p)
-            }()
-            let activeStageCornerRadius: CGFloat = (p > 0.001 && isMiniPlayerMorph) ? miniMorph.cornerRadius : 0
-            let activeChromeOpacity: Double = p <= 0.001
-                ? 1.0
-                : (isMiniPlayerMorph ? miniMorph.detailChromeOpacity : Double(PlayerMorphTransitionMath.clamp01(1.0 - p * 3.5)))
-            let activeStudioOpacity: Double = p <= 0.001
-                ? 1.0
-                : (isMiniPlayerMorph ? miniMorph.studioPaneOpacity : Double(PlayerMorphTransitionMath.clamp01(1.0 - p * 1.8)))
-            let activeMiniChromeOpacity: Double = (p > 0.001 && isMiniPlayerMorph) ? miniMorph.miniChromeOpacity : 0
+            let fastFade: Animation? = pullDown.isDragging ? nil : .easeOut(duration: 0.1)
 
             let stageLeadingInset: CGFloat = safeAreaInsets.leading
             let stageTrailingInset: CGFloat = (isFullBleedStage || layout.inspectorPlacement == .belowVideo)
@@ -128,23 +123,30 @@ struct VideoDetailView: View {
                 : 0
 
             ZStack(alignment: .topLeading) {
-                // Edge-to-edge opaque background: black in full-bleed video mode, theme ground under studio panes.
-                (isFullBleedStage ? Color.black : theme.ground)
-                    .frame(width: max(1, geo.size.width), height: max(1, geo.size.height))
+                // Edge-to-edge backdrop pinned to the screen (not the shrinking card): black while morphing or in
+                // full-bleed mode, theme ground under the studio pane. Fades out fast on collapse.
+                (isFullBleedStage || !studioMounted ? Color.black : theme.ground)
+                    .frame(width: fullW, height: fullH)
+                    .animation(fastFade) { $0.opacity(morph.studioPaneOpacity) }
+                    .offset(x: -cardOrigin.x, y: -cardOrigin.y)
 
-                if activeMiniChromeOpacity > 0.005 {
+                if isMiniPlayerMorph && morph.miniChromeOpacity > 0.005 {
                     MiniPlayerMorphChromeView(
                         session: session,
                         item: item,
-                        theme: theme,
+                        theme: EarTheme(colorScheme: appColorScheme),
                         copy: copy
                     )
                     .environment(\.colorScheme, appColorScheme)
                     .frame(width: max(1, geo.size.width), height: max(1, geo.size.height), alignment: .topLeading)
-                    .opacity(activeMiniChromeOpacity)
+                    .animation(fastFade) { $0.opacity(morph.miniChromeOpacity) }
+                    .transition(.asymmetric(
+                        insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.14)),
+                        removal: .opacity.animation(.easeOut(duration: 0.1))
+                    ))
                 }
 
-                if !isFullscreen && showSubtitles && activeStudioOpacity > 0.005 {
+                if !isFullscreen && showSubtitles && studioMounted {
                     VideoDetailStudioPane(
                         layout: layout,
                         safeAreaInsets: safeAreaInsets,
@@ -196,10 +198,9 @@ struct VideoDetailView: View {
                         },
                         onSelectVideo: onSelectVideo
                     )
-                    .environment(\.colorScheme, appColorScheme)
                     .frame(width: safeW, height: fullH, alignment: .topLeading)
-                    .offset(x: safeAreaInsets.leading)
-                    .opacity(activeStudioOpacity)
+                    .animation(fastFade) { $0.opacity(morph.studioPaneOpacity) }
+                    .offset(x: safeAreaInsets.leading - cardOrigin.x, y: -cardOrigin.y)
                     .transition(.opacity)
                 }
 
@@ -222,7 +223,7 @@ struct VideoDetailView: View {
                     sentenceLength: session.studyState.sentenceLength,
                     blockerEnabled: session.studyState.blockerEnabled,
                     blockerRect: session.studyState.blockerRect,
-                    stageSize: activeStageRect.size,
+                    stageSize: morph.rect.size,
                     safeAreaInsets: EdgeInsets(
                         top: safeAreaInsets.top,
                         leading: stageLeadingInset,
@@ -236,7 +237,7 @@ struct VideoDetailView: View {
                     layoutMode: layout.mode,
                     showSubtitles: showSubtitles,
                     morphProgress: p,
-                    chromeOpacity: activeChromeOpacity,
+                    chromeOpacity: morph.detailChromeOpacity,
                     theme: theme,
                     copy: copy,
                     onBack: { onDismiss() },
@@ -266,18 +267,20 @@ struct VideoDetailView: View {
                         }
                     }
                 )
-                .clipShape(RoundedRectangle(cornerRadius: activeStageCornerRadius, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: morph.cornerRadius, style: .continuous))
                 .overlay {
-                    if activeMiniChromeOpacity > 0.005 {
-                        RoundedRectangle(cornerRadius: activeStageCornerRadius, style: .continuous)
-                            .stroke(.white.opacity(0.12 * activeMiniChromeOpacity), lineWidth: 0.5)
+                    if morph.miniChromeOpacity > 0.005 {
+                        RoundedRectangle(cornerRadius: morph.cornerRadius, style: .continuous)
+                            .stroke(.white.opacity(0.12 * morph.miniChromeOpacity), lineWidth: 0.5)
                             .allowsHitTesting(false)
                     }
                 }
-                .offset(x: activeStageRect.minX, y: activeStageRect.minY)
+                .offset(x: morph.rect.minX, y: morph.rect.minY)
                 .zIndex(isFullscreen ? 10 : 2)
             }
             .animation(.easeInOut(duration: 0.24), value: isFullscreen)
+            // Player is always dark regardless of the window scheme (mini chrome above overrides it).
+            .environment(\.colorScheme, .dark)
         }
         .statusBarHidden(hidesSystemChrome)
         .persistentSystemOverlays(isFullscreen && hidesSystemChrome ? .hidden : .automatic)
@@ -313,7 +316,7 @@ struct VideoDetailView: View {
             rawCues: session.rawCues,
             sentences: session.sentences,
             notes: session.studyState.notes,
-            appColorScheme: appColorScheme,
+            appColorScheme: .dark,
             copy: copy,
             infoPresented: $infoPresented,
             rawSubsPresented: $rawSubsPresented,
@@ -323,9 +326,20 @@ struct VideoDetailView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             handlePhysicalOrientationChange()
         }
-        .task(id: videoId) {
+        .onChange(of: videoId, initial: true) {
+            // Synchronous so the stage height is final on the first frame (no mid-morph layout jump).
             customVideoHeight = PlayerStageHeightMath.loadPreferredHeight(isPortraitVideo: isPortraitVideo)
-            await session.open(videoId: videoId, engine: engine)
+        }
+        .onChange(of: isSettled, initial: true) { _, settled in
+            guard settled, !studioMounted else { return }
+            withAnimation(.easeOut(duration: 0.22)) { studioMounted = true }
+        }
+        .task(id: videoId) {
+            await session.open(
+                videoId: videoId,
+                engine: engine,
+                loadDelay: isSettled ? .zero : PlayerPresentationCoordinator.settleDelay
+            )
         }
         .onDisappear {
             if isFullscreen {

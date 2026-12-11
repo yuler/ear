@@ -193,7 +193,13 @@ final class PlayerPresentationCoordinator {
     var selectedVideoId: String?
     var collapseProgress: CGFloat = 0
     var morphMode: PlayerMorphMode = .miniPlayer
+    /// True once the expand spring has settled; false from the start of a dismiss.
+    /// Gates the deferred studio pane mount, deferred media load, and the dark status bar.
+    var isSettled = false
     let pullDown = PlayerPullDownState()
+
+    /// Roughly when the 0.36–0.38s expand spring has visually settled.
+    nonisolated static let settleDelay: Duration = .milliseconds(360)
 
     var isOverlayVisible: Bool { selectedVideoId != nil }
 
@@ -217,6 +223,7 @@ final class PlayerPresentationCoordinator {
             withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
                 collapseProgress = 0
             }
+            scheduleSettle(gen: gen)
             return
         }
 
@@ -225,6 +232,7 @@ final class PlayerPresentationCoordinator {
             selectedVideoId = videoId
             collapseProgress = 0
             morphMode = .miniPlayer
+            isSettled = true
             return
         }
 
@@ -239,6 +247,7 @@ final class PlayerPresentationCoordinator {
             collapseProgress = 0.28
         }
 
+        isSettled = false
         selectedVideoId = videoId
         DispatchQueue.main.async { [weak self] in
             guard let self, self.transitionGeneration == gen else { return }
@@ -246,11 +255,16 @@ final class PlayerPresentationCoordinator {
                 self.collapseProgress = 0
             }
         }
+        scheduleSettle(gen: gen)
+    }
+
+    private func scheduleSettle(gen: Int) {
         dismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(420))
+            try? await Task.sleep(for: Self.settleDelay)
             guard let self, !Task.isCancelled, self.transitionGeneration == gen else { return }
             if self.collapseProgress < 0.01 {
                 self.morphMode = .miniPlayer
+                self.isSettled = true
             }
         }
     }
@@ -267,6 +281,7 @@ final class PlayerPresentationCoordinator {
         morphMode = .miniPlayer
         collapseProgress = startProgress
         pullDown.isDragging = false
+        isSettled = false
 
         // Animate both collapseProgress -> 1.0 and residual drag offsets -> 0 in the same spring
         // so releasing an interactive swipe never snaps horizontally.
@@ -292,7 +307,8 @@ struct PlayerOverlayContainer<Content: View>: View {
     let morphMode: PlayerMorphMode
     let pullDown: PlayerPullDownState
     let isRegularWidth: Bool
-    @ViewBuilder let content: (EdgeInsets, CGSize, CGFloat, Bool) -> Content
+    /// Params: safe-area insets, edge-to-edge screen size, progress, is mini-player morph, card origin.
+    @ViewBuilder let content: (EdgeInsets, CGSize, CGFloat, Bool, CGPoint) -> Content
 
     var body: some View {
         GeometryReader { geo in
@@ -330,17 +346,11 @@ struct PlayerOverlayContainer<Content: View>: View {
                     .frame(width: fullW, height: fullH)
                     .allowsHitTesting(false)
 
-                content(insets, screenSize, p, isMiniPlayerMorph)
+                // The card itself is transparent (no clip/stroke/shadow per frame): the content pins its
+                // backdrop + studio pane in place via `card.rect.origin`, so only the video stage and the
+                // small mini-player chrome travel with the card.
+                content(insets, screenSize, p, isMiniPlayerMorph, card.rect.origin)
                     .frame(width: card.rect.width, height: card.rect.height, alignment: .topLeading)
-                    .clipShape(RoundedRectangle(cornerRadius: card.cornerRadius, style: .continuous))
-                    .overlay {
-                        if p > 0.005 && isMiniPlayerMorph {
-                            RoundedRectangle(cornerRadius: card.cornerRadius, style: .continuous)
-                                .stroke(Color.primary.opacity(0.14 * Double(p)), lineWidth: 0.75)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    .shadow(color: .black.opacity(card.shadowOpacity), radius: 16, y: 6)
                     .offset(x: card.rect.minX, y: card.rect.minY)
             }
             .frame(width: fullW, height: fullH, alignment: .topLeading)

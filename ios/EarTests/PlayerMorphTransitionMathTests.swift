@@ -105,5 +105,37 @@ final class PlayerMorphTransitionMathTests: XCTestCase {
         XCTAssertEqual(end.detailChromeOpacity, 0.0, accuracy: 0.01)
         XCTAssertEqual(end.studioPaneOpacity, 0.0, accuracy: 0.01)
         XCTAssertEqual(end.miniChromeOpacity, 1.0, accuracy: 0.01)
+
+        let early = PlayerMorphTransitionMath.videoStageGeometry(
+            progress: PlayerMorphTransitionMath.contentFadeEndProgress,
+            expandedStageRect: expanded
+        )
+        XCTAssertEqual(early.studioPaneOpacity, 0.0, accuracy: 0.01)
+        XCTAssertEqual(early.miniChromeOpacity, 0.0, accuracy: 0.01)
+    }
+
+    func testDetailMorphGeometryMorphsStageIntoWholeSourceCard() {
+        let expanded = CGRect(x: 0, y: 0, width: 393, height: 280)
+        let card = CGSize(width: 174, height: 140)
+
+        let start = PlayerMorphTransitionMath.detailMorphGeometry(
+            progress: 0,
+            isMiniPlayerMorph: false,
+            expandedStageRect: expanded,
+            cardSize: card
+        )
+        XCTAssertEqual(start.rect, expanded)
+        XCTAssertEqual(start.studioPaneOpacity, 1.0, accuracy: 0.01)
+
+        let end = PlayerMorphTransitionMath.detailMorphGeometry(
+            progress: 1,
+            isMiniPlayerMorph: false,
+            expandedStageRect: expanded,
+            cardSize: card
+        )
+        XCTAssertEqual(end.rect, CGRect(origin: .zero, size: card))
+        XCTAssertEqual(end.cornerRadius, PlayerMorphTransitionMath.sourceCardCornerRadius, accuracy: 0.01)
+        XCTAssertEqual(end.studioPaneOpacity, 0.0, accuracy: 0.01)
+        XCTAssertEqual(end.miniChromeOpacity, 0.0, accuracy: 0.01)
     }
 }
