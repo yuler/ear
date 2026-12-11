@@ -247,7 +247,8 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
             }
 
             let pct = if total_bytes > 0 {
-                ((cur_bytes as f64 / total_bytes as f64) * 94.0).clamp(2.0, 94.0)
+                // Real byte ratio; 100 is reserved for the finished state.
+                ((cur_bytes as f64 / total_bytes as f64) * 100.0).clamp(2.0, 99.0)
             } else {
                 50.0
             };
@@ -415,7 +416,7 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
                         "v": 1,
                         "type": "progress",
                         "stage": "merging",
-                        "percent": 96.0,
+                        "percent": 99.0,
                         "downloadedBytes": total_bytes,
                         "totalBytes": total_bytes,
                         "speedBps": 0,
