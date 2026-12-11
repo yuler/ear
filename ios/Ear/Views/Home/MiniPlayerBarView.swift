@@ -10,32 +10,18 @@ struct MiniPlayerBarView: View {
     let onClose: () -> Void
 
     @State private var dragOffset: CGSize = .zero
+    @State private var audioThumbImage: UIImage?
 
     private var item: MirrorItemView? { session.activeItem }
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
 
-    private var progressRatio: Double {
-        let dur = max(0.1, session.durationSec)
-        return min(1, max(0, session.currentTimeSec / dur))
-    }
-
-    private var subtitleLine: String {
-        let cur = CaptionPlayback.formatTime(Int(max(0, session.currentTimeSec) * 1000))
-        let dur = CaptionPlayback.formatTime(Int(max(0, session.durationSec) * 1000))
-        return "\(cur) / \(dur)"
-    }
-
     var body: some View {
         VStack(spacing: 0) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(theme.line)
-                    Rectangle()
-                        .fill(theme.brand)
-                        .frame(width: geo.size.width * progressRatio)
-                }
-            }
-            .frame(height: 2.5)
+            MiniPlayerProgressBar(
+                playbackTime: session.playbackTime,
+                durationSec: session.durationSec,
+                theme: theme
+            )
 
             HStack(spacing: 10) {
                 thumbnailStage
@@ -52,11 +38,10 @@ struct MiniPlayerBarView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
-                    Text(subtitleLine)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    MiniPlayerTimeLabel(
+                        playbackTime: session.playbackTime,
+                        durationSec: session.durationSec
+                    )
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -106,6 +91,17 @@ struct MiniPlayerBarView: View {
         .offset(x: min(0, dragOffset.width), y: max(0, dragOffset.height))
         .opacity(dismissOpacity)
         .gesture(dismissDragGesture)
+        .task(id: session.thumbURL?.path) {
+            guard isAudioOnly, let thumbURL = session.thumbURL else {
+                audioThumbImage = nil
+                return
+            }
+            if let cached = ThumbnailImageCache.shared.cachedImage(for: thumbURL, maxPixelSize: 256) {
+                audioThumbImage = cached
+                return
+            }
+            audioThumbImage = await ThumbnailImageCache.shared.loadImage(from: thumbURL, maxPixelSize: 256)
+        }
     }
 
     @ViewBuilder
@@ -114,8 +110,8 @@ struct MiniPlayerBarView: View {
             Color.black
 
             if isAudioOnly {
-                if let thumbURL = session.thumbURL, let uiImage = UIImage(contentsOfFile: thumbURL.path) {
-                    Image(uiImage: uiImage)
+                if let audioThumbImage {
+                    Image(uiImage: audioThumbImage)
                         .resizable()
                         .scaledToFill()
                 } else {
@@ -165,5 +161,42 @@ struct MiniPlayerBarView: View {
                     }
                 }
             }
+    }
+}
+
+/// Isolated 12.5Hz progress hairline so `MiniPlayerBarView` doesn't re-render its blur/shadow/AVPlayerLayer on every tick.
+private struct MiniPlayerProgressBar: View {
+    let playbackTime: PlaybackTimeState
+    let durationSec: Double
+    let theme: EarTheme
+
+    var body: some View {
+        let dur = max(0.1, durationSec)
+        let ratio = min(1, max(0, playbackTime.currentTimeSec / dur))
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(theme.line)
+                Rectangle()
+                    .fill(theme.brand)
+                    .frame(width: geo.size.width * ratio)
+            }
+        }
+        .frame(height: 2.5)
+    }
+}
+
+/// Isolated 12.5Hz time label for `MiniPlayerBarView`.
+private struct MiniPlayerTimeLabel: View {
+    let playbackTime: PlaybackTimeState
+    let durationSec: Double
+
+    var body: some View {
+        let cur = CaptionPlayback.formatTime(Int(max(0, playbackTime.currentTimeSec) * 1000))
+        let dur = CaptionPlayback.formatTime(Int(max(0, durationSec) * 1000))
+        Text("\(cur) / \(dur)")
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
     }
 }

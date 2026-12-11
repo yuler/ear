@@ -152,6 +152,7 @@ struct PlayerDismissModifier: ViewModifier {
     let pullDown: PlayerPullDownState
     let onDismiss: () -> Void
 
+    @GestureState private var isGestureActive = false
     @State private var edgeSwipeActive = false
     @State private var edgeSwipeRejected = false
 
@@ -159,6 +160,9 @@ struct PlayerDismissModifier: ViewModifier {
         content
             .simultaneousGesture(
                 DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                    .updating($isGestureActive) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { value in
                         if !edgeSwipeActive && !edgeSwipeRejected {
                             guard PlayerPullDownDismissMath.isLeftEdgeSwipeStart(locationX: value.startLocation.x),
@@ -184,6 +188,18 @@ struct PlayerDismissModifier: ViewModifier {
                         )
                     }
             )
+            .onChange(of: isGestureActive) { _, active in
+                // If iOS cancels the DragGesture (e.g. system edge gesture or rotation), `onEnded`
+                // never fires. Reset local tracking and interactive progress so the player never locks up.
+                if !active && (edgeSwipeActive || edgeSwipeRejected || pullDown.isDragging) {
+                    edgeSwipeActive = false
+                    edgeSwipeRejected = false
+                    if pullDown.isDragging {
+                        pullDown.isDragging = false
+                        pullDown.resetInteractive()
+                    }
+                }
+            }
     }
 }
 
@@ -332,7 +348,6 @@ struct PlayerOverlayContainer<Content: View>: View {
             let fullH = max(1, geo.size.height + insets.top + insets.bottom)
             let fullW = max(1, geo.size.width + insets.leading + insets.trailing)
             let screenSize = CGSize(width: fullW, height: fullH)
-            let edgeOffset = PlayerPullDownDismissMath.edgeToEdgeOffset(for: insets)
 
             let targetRect: CGRect? = {
                 switch morphMode {
@@ -355,22 +370,90 @@ struct PlayerOverlayContainer<Content: View>: View {
                 horizontalDragOffset: pullDown.horizontalOffset
             )
 
-            ZStack(alignment: .topLeading) {
-                Color.black
-                    .opacity(card.scrimOpacity)
-                    .frame(width: fullW, height: fullH)
-                    .allowsHitTesting(false)
+            // Expand the actual hit-testable overlay across all safe areas so landscape edge
+            // gestures and fullscreen touches never fall outside the hosting GeometryReader bounds.
+            Color.clear
+                .overlay(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        Color.black
+                            .opacity(card.scrimOpacity)
+                            .frame(width: fullW, height: fullH)
+                            .allowsHitTesting(false)
 
-                // The card itself is transparent (no clip/stroke/shadow per frame): the content pins its
-                // backdrop + studio pane in place via `card.rect.origin`, so only the video stage and the
-                // small mini-player chrome travel with the card.
-                content(insets, screenSize, p, isMiniPlayerMorph, card.rect.origin)
-                    .frame(width: card.rect.width, height: card.rect.height, alignment: .topLeading)
-                    .offset(x: card.rect.minX, y: card.rect.minY)
-            }
-            .frame(width: fullW, height: fullH, alignment: .topLeading)
-            .offset(x: edgeOffset.width, y: edgeOffset.height)
-            .allowsHitTesting(collapseProgress < 0.5)
+                        // The card itself is transparent (no clip/stroke/shadow per frame): the content pins its
+                        // backdrop + studio pane in place via `card.rect.origin`, so only the video stage travels.
+                        content(insets, screenSize, p, isMiniPlayerMorph, card.rect.origin)
+                            .frame(width: card.rect.width, height: card.rect.height, alignment: .topLeading)
+                            .offset(x: card.rect.minX, y: card.rect.minY)
+                    }
+                    .frame(width: fullW, height: fullH, alignment: .topLeading)
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(collapseProgress < 0.5)
+        }
+    }
+}
+
+/// Isolates high-frequency `miniPlayerBarOpacity` / `pullDown.collapseProgress` reads from
+/// `LibraryView.body` so dragging the player never re-diffs the Home `NavigationStack` and list.
+struct MiniPlayerPresentationHost: View {
+    let presentation: PlayerPresentationCoordinator
+    let session: PlayerSession
+    let theme: EarTheme
+    let copy: AppCopy
+    let isRegularWidth: Bool
+    let onExpand: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        MiniPlayerBarView(
+            session: session,
+            theme: theme,
+            copy: copy,
+            onExpand: onExpand,
+            onClose: onClose
+        )
+        .frame(maxWidth: isRegularWidth ? 460 : .infinity)
+        .opacity(presentation.miniPlayerBarOpacity)
+        .allowsHitTesting(!presentation.isOverlayVisible)
+    }
+}
+
+/// Isolates `collapseProgress`, `morphMode`, and `isSettled` observation from `LibraryView.body`.
+struct PlayerOverlayPresentationHost: View {
+    let videoId: String
+    let presentation: PlayerPresentationCoordinator
+    let engine: MirrorEngine
+    let playerSession: PlayerSession
+    let isRegularWidth: Bool
+    let colorScheme: ColorScheme
+    let onToast: (String) -> Void
+
+    var body: some View {
+        PlayerOverlayContainer(
+            collapseProgress: presentation.collapseProgress,
+            morphMode: presentation.morphMode,
+            pullDown: presentation.pullDown,
+            isRegularWidth: isRegularWidth
+        ) { safeInsets, fullScreenSize, morphProgress, isMiniPlayerMorph, cardOrigin in
+            VideoDetailView(
+                videoId: videoId,
+                engine: engine,
+                session: playerSession,
+                pullDown: presentation.pullDown,
+                safeAreaInsets: safeInsets,
+                fullScreenSize: fullScreenSize,
+                morphProgress: morphProgress,
+                isMiniPlayerMorph: isMiniPlayerMorph,
+                cardOrigin: cardOrigin,
+                isSettled: presentation.isSettled,
+                appColorScheme: colorScheme,
+                onSelectVideo: { nextVideoId in
+                    presentation.present(videoId: nextVideoId, fromMiniPlayer: false, session: playerSession)
+                },
+                onDismiss: { presentation.dismissToMiniPlayer(session: playerSession) },
+                onToast: onToast
+            )
         }
     }
 }

@@ -192,7 +192,7 @@ struct VideoStageView: View {
                 speedBoostLabel: copy.speedBoost2x
             )
 
-            if showOverlay && mediaURL != nil && !isCompactStage {
+            if mediaURL != nil && !isCompactStage {
                 VideoStageCenterControls(
                     isPlaying: isPlaying,
                     hasSentences: hasSentences,
@@ -213,66 +213,70 @@ struct VideoStageView: View {
                     }
                 )
                 .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
-                .opacity(chromeOpacity)
-                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                .scaleEffect(showOverlay ? 1.0 : 0.92)
+                .opacity(showOverlay ? chromeOpacity : 0)
+                .allowsHitTesting(showOverlay && chromeOpacity > 0.05)
+                .animation(.easeOut(duration: 0.2), value: showOverlay)
             }
 
             VStack(spacing: 0) {
-                if showOverlay {
-                    VideoStageTopBar(
-                        title: item?.title ?? copy.videoInfo,
-                        topInset: topInset,
-                        leadingInset: leadingInset,
-                        trailingInset: trailingInset,
-                        isFullscreen: isFullscreen,
-                        hasSentences: hasSentences,
-                        isMuted: isMuted,
-                        showSubtitles: showSubtitles,
-                        sentencePause: sentencePause,
-                        showLayoutToggle: showLayoutToggle,
-                        layoutMode: layoutMode,
-                        copy: copy,
-                        onBack: isFullscreen ? onToggleFullscreen : onBack,
-                        onToggleMute: {
-                            onToggleMute()
+                // Keep top & bottom chrome mounted and toggle opacity/hit-testing instead of
+                // structurally unmounting Liquid Glass + Menu views on every auto-hide cycle.
+                VideoStageTopBar(
+                    title: item?.title ?? copy.videoInfo,
+                    topInset: topInset,
+                    leadingInset: leadingInset,
+                    trailingInset: trailingInset,
+                    isFullscreen: isFullscreen,
+                    hasSentences: hasSentences,
+                    isMuted: isMuted,
+                    showSubtitles: showSubtitles,
+                    sentencePause: sentencePause,
+                    showLayoutToggle: showLayoutToggle,
+                    layoutMode: layoutMode,
+                    copy: copy,
+                    onBack: isFullscreen ? onToggleFullscreen : onBack,
+                    onToggleMute: {
+                        onToggleMute()
+                        bumpAutoHide()
+                    },
+                    onToggleSubtitles: {
+                        onToggleSubtitles()
+                        bumpAutoHide()
+                    },
+                    onToggleSentencePause: {
+                        onToggleSentencePause()
+                        bumpAutoHide()
+                    },
+                    onToggleLayout: {
+                        onToggleLayout()
+                        bumpAutoHide()
+                    },
+                    onOpenRawSubtitles: onOpenRawSubtitles,
+                    onOpenVideoInfo: onOpenVideoInfo,
+                    onBarInteraction: { bumpAutoHide() },
+                    onMenuOpenChanged: { open in
+                        isMoreMenuOpen = open
+                        if open {
+                            hideTask?.cancel()
+                            controlsVisible = true
+                        } else {
                             bumpAutoHide()
-                        },
-                        onToggleSubtitles: {
-                            onToggleSubtitles()
-                            bumpAutoHide()
-                        },
-                        onToggleSentencePause: {
-                            onToggleSentencePause()
-                            bumpAutoHide()
-                        },
-                        onToggleLayout: {
-                            onToggleLayout()
-                            bumpAutoHide()
-                        },
-                        onOpenRawSubtitles: onOpenRawSubtitles,
-                        onOpenVideoInfo: onOpenVideoInfo,
-                        onBarInteraction: { bumpAutoHide() },
-                        onMenuOpenChanged: { open in
-                            isMoreMenuOpen = open
-                            if open {
-                                hideTask?.cancel()
-                                controlsVisible = true
-                            } else {
-                                bumpAutoHide()
-                            }
-                        }
-                    )
-                    .background {
-                        GeometryReader { geo in
-                            let frame = geo.frame(in: .named("videoStageLocal"))
-                            Color.clear
-                                .onAppear { topBarFrame = frame }
-                                .onChange(of: frame) { _, newFrame in topBarFrame = newFrame }
-                                .onDisappear { topBarFrame = .zero }
                         }
                     }
-                    .transition(.opacity)
+                )
+                .background {
+                    GeometryReader { geo in
+                        let frame = geo.frame(in: .named("videoStageLocal"))
+                        Color.clear
+                            .onAppear { topBarFrame = frame }
+                            .onChange(of: frame) { _, newFrame in topBarFrame = newFrame }
+                            .onDisappear { topBarFrame = .zero }
+                    }
                 }
+                .opacity(showOverlay ? 1 : 0)
+                .allowsHitTesting(showOverlay && chromeOpacity > 0.05)
+                .animation(.easeOut(duration: 0.2), value: showOverlay)
 
                 Spacer(minLength: 0)
 
@@ -285,9 +289,10 @@ struct VideoStageView: View {
                         isRegularWidth: isRegularWidth
                     )
                     .padding(.bottom, showOverlay ? 8 : max(16, bottomInset + 8))
+                    .animation(.easeOut(duration: 0.2), value: showOverlay)
                 }
 
-                if showOverlay {
+                ZStack(alignment: .bottom) {
                     VideoStageBottomBar(
                         playbackTime: playbackTime,
                         durationSec: durationSec,
@@ -358,24 +363,27 @@ struct VideoStageView: View {
                                 .onDisappear { bottomBarFrame = .zero }
                         }
                     }
-                    .transition(.opacity)
-                } else if !isFullscreen {
-                    CollapsedProgressHairline(
-                        playbackTime: playbackTime,
-                        durationSec: durationSec,
-                        sentences: sentences,
-                        brandColor: theme.brand
-                    )
-                    .padding(.bottom, bottomInset)
-                    .transition(.opacity)
+                    .opacity(showOverlay ? 1 : 0)
+                    .allowsHitTesting(showOverlay && chromeOpacity > 0.05)
+
+                    if !isFullscreen {
+                        CollapsedProgressHairline(
+                            playbackTime: playbackTime,
+                            durationSec: durationSec,
+                            sentences: sentences,
+                            brandColor: theme.brand
+                        )
+                        .padding(.bottom, bottomInset)
+                        .opacity(showOverlay ? 0 : 1)
+                    }
                 }
+                .animation(.easeOut(duration: 0.2), value: showOverlay)
             }
             .opacity(chromeOpacity)
         }
         .frame(width: width, height: height)
         .clipped()
         .coordinateSpace(name: "videoStageLocal")
-        .animation(.easeOut(duration: 0.2), value: showOverlay)
         .onChange(of: showOverlay, initial: true) { _, shown in
             onControlsVisibilityChange(shown)
         }
@@ -394,6 +402,12 @@ struct VideoStageView: View {
         }
         .onChange(of: isFullscreen) { _, entering in
             hudFeedback = nil
+            blockerFocused = false
+            isScrubbing = false
+            isMoreMenuOpen = false
+            if isBoosted2x {
+                onSetSpeedBoost(false)
+            }
             if entering && isPlaying {
                 scheduleAutoHide()
             }

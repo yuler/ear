@@ -104,13 +104,15 @@ struct LibraryPosterCardView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .task(id: "\(item.videoId)-\(item.thumbnailFileName ?? "")") {
                 guard item.thumbnailFileName != nil,
-                      let url = await engine.thumbnailURL(for: item),
-                      let data = try? Data(contentsOf: url),
-                      let uiImage = UIImage(data: data) else {
+                      let url = await engine.thumbnailURL(for: item) else {
                     localThumbnail = nil
                     return
                 }
-                localThumbnail = uiImage
+                if let cached = ThumbnailImageCache.shared.cachedImage(for: url, maxPixelSize: 640) {
+                    localThumbnail = cached
+                    return
+                }
+                localThumbnail = await ThumbnailImageCache.shared.loadImage(from: url, maxPixelSize: 640)
             }
     }
 

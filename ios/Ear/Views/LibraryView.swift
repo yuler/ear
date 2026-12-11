@@ -153,10 +153,12 @@ struct LibraryView: View {
                     }
 
                     if playerSession.showMiniPlayer {
-                        MiniPlayerBarView(
+                        MiniPlayerPresentationHost(
+                            presentation: playerPresentation,
                             session: playerSession,
                             theme: theme,
                             copy: copy,
+                            isRegularWidth: isRegularWidth,
                             onExpand: {
                                 if let activeId = playerSession.videoId {
                                     playerPresentation.present(videoId: activeId, fromMiniPlayer: true, session: playerSession)
@@ -168,9 +170,6 @@ struct LibraryView: View {
                                 }
                             }
                         )
-                        .frame(maxWidth: isRegularWidth ? 460 : .infinity)
-                        .opacity(playerPresentation.miniPlayerBarOpacity)
-                        .allowsHitTesting(!playerPresentation.isOverlayVisible)
                         .transition(.opacity)
                     }
                 }
@@ -206,31 +205,15 @@ struct LibraryView: View {
             }
 
             if let videoId = playerPresentation.selectedVideoId {
-                PlayerOverlayContainer(
-                    collapseProgress: playerPresentation.collapseProgress,
-                    morphMode: playerPresentation.morphMode,
-                    pullDown: playerPresentation.pullDown,
-                    isRegularWidth: isRegularWidth
-                ) { safeInsets, fullScreenSize, morphProgress, isMiniPlayerMorph, cardOrigin in
-                    VideoDetailView(
-                        videoId: videoId,
-                        engine: engine,
-                        session: playerSession,
-                        pullDown: playerPresentation.pullDown,
-                        safeAreaInsets: safeInsets,
-                        fullScreenSize: fullScreenSize,
-                        morphProgress: morphProgress,
-                        isMiniPlayerMorph: isMiniPlayerMorph,
-                        cardOrigin: cardOrigin,
-                        isSettled: playerPresentation.isSettled,
-                        appColorScheme: colorScheme,
-                        onSelectVideo: { nextVideoId in
-                            playerPresentation.present(videoId: nextVideoId, fromMiniPlayer: false, session: playerSession)
-                        },
-                        onDismiss: { playerPresentation.dismissToMiniPlayer(session: playerSession) },
-                        onToast: { showToast($0) }
-                    )
-                }
+                PlayerOverlayPresentationHost(
+                    videoId: videoId,
+                    presentation: playerPresentation,
+                    engine: engine,
+                    playerSession: playerSession,
+                    isRegularWidth: isRegularWidth,
+                    colorScheme: colorScheme,
+                    onToast: { showToast($0) }
+                )
                 .zIndex(50)
             }
         }
