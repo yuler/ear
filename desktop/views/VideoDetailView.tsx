@@ -5,6 +5,7 @@ import {
   effect,
   Image,
   LayoutAnimation,
+  platform,
   type ScrollRef,
   signal,
   untracked,
@@ -25,6 +26,7 @@ import { createPlayerController } from "./playerController";
 import {
   computePlayerLayout,
   isCompactStudio,
+  PLAYER_HEADER_H,
   resolveAutoLayoutMode,
   subtitleTextSize,
   type PlayerLayoutMode,
@@ -400,6 +402,13 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         side() ? "shrink-0 border-l border-border" : "w-full flex-1 border-t border-border"
       }`}
     >
+      <If when={side() && platform.os === "macos"}>
+        <View
+          desktop={{ windowDrag: true }}
+          style={{ height: PLAYER_HEADER_H }}
+          class="w-full shrink-0 bg-well/65"
+        />
+      </If>
       <If when={Boolean(ctl.errorMsg())}>
         <View class="shrink-0 bg-well/65 px-4 pt-3">
           <MediaErrorNotice

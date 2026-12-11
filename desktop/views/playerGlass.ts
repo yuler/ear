@@ -10,11 +10,6 @@ export const GLASS_REGULAR_STYLE: ViewStyle = {
   glassEffect: "regular",
 };
 
-export const GLASS_ACTIVE_STYLE: ViewStyle = {
-  glassEffect: "regular interactive",
-  glassTintColor: "rgba(47, 124, 246, 0.36)",
-};
-
 /** Circular Liquid Glass button (top back button, center transport controls). */
 export const GLASS_CIRCLE_CLASS =
   "items-center justify-center rounded-full border border-white/20 bg-black/35 shadow-lg backdrop-blur-md transition hover:bg-white/15 active:scale-95";
@@ -23,18 +18,16 @@ export const GLASS_CIRCLE_CLASS =
 export const GLASS_CAPSULE_CLASS =
   "flex-row items-center rounded-full border border-white/20 bg-black/35 shadow-lg backdrop-blur-md";
 
-/** Bottom-bar Liquid Glass pill button. */
-export function glassPillClass(active: boolean): string {
-  const base =
-    "h-7 min-w-7 flex-row items-center justify-center gap-1 rounded-full px-2 backdrop-blur-md transition active:scale-95";
-  if (active) {
-    return `${base} border border-brand/70 bg-brand/30 hover:bg-brand/40`;
-  }
-  return `${base} border border-white/15 bg-black/30 hover:bg-white/15 active:bg-white/20`;
-}
+/** Bottom-bar Liquid Glass pill button (neutral surface; active state highlights icon/text in brand). */
+export const GLASS_PILL_CLASS =
+  "h-7 min-w-7 flex-row items-center justify-center gap-1 rounded-full border border-white/15 bg-black/30 px-2 backdrop-blur-md transition hover:bg-white/15 active:scale-95 active:bg-white/20";
 
-export function glassPillStyle(active: boolean): ViewStyle {
-  return active ? GLASS_ACTIVE_STYLE : GLASS_INTERACTIVE_STYLE;
+/** Text tone inside a bottom-bar Liquid Glass pill, matching the top-right capsule brand highlight. */
+export function glassControlTextClass(
+  active: boolean,
+  inactiveClass = "text-white/85",
+): string {
+  return active ? "text-brand" : inactiveClass;
 }
 
 export const SEEK_DELTA_SECONDS = 10;

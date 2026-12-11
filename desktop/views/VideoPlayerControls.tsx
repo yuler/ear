@@ -5,7 +5,11 @@ import { AppTooltip } from "../ui/AppTooltip";
 import { Icon, type IconName } from "../ui/Icon";
 import { t, type EarLocale } from "../ui/i18n";
 import type { Sentence } from "../youtube/types";
-import { glassPillClass, glassPillStyle } from "./playerGlass";
+import {
+  GLASS_INTERACTIVE_STYLE,
+  GLASS_PILL_CLASS,
+  glassControlTextClass,
+} from "./playerGlass";
 import { formatSentenceTime } from "./sentencePlayer";
 import { sampleSeekBarTicks } from "./sentenceWindow";
 
@@ -75,8 +79,8 @@ function GlassIconButton(props: {
   return (
     <Button
       onPress={props.onPress}
-      style={glassPillStyle(active())}
-      class={`${glassPillClass(active())} w-7 px-0`}
+      style={GLASS_INTERACTIVE_STYLE}
+      class={`${GLASS_PILL_CLASS} w-7 px-0`}
       accessibilityLabel={props.label}
       tooltip={<AppTooltip label={props.label} />}
     >
@@ -232,15 +236,16 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
           <View class="shrink-0 flex-row items-center gap-1.5">
             <Button
               onPress={props.onCycleRate}
-              style={glassPillStyle(props.rate() !== 1)}
-              class={`${glassPillClass(props.rate() !== 1)} min-w-10`}
+              style={GLASS_INTERACTIVE_STYLE}
+              class={`${GLASS_PILL_CLASS} min-w-10`}
               accessibilityLabel={m().playbackSpeed}
               tooltip={<AppTooltip label={`${m().playbackSpeed} ([ / ])`} />}
             >
               <Text
-                class={`font-mono text-xs font-semibold tabular-nums ${
-                  props.rate() !== 1 ? "text-white" : "text-white/90"
-                }`}
+                class={`font-mono text-xs font-semibold tabular-nums ${glassControlTextClass(
+                  props.rate() !== 1,
+                  "text-white/90",
+                )}`}
               >
                 {props.rate()}x
               </Text>
@@ -248,8 +253,8 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
 
             <Button
               onPress={props.onToggleSentencePause}
-              style={glassPillStyle(props.sentencePause())}
-              class={glassPillClass(props.sentencePause())}
+              style={GLASS_INTERACTIVE_STYLE}
+              class={GLASS_PILL_CLASS}
               accessibilityLabel={m().sentencePauseToggle}
               tooltip={
                 <AppTooltip
@@ -267,14 +272,14 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                 size={14}
                 tone={props.sentencePause() ? "brand" : undefined}
                 color={
-                  props.sentencePause() ? undefined : "rgba(255, 255, 255, 0.9)"
+                  props.sentencePause() ? undefined : "rgba(255, 255, 255, 0.92)"
                 }
               />
               <If when={!density().iconOnlyToggles}>
                 <Text
-                  class={`text-xs font-medium ${
-                    props.sentencePause() ? "text-white" : "text-white/85"
-                  }`}
+                  class={`text-xs font-medium ${glassControlTextClass(
+                    props.sentencePause(),
+                  )}`}
                 >
                   {m().sentencePause}
                 </Text>
@@ -283,8 +288,8 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
 
             <Button
               onPress={props.onToggleMask}
-              style={glassPillStyle(props.maskAll())}
-              class={glassPillClass(props.maskAll())}
+              style={GLASS_INTERACTIVE_STYLE}
+              class={GLASS_PILL_CLASS}
               accessibilityLabel={m().toggleSubtitlesMask}
               tooltip={
                 <AppTooltip
@@ -298,13 +303,13 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                 name={props.maskAll() ? "eye-off" : "eye"}
                 size={14}
                 tone={props.maskAll() ? "brand" : undefined}
-                color={props.maskAll() ? undefined : "rgba(255, 255, 255, 0.9)"}
+                color={props.maskAll() ? undefined : "rgba(255, 255, 255, 0.92)"}
               />
               <If when={!density().iconOnlyToggles}>
                 <Text
-                  class={`text-xs font-medium ${
-                    props.maskAll() ? "text-white" : "text-white/85"
-                  }`}
+                  class={`text-xs font-medium ${glassControlTextClass(
+                    props.maskAll(),
+                  )}`}
                 >
                   {props.maskAll() ? m().masked : m().captions}
                 </Text>
@@ -314,8 +319,8 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
             <If when={Boolean(props.onToggleBlocker)}>
               <Button
                 onPress={() => props.onToggleBlocker?.()}
-                style={glassPillStyle(Boolean(props.blockerEnabled?.()))}
-                class={glassPillClass(Boolean(props.blockerEnabled?.()))}
+                style={GLASS_INTERACTIVE_STYLE}
+                class={GLASS_PILL_CLASS}
                 accessibilityLabel={m().toggleSubtitleBlocker}
                 tooltip={<AppTooltip label={m().toggleSubtitleBlocker} />}
               >
@@ -326,14 +331,14 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                   color={
                     props.blockerEnabled?.()
                       ? undefined
-                      : "rgba(255, 255, 255, 0.9)"
+                      : "rgba(255, 255, 255, 0.92)"
                   }
                 />
                 <If when={!density().iconOnlyToggles}>
                   <Text
-                    class={`text-xs font-medium ${
-                      props.blockerEnabled?.() ? "text-white" : "text-white/85"
-                    }`}
+                    class={`text-xs font-medium ${glassControlTextClass(
+                      Boolean(props.blockerEnabled?.()),
+                    )}`}
                   >
                     {m().subtitleBlocker}
                   </Text>
