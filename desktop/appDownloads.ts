@@ -105,7 +105,10 @@ export function createDownloadController(deps: {
         all[e.videoId] = entryAsTask(e);
       }
     }
-    return Object.values(all);
+    // Stable order: earliest library entry first; tasks without an entry go last.
+    const created = new Map(deps.savedEntries().map((e) => [e.videoId, e.createdAt]));
+    const at = (t: DownloadTaskProgress) => created.get(t.videoId) ?? Infinity;
+    return Object.values(all).sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
   };
 
   const runDownload = async (
