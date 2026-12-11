@@ -17,6 +17,7 @@ final class SystemVolumeBridge {
     func setVolume(_ value: Float) {
         let clamped = min(1, max(0, value))
         slider?.setValue(clamped, animated: false)
+        slider?.sendActions(for: .valueChanged)
         slider?.sendActions(for: .touchUpInside)
     }
 }
@@ -25,18 +26,30 @@ struct HiddenSystemVolumeView: UIViewRepresentable {
     let bridge: SystemVolumeBridge
 
     func makeUIView(context: Context) -> MPVolumeView {
-        let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
         view.clipsToBounds = true
-        if let slider = view.subviews.compactMap({ $0 as? UISlider }).first {
+        if let slider = Self.findVolumeSlider(in: view) {
             bridge.slider = slider
         }
         return view
     }
 
     func updateUIView(_ uiView: MPVolumeView, context: Context) {
-        if bridge.slider == nil, let slider = uiView.subviews.compactMap({ $0 as? UISlider }).first {
+        if bridge.slider == nil, let slider = Self.findVolumeSlider(in: uiView) {
             bridge.slider = slider
         }
+    }
+
+    private static func findVolumeSlider(in view: UIView) -> UISlider? {
+        for subview in view.subviews {
+            if let slider = subview as? UISlider {
+                return slider
+            }
+            if let nested = findVolumeSlider(in: subview) {
+                return nested
+            }
+        }
+        return nil
     }
 }
 

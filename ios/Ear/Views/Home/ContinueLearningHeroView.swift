@@ -8,7 +8,7 @@ struct ContinueLearningHeroView: View {
     let style: HomeHeroStyle
     let theme: EarTheme
     let copy: AppCopy
-    let onResume: () -> Void
+    let onResume: (CGRect?) -> Void
 
     @State private var localThumbnail: UIImage?
 
@@ -32,7 +32,7 @@ struct ContinueLearningHeroView: View {
     }
 
     var body: some View {
-        Button(action: onResume) {
+        CardFrameActionButton(action: onResume) {
             Group {
                 switch style {
                 case .vertical:
@@ -50,7 +50,6 @@ struct ContinueLearningHeroView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: style.isHorizontal ? 16 : 18, style: .continuous))
         }
-        .buttonStyle(.plain)
         .task(id: "\(item.videoId)-\(item.thumbnailFileName ?? "")") {
             guard item.thumbnailFileName != nil,
                   let url = await engine.thumbnailURL(for: item),

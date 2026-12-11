@@ -9,6 +9,9 @@ struct VideoDetailView: View {
     let session: PlayerSession
     let pullDown: PlayerPullDownState
     let safeAreaInsets: EdgeInsets
+    let fullScreenSize: CGSize
+    let morphProgress: CGFloat
+    let isMiniPlayerMorph: Bool
     let appColorScheme: ColorScheme
     let onSelectVideo: (String) -> Void
     let onDismiss: () -> Void
@@ -44,8 +47,8 @@ struct VideoDetailView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let fullW = max(1, geo.size.width)
-            let fullH = max(1, geo.size.height)
+            let fullW = max(1, fullScreenSize.width)
+            let fullH = max(1, fullScreenSize.height)
             let safeW = max(1, fullW - safeAreaInsets.leading - safeAreaInsets.trailing)
             let safeH = max(1, fullH - safeAreaInsets.top - safeAreaInsets.bottom)
 
@@ -64,13 +67,13 @@ struct VideoDetailView: View {
             let autoMode = PlayerLayoutMath.defaultMode(for: layout.posture)
 
             let isFullBleedStage = isFullscreen || !showSubtitles
-            let stageWidth: CGFloat = {
+            let expandedStageWidth: CGFloat = {
                 if isFullBleedStage || layout.inspectorPlacement == .belowVideo {
                     return fullW
                 }
                 return layout.videoWidth + safeAreaInsets.leading
             }()
-            let stageHeight: CGFloat = {
+            let expandedStageHeight: CGFloat = {
                 if isFullBleedStage {
                     return fullH
                 }
@@ -79,6 +82,30 @@ struct VideoDetailView: View {
                 }
                 return layout.videoHeight + safeAreaInsets.top
             }()
+            let expandedStageRect = CGRect(x: 0, y: 0, width: expandedStageWidth, height: expandedStageHeight)
+            let p = PlayerMorphTransitionMath.clamp01(morphProgress)
+            let miniMorph = PlayerMorphTransitionMath.videoStageGeometry(
+                progress: p,
+                expandedStageRect: expandedStageRect
+            )
+
+            let activeStageRect: CGRect = {
+                guard p > 0.001 else { return expandedStageRect }
+                if isMiniPlayerMorph {
+                    return miniMorph.rect
+                }
+                let cardRect = CGRect(x: 0, y: 0, width: max(1, geo.size.width), height: max(1, geo.size.height))
+                return PlayerMorphTransitionMath.lerp(expandedStageRect, cardRect, t: p)
+            }()
+            let activeStageCornerRadius: CGFloat = (p > 0.001 && isMiniPlayerMorph) ? miniMorph.cornerRadius : 0
+            let activeChromeOpacity: Double = p <= 0.001
+                ? 1.0
+                : (isMiniPlayerMorph ? miniMorph.detailChromeOpacity : Double(PlayerMorphTransitionMath.clamp01(1.0 - p * 3.5)))
+            let activeStudioOpacity: Double = p <= 0.001
+                ? 1.0
+                : (isMiniPlayerMorph ? miniMorph.studioPaneOpacity : Double(PlayerMorphTransitionMath.clamp01(1.0 - p * 1.8)))
+            let activeMiniChromeOpacity: Double = (p > 0.001 && isMiniPlayerMorph) ? miniMorph.miniChromeOpacity : 0
+
             let stageLeadingInset: CGFloat = safeAreaInsets.leading
             let stageTrailingInset: CGFloat = (isFullBleedStage || layout.inspectorPlacement == .belowVideo)
                 ? safeAreaInsets.trailing
@@ -87,9 +114,21 @@ struct VideoDetailView: View {
             ZStack(alignment: .topLeading) {
                 // Edge-to-edge opaque background: black in full-bleed video mode, theme ground under studio panes.
                 (isFullBleedStage ? Color.black : theme.ground)
-                    .frame(width: fullW, height: fullH)
+                    .frame(width: max(1, geo.size.width), height: max(1, geo.size.height))
 
-                if !isFullscreen && showSubtitles {
+                if activeMiniChromeOpacity > 0.005 {
+                    MiniPlayerMorphChromeView(
+                        session: session,
+                        item: item,
+                        theme: theme,
+                        copy: copy
+                    )
+                    .environment(\.colorScheme, appColorScheme)
+                    .frame(width: max(1, geo.size.width), height: max(1, geo.size.height), alignment: .topLeading)
+                    .opacity(activeMiniChromeOpacity)
+                }
+
+                if !isFullscreen && showSubtitles && activeStudioOpacity > 0.005 {
                     VideoDetailStudioPane(
                         layout: layout,
                         safeAreaInsets: safeAreaInsets,
@@ -142,7 +181,9 @@ struct VideoDetailView: View {
                         onSelectVideo: onSelectVideo
                     )
                     .environment(\.colorScheme, appColorScheme)
+                    .frame(width: safeW, height: fullH, alignment: .topLeading)
                     .offset(x: safeAreaInsets.leading)
+                    .opacity(activeStudioOpacity)
                     .transition(.opacity)
                 }
 
@@ -165,7 +206,7 @@ struct VideoDetailView: View {
                     sentenceLength: session.studyState.sentenceLength,
                     blockerEnabled: session.studyState.blockerEnabled,
                     blockerRect: session.studyState.blockerRect,
-                    stageSize: CGSize(width: stageWidth, height: stageHeight),
+                    stageSize: activeStageRect.size,
                     safeAreaInsets: EdgeInsets(
                         top: safeAreaInsets.top,
                         leading: stageLeadingInset,
@@ -178,6 +219,8 @@ struct VideoDetailView: View {
                     showLayoutToggle: layout.canToggleLayout,
                     layoutMode: layout.mode,
                     showSubtitles: showSubtitles,
+                    morphProgress: p,
+                    chromeOpacity: activeChromeOpacity,
                     theme: theme,
                     copy: copy,
                     onBack: { onDismiss() },
@@ -201,7 +244,16 @@ struct VideoDetailView: View {
                     onOpenRawSubtitles: { rawSubsPresented = true },
                     onOpenVideoInfo: { infoPresented = true }
                 )
-                .zIndex(isFullscreen ? 10 : 1)
+                .clipShape(RoundedRectangle(cornerRadius: activeStageCornerRadius, style: .continuous))
+                .overlay {
+                    if activeMiniChromeOpacity > 0.005 {
+                        RoundedRectangle(cornerRadius: activeStageCornerRadius, style: .continuous)
+                            .stroke(.white.opacity(0.12 * activeMiniChromeOpacity), lineWidth: 0.5)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .offset(x: activeStageRect.minX, y: activeStageRect.minY)
+                .zIndex(isFullscreen ? 10 : 2)
             }
             .animation(.easeInOut(duration: 0.24), value: isFullscreen)
         }

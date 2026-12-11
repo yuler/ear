@@ -27,9 +27,13 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         )
     }
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+    func makeUIView(context: Context) -> StageGestureHostView {
+        let view = StageGestureHostView()
         view.backgroundColor = .clear
+        view.isOpaque = false
+        view.isUserInteractionEnabled = true
+        view.isMultipleTouchEnabled = false
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
@@ -68,7 +72,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {
+    func updateUIView(_ uiView: StageGestureHostView, context: Context) {
         context.coordinator.onSingleTap = onSingleTap
         context.coordinator.onDoubleTap = onDoubleTap
         context.coordinator.onLongPressChanged = onLongPressChanged
@@ -79,6 +83,15 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         context.coordinator.excludedTouchFrames = excludedTouchFrames
         context.coordinator.setEnabled(enabled, verticalPanEnabled: verticalPanEnabled)
     }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: StageGestureHostView, context: Context) -> CGSize? {
+        guard let width = proposal.width, let height = proposal.height, width.isFinite, height.isFinite else {
+            return nil
+        }
+        return CGSize(width: max(0, width), height: max(0, height))
+    }
+
+    final class StageGestureHostView: UIView {}
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onSingleTap: () -> Void
@@ -138,6 +151,17 @@ struct VideoStageGestureLayer: UIViewRepresentable {
             return true
         }
 
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            // Keep our own stage recognizers mutually exclusive, but allow simultaneous recognition
+            // with ancestor SwiftUI gestures (e.g. left-edge dismiss DragGesture) so they never block
+            // stage taps or vertical brightness/volume pans.
+            guard let view = gestureRecognizer.view else { return false }
+            return otherGestureRecognizer.view !== view
+        }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard gestureRecognizer === verticalPan,
                   let pan = gestureRecognizer as? UIPanGestureRecognizer,
@@ -145,11 +169,14 @@ struct VideoStageGestureLayer: UIViewRepresentable {
                 return true
             }
             let location = pan.location(in: view)
-            // Preserve left-edge swipe-right to exit fullscreen.
+            // Preserve left-edge swipe-right to dismiss / exit fullscreen.
             if location.x <= PlayerPullDownDismissMath.edgeExclusionWidth {
                 return false
             }
             if !excludedPanFrame.isEmpty && excludedPanFrame.contains(location) {
+                return false
+            }
+            if excludedTouchFrames.contains(where: { !$0.isEmpty && $0.contains(location) }) {
                 return false
             }
             let velocity = pan.velocity(in: view)
