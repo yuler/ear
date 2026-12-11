@@ -515,7 +515,8 @@ final class PlayerSession {
                 case .advance(let nextIdx, let newEnd, let shouldUpdate):
                     self.activeIndex = nextIdx
                     self.refreshActiveTokens()
-                    self.selectedWord = nil
+                    // Assign only on change: @Observable notifies on every write, even nil → nil.
+                    if self.selectedWord != nil { self.selectedWord = nil }
                     if shouldUpdate { self.clipEndMs = newEnd }
                     self.updateNowPlaying()
                 case .none(let newEnd, let shouldUpdate):

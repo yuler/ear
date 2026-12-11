@@ -61,7 +61,7 @@ struct VideoStageView: View {
     @State var hideTask: Task<Void, Never>?
     @State var seekBurst: SeekBurstFeedback?
     @State var seekBurstTask: Task<Void, Never>?
-    @State private var blockerFocused = false
+    @State var blockerFocused = false
     @State private var blockerIntensity = SubtitleBlockerIntensity.load()
     @State private var seekBarFrame: CGRect = .zero
     @State private var topBarFrame: CGRect = .zero
