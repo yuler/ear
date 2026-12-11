@@ -39,9 +39,9 @@ permissions:
   contents: write
   actions: read
 
-concurrency:
-  group: release-main
-  cancel-in-progress: false
+# No workflow-level concurrency: Desktop publish and iOS TestFlight use separate
+# job/reusable-workflow groups so an iOS-only (or stalled) run cannot cancel or
+# block a Desktop release, and vice versa.
 
 jobs:
   prepare:
@@ -66,52 +66,32 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch All Tags
-        run: git fetch --tags --force
-
-      - name: Detect Changed Scopes
-        id: filter
-        if: github.event_name == 'push'
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            cli:
-              - 'cli/**'
-            desktop:
-              - 'desktop/**'
-              - 'mise.toml'
-              - 'scripts/linux-launcher.sh'
-              - 'scripts/macos-launcher.sh'
-              - 'scripts/macos-sign-and-notarize.sh'
-              - 'scripts/release-manifest.sh'
-              - 'scripts/release-mode.sh'
-              - 'scripts/release-baseline.sh'
-            extension:
-              - 'extension/**'
-            ios:
-              - 'ios/**'
-              - 'scripts/ios-lib.sh'
-              - 'scripts/ios-xcodegen.sh'
-              - 'scripts/resolve-version.sh'
-              - '.github/certs/AppleWWDRCAG3.cer'
-              - '.github/workflows/ios-testflight.yml'
+      - name: Fetch tags and main tip
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          git fetch origin main --force
 
       - name: Resolve Scopes, Version & Metadata
         id: vars
         env:
           EVENT_NAME: ${{ github.event_name }}
-          FILTER_CLI: ${{ steps.filter.outputs.cli || 'false' }}
-          FILTER_DESKTOP: ${{ steps.filter.outputs.desktop || 'false' }}
-          FILTER_EXTENSION: ${{ steps.filter.outputs.extension || 'false' }}
-          FILTER_IOS: ${{ steps.filter.outputs.ios || 'false' }}
+          PUSH_BEFORE: ${{ github.event.before || '' }}
+          PUSH_SHA: ${{ github.sha }}
+          RELEASE_SHA: ${{ github.sha }}
+          MAIN_TIP: ''
           INPUT_DESKTOP: ${{ inputs.release_desktop || false }}
           INPUT_EXTENSION: ${{ inputs.release_extension || false }}
           INPUT_IOS: ${{ inputs.release_ios || false }}
           FORCE_FULL_UPDATE: ${{ inputs.full_update || false }}
           OVERRIDE_TAG: ${{ github.event.inputs.tag || '' }}
+          CLAIM_TAG: 'true'
           GH_TOKEN: ${{ github.token }}
         shell: bash
-        run: bash scripts/release-plan.sh
+        run: |
+          set -euo pipefail
+          export MAIN_TIP="$(git rev-parse origin/main)"
+          bash scripts/release-plan.sh
 
   quality-gate:
     name: Quality Gate (Desktop & CLI)
@@ -350,15 +330,19 @@ jobs:
 
   publish-release:
     name: Publish Release & Tag
-    needs: [prepare, quality-gate, build-desktop, build-extension, ios-testflight]
+    needs: [prepare, quality-gate, build-desktop, build-extension]
+    # Never wait on TestFlight. iOS-only still publishes a non-latest GitHub Release;
+    # Desktop assets attach when those scopes ran. Tag is pre-claimed in prepare.
     if: >-
       always() &&
       needs.prepare.result == 'success' &&
       needs.prepare.outputs.should_release == 'true' &&
       (needs.quality-gate.result == 'success' || (needs.prepare.outputs.run_desktop != 'true' && needs.quality-gate.result == 'skipped')) &&
       (needs.build-desktop.result == 'success' || (needs.prepare.outputs.run_desktop != 'true' && needs.build-desktop.result == 'skipped')) &&
-      (needs.build-extension.result == 'success' || (needs.prepare.outputs.run_extension != 'true' && needs.build-extension.result == 'skipped')) &&
-      (needs.ios-testflight.result == 'success' || (needs.prepare.outputs.run_ios != 'true' && needs.ios-testflight.result == 'skipped'))
+      (needs.build-extension.result == 'success' || (needs.prepare.outputs.run_extension != 'true' && needs.build-extension.result == 'skipped'))
+    concurrency:
+      group: release-desktop-main
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -371,7 +355,6 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RELEASE_SCOPES: ${{ needs.prepare.outputs.scopes }}
-          RUN_IOS: ${{ needs.prepare.outputs.run_ios }}
           REPO_SLUG: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -389,9 +372,6 @@ jobs:
             fi
             printf -- "---\n"
             printf -- "- **Updated Scopes**: %s\n" "${RELEASE_SCOPES}"
-            if [ "$RUN_IOS" = "true" ]; then
-              printf -- "- **iOS**: Uploaded to TestFlight\n"
-            fi
             printf -- "- **Commit**: [\`%s\`](https://github.com/%s/commit/%s)\n" "${SHORT_SHA}" "${REPO_SLUG}" "${COMMIT_SHA}"
             printf -- "- **Author**: %s\n" "${AUTHOR}"
           } > dist/release_notes.md
@@ -477,23 +457,18 @@ jobs:
           echo "=== Release Notes ==="
           cat dist/release_notes.md
 
-      - name: Create & Push Git Tag
+      - name: Verify release tag
         shell: bash
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
-          RELEASE_TITLE: ${{ needs.prepare.outputs.release_title }}
         run: |
           set -euo pipefail
           git fetch --tags --force
-          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            echo "Tag $TAG already exists."
-          else
-            echo "Tagging commit with $TAG..."
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git tag -a "$TAG" -m "$RELEASE_TITLE"
-            git push origin "$TAG"
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Expected tag $TAG to be claimed in prepare; missing"
+            exit 1
           fi
+          echo "Using pre-claimed tag $TAG"
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2

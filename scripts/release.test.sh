@@ -203,17 +203,74 @@ expect_kv "$plan" run_desktop false
 expect_kv "$plan" run_ios true
 expect_kv "$plan" make_latest false
 
+# 7. Stale SHA behind main tip: drop desktop/extension, keep iOS only
+tip=$(git rev-parse HEAD)
+printf 'stale-ui' >> desktop/ui/View.tsx
+git add . && git commit -qm "desktop ahead"
+main_tip=$(git rev-parse HEAD)
+plan=$(run_plan env EVENT_NAME=push FILTER_DESKTOP=true FILTER_IOS=true \
+  RELEASE_SHA="$tip" MAIN_TIP="$main_tip")
+expect_kv "$plan" should_release true
+expect_kv "$plan" run_desktop false
+expect_kv "$plan" run_extension false
+expect_kv "$plan" run_ios true
+expect_kv "$plan" make_latest false
+expect_kv "$plan" scopes ios
+
+# 8. Stale SHA with no iOS scope -> skip entirely
+plan=$(run_plan env EVENT_NAME=push FILTER_DESKTOP=true \
+  RELEASE_SHA="$tip" MAIN_TIP="$main_tip")
+expect_kv "$plan" should_release false
+
+# 9. Push diff scopes: ios-only paths must not enable desktop (fail-open guard)
+ios_base=$(git rev-parse HEAD)
+mkdir -p ios/Ear
+printf 'ios' > ios/Ear/App.swift
+git add . && git commit -qm "ios only"
+ios_sha=$(git rev-parse HEAD)
+plan=$(run_plan env EVENT_NAME=push PUSH_BEFORE="$ios_base" PUSH_SHA="$ios_sha" \
+  RELEASE_SHA="$ios_sha" MAIN_TIP="$ios_sha")
+expect_kv "$plan" should_release true
+expect_kv "$plan" run_desktop false
+expect_kv "$plan" run_extension false
+expect_kv "$plan" run_ios true
+expect_kv "$plan" make_latest false
+expect_kv "$plan" scopes ios
+
+# 10. Null before SHA must refuse fail-open
+if GITHUB_OUTPUT="$tmp/plan.null" env EVENT_NAME=push \
+  PUSH_BEFORE=0000000000000000000000000000000000000000 \
+  PUSH_SHA="$ios_sha" RELEASE_SHA="$ios_sha" MAIN_TIP="$ios_sha" \
+  bash "$root/scripts/release-plan.sh" >/dev/null 2>&1; then
+  echo "Expected null before SHA to fail" >&2
+  exit 1
+fi
+
 # Release workflow publishes standalone CLI packages, Linux icon, scope routing, and make_latest gating.
 wf="$root/.github/workflows/release.yml"
 for asset in 'Ear-cli-${VERSION}-linux-x86_64.tar.gz' 'Ear-cli-${VERSION}-macos-aarch64.tar.gz' 'Ear-cli-$($env:VERSION)-windows-x86_64.zip' \
   'Ear-cli-${{ needs.prepare.outputs.version }}-*.tar.gz' 'Ear-cli-${{ needs.prepare.outputs.version }}-*.zip' \
   'cp desktop/icon.png .nsh/out/Ear/ear.png' '.nsh/out/Ear/nsh/assets/@ear/ear' '.nsh/out/Ear/nsh/assets/@ear/ear.exe' "'nsh/assets/@ear/ear.exe'" "'Ear.exe'" \
-  'dorny/paths-filter@v3' \
   'bash scripts/release-plan.sh' \
   'make_latest: ${{ needs.prepare.outputs.make_latest }}' \
-  'Updated Scopes'; do
-  grep -qF -- "$asset" "$wf"
+  'Updated Scopes' \
+  'group: release-desktop-main' \
+  'PUSH_BEFORE' \
+  'CLAIM_TAG'; do
+  grep -qF -- "$asset" "$wf" || { echo "Missing workflow marker: $asset" >&2; exit 1; }
 done
+# Publish must not wait on TestFlight.
+if grep -qE 'needs:.*ios-testflight' "$wf"; then
+  echo "publish-release must not need ios-testflight" >&2
+  exit 1
+fi
+# No workflow-level concurrency lock (job-level under publish-release is fine).
+if awk '/^concurrency:/ { if (!jobs) bad=1 } /^jobs:/ { jobs=1 } END { exit bad ? 1 : 0 }' "$wf"; then
+  :
+else
+  echo "Unexpected top-level concurrency in release.yml" >&2
+  exit 1
+fi
 # The CLI must never be copied next to the desktop Ear.exe (case-insensitive collision).
 if grep -qF -- '.nsh/out/Ear/ear.exe' "$wf"; then exit 1; fi
 # iOS workflow must not auto-trigger on arbitrary v* tag pushes.
@@ -222,4 +279,5 @@ if grep -qE '^[[:space:]]*tags:[[:space:]]*$' "$ios_wf"; then
   echo "Unexpected push tags trigger in ios-testflight.yml" >&2
   exit 1
 fi
+grep -qF 'group: ios-testflight' "$ios_wf"
 printf 'Release policy regressions passed (%s mode cases; signed OTA, full, stale artifact, missing keys, fail-closed manifest, scoped routing).\n' "$count"
