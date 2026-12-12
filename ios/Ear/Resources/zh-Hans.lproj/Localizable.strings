@@ -180,3 +180,7 @@
 "transcript" = "轮播字幕";
 "show_transcript" = "显示轮播字幕";
 "hide_transcript" = "隐藏轮播字幕";
+"decrease_caption_size" = "缩小字幕";
+"increase_caption_size" = "放大字幕";
+"reset_caption" = "重置字幕";
+"caption_placeholder" = "字幕预览";

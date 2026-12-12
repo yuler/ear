@@ -61,6 +61,7 @@ struct VideoStageView: View {
     @State var seekBurst: SeekBurstFeedback?
     @State var seekBurstTask: Task<Void, Never>?
     @State var blockerFocused = false
+    @State var captionFocused = false
     @State private var blockerIntensity = SubtitleBlockerIntensity.load()
     @State private var seekBarFrame: CGRect = .zero
     @State private var topBarFrame: CGRect = .zero
@@ -82,7 +83,7 @@ struct VideoStageView: View {
     private var isCompactStage: Bool {
         !isFullscreen && PlayerStageHeightMath.isCompactControls(videoHeight: visibleVideoHeight)
     }
-    var showOverlay: Bool { !blockerFocused && !isBoosted2x && controlsVisible }
+    var showOverlay: Bool { !blockerFocused && !captionFocused && !isBoosted2x && controlsVisible }
     /// CC over the video: in fullscreen, or inline while the transcript pane is off.
     private var showsCaptionLayer: Bool {
         showVideoCaptions && hasSentences && morphProgress <= 0.001 && (isFullscreen || !showSubtitles)
@@ -144,7 +145,7 @@ struct VideoStageView: View {
             }
 
             VideoStageGestureLayer(
-                enabled: !blockerFocused && mediaURL != nil,
+                enabled: !blockerFocused && !captionFocused && mediaURL != nil,
                 verticalPanEnabled: true,
                 excludedPanFrame: showOverlay ? seekBarFrame : .zero,
                 excludedTouchFrames: showOverlay ? [topBarFrame, bottomBarFrame] : [],
@@ -206,10 +207,17 @@ struct VideoStageView: View {
                     leadingInset: leadingInset,
                     trailingInset: trailingInset,
                     isRegularWidth: isRegularWidth,
-                    barTopY: showOverlay && bottomBarFrame.height > 0 ? bottomBarFrame.minY : nil,
-                    onTap: handleStageTap
+                    isFocused: $captionFocused,
+                    brandColor: theme.brand,
+                    copy: copy,
+                    onTap: handleStageTap,
+                    onClose: {
+                        captionFocused = false
+                        onToggleVideoCaptions()
+                    }
                 )
                 .id(isFullscreen)
+                .zIndex(captionFocused ? 20 : 0)
             }
 
             if mediaURL != nil && !isCompactStage {
@@ -403,9 +411,26 @@ struct VideoStageView: View {
                 blockerFocused = false
             }
         }
+        .onChange(of: blockerFocused) { _, focused in
+            if focused {
+                captionFocused = false
+            }
+        }
+        .onChange(of: captionFocused) { _, focused in
+            if focused {
+                blockerFocused = false
+                hideTask?.cancel()
+            }
+        }
+        .onChange(of: showVideoCaptions) { _, enabled in
+            if !enabled {
+                captionFocused = false
+            }
+        }
         .onChange(of: isFullscreen) { _, entering in
             hudFeedback = nil
             blockerFocused = false
+            captionFocused = false
             isScrubbing = false
             isMoreMenuOpen = false
             if isBoosted2x {
