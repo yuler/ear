@@ -7,6 +7,8 @@ struct NoCaptionsUpNextView: View {
     let upNextItems: [MirrorItemView]
     let engine: MirrorEngine
     let bottomInset: CGFloat
+    /// False when the video has captions but the transcript pane is turned off.
+    var showsNoCaptionsNote: Bool = true
     let theme: EarTheme
     let copy: AppCopy
     let onSelectVideo: (String) -> Void
@@ -48,13 +50,15 @@ struct NoCaptionsUpNextView: View {
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 6) {
-                Image(systemName: "captions.bubble")
-                    .font(.caption)
-                Text(copy.noCaptions)
-                    .font(.caption)
+            if showsNoCaptionsNote {
+                HStack(spacing: 6) {
+                    Image(systemName: "captions.bubble")
+                        .font(.caption)
+                    Text(copy.noCaptions)
+                        .font(.caption)
+                }
+                .foregroundStyle(.secondary)
             }
-            .foregroundStyle(.secondary)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

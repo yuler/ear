@@ -29,7 +29,7 @@ struct VideoStageView: View {
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
     let showSubtitles: Bool
-    let showFullscreenSubtitles: Bool
+    let showVideoCaptions: Bool
     var morphProgress: CGFloat = 0
     var chromeOpacity: Double = 1
     let theme: EarTheme
@@ -39,7 +39,6 @@ struct VideoStageView: View {
     let onTogglePlay: () -> Void
     let onPrevSentence: () -> Void
     let onNextSentence: () -> Void
-    let onToggleMask: () -> Void
     let onToggleSentencePause: () -> Void
     let onCycleRate: () -> Void
     let onSeek: (Double) -> Void
@@ -49,7 +48,7 @@ struct VideoStageView: View {
     let onToggleFullscreen: () -> Void
     let onToggleLayout: () -> Void
     let onToggleSubtitles: () -> Void
-    let onToggleFullscreenSubtitles: () -> Void
+    let onToggleVideoCaptions: () -> Void
     let onToggleBlocker: (Bool) -> Void
     let onCommitBlockerRect: (SubtitleBlockerRect) -> Void
     let onOpenRawSubtitles: () -> Void
@@ -84,6 +83,10 @@ struct VideoStageView: View {
         !isFullscreen && PlayerStageHeightMath.isCompactControls(videoHeight: visibleVideoHeight)
     }
     var showOverlay: Bool { !blockerFocused && !isBoosted2x && controlsVisible }
+    /// CC over the video: in fullscreen, or inline while the transcript pane is off.
+    private var showsCaptionLayer: Bool {
+        showVideoCaptions && hasSentences && morphProgress <= 0.001 && (isFullscreen || !showSubtitles)
+    }
 
     var body: some View {
         let width = max(1, stageSize.width)
@@ -91,7 +94,7 @@ struct VideoStageView: View {
         let topInset = isFullscreen ? max(12, safeAreaInsets.top) : max(0, safeAreaInsets.top)
         let bottomInset = isFullscreen
             ? max(12, safeAreaInsets.bottom)
-            : (showSubtitles ? 0 : max(0, safeAreaInsets.bottom))
+            : 0
         let leadingInset = safeAreaInsets.leading
         let trailingInset = safeAreaInsets.trailing
         let insetScale: CGFloat = morphProgress > 0.001 ? max(0, 1.0 - morphProgress * 1.6) : 1.0
@@ -192,6 +195,23 @@ struct VideoStageView: View {
                 speedBoostLabel: copy.speedBoost2x
             )
 
+            if showsCaptionLayer {
+                VideoCaptionLayer(
+                    playbackTime: playbackTime,
+                    sentences: sentences,
+                    surface: isFullscreen ? .fullscreen : .inline,
+                    stageSize: CGSize(width: width, height: height),
+                    topInset: isFullscreen ? topInset : 0,
+                    bottomInset: isFullscreen ? bottomInset : 0,
+                    leadingInset: leadingInset,
+                    trailingInset: trailingInset,
+                    isRegularWidth: isRegularWidth,
+                    barTopY: showOverlay && bottomBarFrame.height > 0 ? bottomBarFrame.minY : nil,
+                    onTap: handleStageTap
+                )
+                .id(isFullscreen)
+            }
+
             if mediaURL != nil && !isCompactStage {
                 VideoStageCenterControls(
                     isPlaying: isPlaying,
@@ -230,7 +250,6 @@ struct VideoStageView: View {
                     isFullscreen: isFullscreen,
                     hasSentences: hasSentences,
                     isMuted: isMuted,
-                    showSubtitles: showSubtitles,
                     sentencePause: sentencePause,
                     showLayoutToggle: showLayoutToggle,
                     layoutMode: layoutMode,
@@ -238,10 +257,6 @@ struct VideoStageView: View {
                     onBack: isFullscreen ? onToggleFullscreen : onBack,
                     onToggleMute: {
                         onToggleMute()
-                        bumpAutoHide()
-                    },
-                    onToggleSubtitles: {
-                        onToggleSubtitles()
                         bumpAutoHide()
                     },
                     onToggleSentencePause: {
@@ -280,18 +295,6 @@ struct VideoStageView: View {
 
                 Spacer(minLength: 0)
 
-                if isFullscreen && showFullscreenSubtitles && hasSentences && morphProgress <= 0.001 {
-                    FullscreenSubtitleOverlay(
-                        playbackTime: playbackTime,
-                        sentences: sentences,
-                        leadingInset: leadingInset,
-                        trailingInset: trailingInset,
-                        isRegularWidth: isRegularWidth
-                    )
-                    .padding(.bottom, showOverlay ? 8 : max(16, bottomInset + 8))
-                    .animation(.easeOut(duration: 0.2), value: showOverlay)
-                }
-
                 ZStack(alignment: .bottom) {
                     VideoStageBottomBar(
                         playbackTime: playbackTime,
@@ -300,7 +303,7 @@ struct VideoStageView: View {
                         rate: rate,
                         maskAll: maskAll,
                         showSubtitles: showSubtitles,
-                        showFullscreenSubtitles: showFullscreenSubtitles,
+                        showVideoCaptions: showVideoCaptions,
                         blockerEnabled: blockerEnabled,
                         isAudioOnly: isAudioOnly,
                         hasMedia: mediaURL != nil,
@@ -332,12 +335,12 @@ struct VideoStageView: View {
                             onCycleRate()
                             bumpAutoHide()
                         },
-                        onToggleMask: {
-                            onToggleMask()
+                        onToggleSubtitles: {
+                            onToggleSubtitles()
                             bumpAutoHide()
                         },
-                        onToggleFullscreenSubtitles: {
-                            onToggleFullscreenSubtitles()
+                        onToggleVideoCaptions: {
+                            onToggleVideoCaptions()
                             bumpAutoHide()
                         },
                         onToggleBlockerTap: {

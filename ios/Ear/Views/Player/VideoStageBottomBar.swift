@@ -9,7 +9,7 @@ struct VideoStageBottomBar: View {
     let rate: PlaybackRate
     let maskAll: Bool
     let showSubtitles: Bool
-    let showFullscreenSubtitles: Bool
+    let showVideoCaptions: Bool
     let blockerEnabled: Bool
     let isAudioOnly: Bool
     let hasMedia: Bool
@@ -27,8 +27,8 @@ struct VideoStageBottomBar: View {
     let onScrubbingChanged: (Bool) -> Void
     let onBarInteraction: () -> Void
     let onCycleRate: () -> Void
-    let onToggleMask: () -> Void
-    let onToggleFullscreenSubtitles: () -> Void
+    let onToggleSubtitles: () -> Void
+    let onToggleVideoCaptions: () -> Void
     let onToggleBlockerTap: () -> Void
     let onToggleFullscreen: () -> Void
 
@@ -45,7 +45,8 @@ struct VideoStageBottomBar: View {
                 playbackTime: playbackTime,
                 durationSec: durationSec,
                 sentences: sentences,
-                showSentencePreview: !maskAll,
+                // Blind mask belongs to the transcript pane, so it only hides previews while the pane is on.
+                showSentencePreview: !(maskAll && showSubtitles),
                 brandColor: brandColor,
                 onSeek: onSeek,
                 onScrubbingChanged: onScrubbingChanged
@@ -69,25 +70,25 @@ struct VideoStageBottomBar: View {
 
                 rateButton(height: btnHeight, corner: corner)
 
-                if isFullscreen && hasSentences {
+                if hasSentences && (isFullscreen || !showSubtitles) {
                     barButton(
-                        icon: showFullscreenSubtitles ? "captions.bubble.fill" : "captions.bubble",
-                        active: showFullscreenSubtitles,
+                        icon: showVideoCaptions ? "captions.bubble.fill" : "captions.bubble",
+                        active: showVideoCaptions,
                         size: btnHeight,
                         corner: corner,
-                        label: showFullscreenSubtitles ? copy.hideSubtitles : copy.showSubtitles,
-                        action: onToggleFullscreenSubtitles
+                        label: showVideoCaptions ? copy.hideSubtitles : copy.showSubtitles,
+                        action: onToggleVideoCaptions
                     )
                 }
 
-                if !isFullscreen && (!showSubtitles || hasSentences) {
+                if !isFullscreen && hasSentences {
                     barButton(
-                        icon: maskAll ? "eye.slash.fill" : "eye.fill",
-                        active: maskAll,
+                        icon: showSubtitles ? "list.bullet.rectangle.fill" : "list.bullet.rectangle",
+                        active: showSubtitles,
                         size: btnHeight,
                         corner: corner,
-                        label: copy.blindMask,
-                        action: onToggleMask
+                        label: showSubtitles ? copy.hideTranscript : copy.showTranscript,
+                        action: onToggleSubtitles
                     )
                 }
 

@@ -63,7 +63,6 @@ struct VideoStageTopBar: View {
     let isFullscreen: Bool
     let hasSentences: Bool
     let isMuted: Bool
-    let showSubtitles: Bool
     let sentencePause: Bool
     let showLayoutToggle: Bool
     let layoutMode: PlayerLayoutMode
@@ -71,7 +70,6 @@ struct VideoStageTopBar: View {
 
     let onBack: () -> Void
     let onToggleMute: () -> Void
-    let onToggleSubtitles: () -> Void
     let onToggleSentencePause: () -> Void
     let onToggleLayout: () -> Void
     let onOpenRawSubtitles: () -> Void
@@ -155,11 +153,9 @@ struct VideoStageTopBar: View {
             isFullscreen: isFullscreen,
             hasSentences: hasSentences,
             isMuted: isMuted,
-            showSubtitles: showSubtitles,
             sentencePause: sentencePause,
             copy: copy,
             onToggleMute: onToggleMute,
-            onToggleSubtitles: onToggleSubtitles,
             onToggleSentencePause: onToggleSentencePause,
             onOpenRawSubtitles: onOpenRawSubtitles,
             onOpenVideoInfo: onOpenVideoInfo,
@@ -178,12 +174,10 @@ private struct VideoStageMoreMenuButton: UIViewRepresentable {
     let isFullscreen: Bool
     let hasSentences: Bool
     let isMuted: Bool
-    let showSubtitles: Bool
     let sentencePause: Bool
     let copy: AppCopy
 
     let onToggleMute: () -> Void
-    let onToggleSubtitles: () -> Void
     let onToggleSentencePause: () -> Void
     let onOpenRawSubtitles: () -> Void
     let onOpenVideoInfo: () -> Void
@@ -220,17 +214,6 @@ private struct VideoStageMoreMenuButton: UIViewRepresentable {
                 onToggleMute()
             }
         ]
-
-        if !isFullscreen {
-            primaryActions.append(
-                UIAction(
-                    title: showSubtitles ? copy.hideSubtitles : copy.showSubtitles,
-                    image: UIImage(systemName: showSubtitles ? "captions.bubble.fill" : "captions.bubble")
-                ) { _ in
-                    onToggleSubtitles()
-                }
-            )
-        }
 
         if hasSentences {
             primaryActions.append(
@@ -436,42 +419,6 @@ struct CollapsedProgressHairline: View {
             }
         }
         .frame(height: 3)
-        .allowsHitTesting(false)
-    }
-}
-
-/// Floating closed-caption overlay shown during fullscreen playback.
-/// Reads `playbackTime` locally so 10Hz ticks only re-render the caption pill.
-struct FullscreenSubtitleOverlay: View {
-    let playbackTime: PlaybackTimeState
-    let sentences: [Sentence]
-    let leadingInset: CGFloat
-    let trailingInset: CGFloat
-    let isRegularWidth: Bool
-
-    var body: some View {
-        let text = CaptionPlayback.activeSubtitleText(in: sentences, at: playbackTime.currentTimeSec)
-        Group {
-            if let text {
-                Text(text)
-                    .font(.system(size: isRegularWidth ? 20 : 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(.black.opacity(0.68))
-                    )
-                    .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
-                    .frame(maxWidth: isRegularWidth ? 680 : 520)
-                    .padding(.leading, max(16, leadingInset + 12))
-                    .padding(.trailing, max(16, trailingInset + 12))
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeInOut(duration: 0.14), value: text)
         .allowsHitTesting(false)
     }
 }

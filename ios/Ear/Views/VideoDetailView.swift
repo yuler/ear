@@ -44,7 +44,7 @@ struct VideoDetailView: View {
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: appColorScheme) }
     private var showSubtitles: Bool { engine.settings.showSubtitles }
-    private var showFullscreenSubtitles: Bool { engine.settings.showFullscreenSubtitles }
+    private var showVideoCaptions: Bool { engine.settings.showVideoCaptions }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
     private var isPortraitVideo: Bool { PlayerLayoutMath.isPortraitMedia(item?.mediaAspect) }
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
@@ -60,12 +60,11 @@ struct VideoDetailView: View {
         return insets
     }
 
-    /// Hide status bar during fullscreen playback or when full-bleed controls auto-hide;
-    /// keep it visible (light text on the black top safe area) during normal study mode.
+    /// Hide status bar during fullscreen playback; keep it visible (light text on the black
+    /// top safe area) otherwise, since the study pane is always below or beside the video.
     private var hidesSystemChrome: Bool {
         guard PlayerMorphTransitionMath.clamp01(morphProgress) <= 0.001 else { return false }
-        if isFullscreen { return true }
-        return !showSubtitles && !stageControlsShown
+        return isFullscreen
     }
 
     var body: some View {
@@ -87,11 +86,12 @@ struct VideoDetailView: View {
                 mediaAspect: item?.mediaAspect,
                 modeOverride: layoutOverride,
                 customVideoHeight: customVideoHeight,
-                showSubtitles: showSubtitles
+                // The pane stays mounted with the transcript off (it shows video info + Up Next instead).
+                showSubtitles: true
             )
             let autoMode = PlayerLayoutMath.defaultMode(for: layout.posture)
 
-            let isFullBleedStage = isFullscreen || !showSubtitles
+            let isFullBleedStage = isFullscreen
             let usesDarkTopSafeArea = isFullBleedStage || layout.inspectorPlacement == .belowVideo
             let expandedStageOriginY: CGFloat = 0
             let expandedStageWidth: CGFloat = {
@@ -151,10 +151,11 @@ struct VideoDetailView: View {
                 .animation(fastFade) { $0.opacity(morph.studioPaneOpacity) }
                 .offset(x: -cardOrigin.x, y: -cardOrigin.y)
 
-                if !isFullscreen && showSubtitles && studioMounted {
+                if !isFullscreen && studioMounted {
                     VideoDetailStudioPaneHost(
                         videoId: videoId,
                         session: session,
+                        showTranscript: showSubtitles,
                         engine: engine,
                         layout: layout,
                         safeAreaInsets: safeAreaInsets,
@@ -218,7 +219,7 @@ struct VideoDetailView: View {
                     showLayoutToggle: layout.canToggleLayout,
                     layoutMode: layout.mode,
                     showSubtitles: showSubtitles,
-                    showFullscreenSubtitles: showFullscreenSubtitles,
+                    showVideoCaptions: showVideoCaptions,
                     morphProgress: p,
                     chromeOpacity: morph.detailChromeOpacity,
                     theme: theme,
@@ -227,7 +228,6 @@ struct VideoDetailView: View {
                     onTogglePlay: { session.togglePlay() },
                     onPrevSentence: { session.prevSentence() },
                     onNextSentence: { session.nextSentence() },
-                    onToggleMask: { session.toggleMaskAll() },
                     onToggleSentencePause: { session.toggleSentencePause() },
                     onCycleRate: { session.cycleRate() },
                     onSeek: { session.seek(to: $0) },
@@ -237,7 +237,7 @@ struct VideoDetailView: View {
                     onToggleFullscreen: { toggleFullscreenByButton() },
                     onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
                     onToggleSubtitles: { toggleSubtitles() },
-                    onToggleFullscreenSubtitles: { toggleFullscreenSubtitles() },
+                    onToggleVideoCaptions: { toggleVideoCaptions() },
                     onToggleBlocker: { session.setBlockerEnabled($0) },
                     onCommitBlockerRect: { session.commitBlockerRect($0) },
                     onOpenRawSubtitles: { rawSubsPresented = true },
@@ -416,9 +416,9 @@ struct VideoDetailView: View {
         UISelectionFeedbackGenerator().selectionChanged()
     }
 
-    private func toggleFullscreenSubtitles() {
+    private func toggleVideoCaptions() {
         withAnimation(.easeInOut(duration: 0.18)) {
-            engine.updateShowFullscreenSubtitles(!showFullscreenSubtitles)
+            engine.updateShowVideoCaptions(!showVideoCaptions)
         }
         UISelectionFeedbackGenerator().selectionChanged()
     }

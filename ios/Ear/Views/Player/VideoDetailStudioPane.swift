@@ -23,6 +23,8 @@ struct VideoDetailStudioPane: View {
     let revealedWords: Set<String>
     let selectedWord: SelectedWord?
     let studyState: VideoStudyState
+    /// Transcript toggle in the stage bottom bar; off swaps inspector + transcript for video info + Up Next.
+    let showTranscript: Bool
     @Binding var inspectorCollapsed: Bool
     let theme: EarTheme
     let copy: AppCopy
@@ -32,6 +34,7 @@ struct VideoDetailStudioPane: View {
     let onStarWord: (String) -> Void
     let onToggleBookmark: (Int) -> Void
     let onToggleReveal: (Int) -> Void
+    let onToggleMask: () -> Void
     let onRepeatSentence: () -> Void
     let onCopySentence: (Sentence) -> Void
     let onPlaySentence: (Sentence) -> Void
@@ -57,6 +60,9 @@ struct VideoDetailStudioPane: View {
     private var stageReservedHeight: CGFloat {
         layout.videoHeight + safeAreaInsets.top
     }
+
+    /// Inspector sentence; nil while the transcript is off so every layout hides the inspector.
+    private var activeSentence: Sentence? { showTranscript ? currentSentence : nil }
 
     private var safeContentHeight: CGFloat {
         max(0, containerSize.height - safeAreaInsets.top - safeAreaInsets.bottom)
@@ -84,17 +90,19 @@ struct VideoDetailStudioPane: View {
                     .frame(width: layout.videoWidth, height: stageReservedHeight)
                     .allowsHitTesting(false)
 
-                if let cur = currentSentence {
+                if let cur = activeSentence {
                     ScrollView {
                         inspectorView(sentence: cur, isDualStudio: true)
                             .padding(.bottom, safeAreaInsets.bottom)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(theme.ground)
-                } else {
+                } else if showTranscript {
                     ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(theme.ground)
+                } else {
+                    theme.ground
                 }
             }
             .frame(width: layout.mainWidth, height: containerSize.height)
@@ -120,7 +128,7 @@ struct VideoDetailStudioPane: View {
             Rectangle().fill(theme.line).frame(width: 0.5)
 
             VStack(spacing: 0) {
-                if let cur = currentSentence {
+                if let cur = activeSentence {
                     ScrollView {
                         inspectorView(sentence: cur, isDualStudio: true)
                     }
@@ -151,18 +159,20 @@ struct VideoDetailStudioPane: View {
 
                 Rectangle().fill(theme.line).frame(width: 0.5)
 
-                if let cur = currentSentence {
+                if let cur = activeSentence {
                     ScrollView {
                         inspectorView(sentence: cur, isDualStudio: true)
                     }
                     .padding(.top, safeAreaInsets.top)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(theme.ground)
-                } else {
+                } else if showTranscript {
                     ContentUnavailableView(copy.noCaptions, systemImage: "captions.bubble")
                         .padding(.top, safeAreaInsets.top)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(theme.ground)
+                } else {
+                    theme.ground
                 }
             }
             .frame(width: containerSize.width, height: layout.topBandHeight + safeAreaInsets.top)
@@ -187,7 +197,7 @@ struct VideoDetailStudioPane: View {
                 videoResizeHandle
             }
 
-            if let cur = currentSentence {
+            if let cur = activeSentence {
                 inspectorView(sentence: cur, isDualStudio: layout.isDualStudio)
                     .background(theme.ground)
                     .overlay(alignment: .bottom) {
@@ -204,6 +214,7 @@ struct VideoDetailStudioPane: View {
                     upNextItems: upNextItems,
                     engine: engine,
                     bottomInset: safeAreaInsets.bottom,
+                    showsNoCaptionsNote: sentences.isEmpty,
                     theme: theme,
                     copy: copy,
                     onSelectVideo: onSelectVideo
@@ -299,12 +310,13 @@ struct VideoDetailStudioPane: View {
 
     @ViewBuilder
     private var transcriptOrEmpty: some View {
-        if sentences.isEmpty {
+        if sentences.isEmpty || !showTranscript {
             NoCaptionsUpNextView(
                 item: item,
                 upNextItems: upNextItems,
                 engine: engine,
                 bottomInset: safeAreaInsets.bottom,
+                showsNoCaptionsNote: sentences.isEmpty,
                 theme: theme,
                 copy: copy,
                 onSelectVideo: onSelectVideo
@@ -351,6 +363,43 @@ struct VideoDetailStudioPane: View {
     }
 
     private var transcriptStream: some View {
+        VStack(spacing: 0) {
+            transcriptHeader
+            transcriptList
+        }
+    }
+
+    /// Thin header between the inspector and the list; hosts the pane-wide blind mask toggle.
+    private var transcriptHeader: some View {
+        HStack(spacing: 8) {
+            Text(copy.transcript)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Button {
+                onToggleMask()
+                UISelectionFeedbackGenerator().selectionChanged()
+            } label: {
+                Label(copy.blindMask, systemImage: maskAll ? "eye.slash.fill" : "eye")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(maskAll ? theme.brand : .secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(maskAll ? theme.brandSoft : .clear, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(maskAll ? Text(verbatim: "on") : Text(verbatim: "off"))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .frame(minHeight: 32)
+        .background(theme.ground)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(theme.line).frame(height: 0.5)
+        }
+    }
+
+    private var transcriptList: some View {
         TranscriptStreamView(
             sentences: sentences,
             activeIndex: activeIndex,
