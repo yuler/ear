@@ -78,28 +78,31 @@ private struct TranscriptSentenceRow: View {
     let onToggleBookmark: () -> Void
     let onOpenNote: () -> Void
 
+    private let firstLineHeight: CGFloat = 20
+
     var body: some View {
+        let multiLineMask = sentence.wordCount > 7
+
         HStack(alignment: .top, spacing: 10) {
             Capsule()
                 .fill(theme.brand)
                 .frame(width: 3, height: 14)
                 .scaleEffect(y: isActive ? 1.0 : 0.4)
                 .opacity(isActive ? 1.0 : 0.0)
-                .padding(.top, 3)
+                .frame(width: 3, height: firstLineHeight, alignment: .center)
                 .animation(.easeOut(duration: 0.2), value: isActive)
 
             Text(CaptionPlayback.formatTime(sentence.startMs))
                 .font(.system(size: 11, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(isActive ? theme.brand.opacity(0.85) : theme.dim)
-                .frame(width: 36, alignment: .leading)
-                .padding(.top, 2)
+                .frame(width: 36, height: firstLineHeight, alignment: .leading)
 
-            ZStack(alignment: .leading) {
+            ZStack(alignment: .topLeading) {
                 Text(sentence.text)
                     .font(.system(size: 14, weight: isActive ? .semibold : .medium))
                     .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(0.75))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: firstLineHeight, alignment: .leading)
                     .opacity(isMasked ? 0 : 1)
                     .animation(.easeOut(duration: 0.18), value: isMasked)
 
@@ -110,7 +113,7 @@ private struct TranscriptSentenceRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.trailing, 32)
 
-                    if sentence.wordCount > 7 {
+                    if multiLineMask {
                         Capsule()
                             .fill(isActive ? theme.brand.opacity(0.18) : Color.primary.opacity(0.10))
                             .frame(height: 10)
@@ -118,26 +121,33 @@ private struct TranscriptSentenceRow: View {
                             .padding(.trailing, 84)
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(.top, multiLineMask ? (firstLineHeight - 10) / 2 : 0)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: firstLineHeight,
+                    alignment: multiLineMask ? .topLeading : .leading
+                )
                 .opacity(isMasked ? 1 : 0)
                 .animation(.easeOut(duration: 0.18), value: isMasked)
                 .allowsHitTesting(false)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: 5) {
-                if hasNote {
-                    Image(systemName: "note.text")
-                        .font(.system(size: 10))
-                        .foregroundStyle(theme.dim)
+            if hasNote || isBookmarked {
+                HStack(spacing: 5) {
+                    if hasNote {
+                        Image(systemName: "note.text")
+                            .font(.system(size: 10))
+                            .foregroundStyle(theme.dim)
+                    }
+                    if isBookmarked {
+                        Circle()
+                            .fill(theme.brand)
+                            .frame(width: 6, height: 6)
+                    }
                 }
-                if isBookmarked {
-                    Circle()
-                        .fill(theme.brand)
-                        .frame(width: 6, height: 6)
-                }
+                .frame(height: firstLineHeight, alignment: .center)
             }
-            .padding(.top, 5)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)

@@ -18,10 +18,11 @@ struct ActiveSentenceInspectorView: View {
     let isBookmarked: Bool
     let isWordStarred: (String) -> Bool
     let noteText: String
-    @Binding var isCollapsed: Bool
     let isDualStudio: Bool
     let inlineNoteEditing: Bool
     var isCompactHeight: Bool = false
+    var pinnedToBottom: Bool = false
+    var bottomInset: CGFloat = 0
     let theme: EarTheme
     let copy: AppCopy
 
@@ -50,171 +51,90 @@ struct ActiveSentenceInspectorView: View {
     }
 
     var body: some View {
-        VStack(spacing: isCompactHeight ? 6 : 8) {
-            if isCollapsed && !isDualStudio {
-                collapsedBar
-            } else {
-                calloutStrip
-                studyCard
+        let horizontalPad: CGFloat = isDualStudio ? 14 : (isCompactHeight ? 10 : 12)
+        let topPad: CGFloat = isDualStudio ? 10 : (isCompactHeight ? 6 : 8)
+        let baseBottomPad: CGFloat = isDualStudio ? 10 : (isCompactHeight ? 6 : 8)
+        let effectiveBottomPad: CGFloat = pinnedToBottom
+            ? max(baseBottomPad, bottomInset + (isCompactHeight ? 4 : 6))
+            : baseBottomPad
+
+        studyCard
+            .padding(.horizontal, horizontalPad)
+            .padding(.top, topPad)
+            .padding(.bottom, effectiveBottomPad)
+            .background(isDualStudio ? Color.clear : theme.ground)
+            .overlay(alignment: .top) {
+                if pinnedToBottom && !isDualStudio {
+                    Rectangle().fill(theme.line).frame(height: 0.5)
+                }
             }
-        }
-        .padding(.horizontal, isDualStudio ? 14 : (isCompactHeight ? 10 : 12))
-        .padding(.vertical, isDualStudio ? 10 : (isCompactHeight ? 6 : 8))
-        .background(isDualStudio ? Color.clear : theme.ground)
-        .overlay(alignment: .bottom) {
-            if !isDualStudio {
-                Rectangle().fill(theme.line).frame(height: 0.5)
+            .onAppear {
+                draftNote = noteText
             }
-        }
-        .onAppear {
-            draftNote = noteText
-        }
-        .onChange(of: sentence.index) { _, _ in
-            draftNote = noteText
-        }
-        .onChange(of: noteText) { _, updated in
-            if updated != draftNote {
-                draftNote = updated
+            .onChange(of: sentence.index) { _, _ in
+                draftNote = noteText
             }
-        }
-        .onChange(of: noteFieldFocused) { _, focused in
-            onNoteFocusChange(focused)
-        }
+            .onChange(of: noteText) { _, updated in
+                if updated != draftNote {
+                    draftNote = updated
+                }
+            }
+            .onChange(of: noteFieldFocused) { _, focused in
+                onNoteFocusChange(focused)
+            }
     }
 
-    private var collapsedBar: some View {
-        HStack(spacing: 8) {
-            Text("#\(sentence.index + 1)")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(theme.brand)
-
-            if masked {
-                Capsule()
-                    .fill(theme.brand.opacity(0.22))
-                    .frame(width: 110, height: 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text(sentence.text)
-                    .font(.subheadline.weight(.medium))
+    private func selectedWordBanner(_ sel: SelectedWord) -> some View {
+        let starred = isWordStarred(sel.raw)
+        return HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Text(cleanedWordDisplay(sel.raw))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(copy.selectedWord)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) { isCollapsed = false }
+                onStarWord(sel.raw)
             } label: {
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                Image(systemName: starred ? "star.fill" : "star")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(starred ? theme.amber : .secondary)
                     .frame(width: 28, height: 28)
             }
-            .accessibilityLabel(copy.expand)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(theme.line, lineWidth: 1)
-        )
-    }
+            .buttonStyle(.plain)
+            .accessibilityLabel(starred ? copy.unstarWord : copy.starWord)
 
-    private var calloutStrip: some View {
-        HStack(spacing: 8) {
-            if let sel = activeSelectedWord {
-                HStack(spacing: 6) {
-                    Text(cleanedWordDisplay(sel.raw))
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(copy.selectedWord)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                let starred = isWordStarred(sel.raw)
-                Button {
-                    onStarWord(sel.raw)
-                } label: {
-                    Image(systemName: starred ? "star.fill" : "star")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(starred ? theme.amber : .secondary)
-                        .frame(width: 28, height: 28)
-                }
-                .accessibilityLabel(starred ? copy.unstarWord : copy.starWord)
-
-                Button(action: onClearWord) {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 26, height: 26)
-                }
-            } else {
-                HStack(spacing: 6) {
-                    Text(CaptionPlayback.formatTimeRange(startMs: sentence.startMs, endMs: sentence.endMs))
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-
-                    Text("·")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    Text(copy.wpmLabel(sentence.wpm))
-                        .font(.system(size: 12, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-
-                    Text(sentence.difficulty.rawValue)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(theme.amber)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(theme.ground.opacity(0.65), in: RoundedRectangle(cornerRadius: 5))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button(action: onToggleBookmark) {
-                    Image(systemName: isBookmarked ? "bookmark.fill" : "bookmark")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(isBookmarked ? theme.brand : .secondary)
-                        .frame(width: 28, height: 28)
-                }
-                .accessibilityLabel(isBookmarked ? copy.unbookmark : copy.bookmark)
+            Button(action: onClearWord) {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
             }
-
-            if !isDualStudio {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { isCollapsed = true }
-                } label: {
-                    Image(systemName: "chevron.up")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 26, height: 26)
-                }
-                .accessibilityLabel(copy.collapse)
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(copy.done)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, isCompactHeight ? 11 : 14)
         .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(activeSelectedWord != nil ? theme.brandSoft : theme.amberSoft)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(
-                    activeSelectedWord != nil ? theme.brand.opacity(0.35) : theme.amber.opacity(0.30),
-                    lineWidth: 1
-                )
-        )
+        .background(theme.brandSoft)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(theme.brand.opacity(0.22))
+                .frame(height: 0.5)
+        }
     }
 
     private var studyCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             SentenceProgressHairline(playbackTime: playbackTime, theme: theme)
+
+            if let sel = activeSelectedWord {
+                selectedWordBanner(sel)
+            }
 
             VStack(alignment: .leading, spacing: isCompactHeight ? 7 : 10) {
                 WordChipsFlowSection(
@@ -305,11 +225,12 @@ struct ActiveSentenceInspectorView: View {
 
             Spacer(minLength: 4)
 
-            Text(copy.sentenceIndexWpm(index: sentence.index + 1, total: totalCount, wpm: sentence.wpm))
+            Text("\(CaptionPlayback.formatTimeRange(startMs: sentence.startMs, endMs: sentence.endMs)) · \(sentence.index + 1)/\(totalCount)")
                 .font(.system(size: 11, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(theme.dim)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 

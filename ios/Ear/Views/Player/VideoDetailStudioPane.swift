@@ -23,7 +23,6 @@ struct VideoDetailStudioPane: View {
     let revealedWords: Set<String>
     let selectedWord: SelectedWord?
     let studyState: VideoStudyState
-    @Binding var inspectorCollapsed: Bool
     let theme: EarTheme
     let copy: AppCopy
 
@@ -110,7 +109,7 @@ struct VideoDetailStudioPane: View {
     }
 
     /// Landscape 2-column split (9:16 portrait video):
-    /// Left: Full-height Video placeholder | Right: Inspector (top) + Transcript Stream (bottom).
+    /// Left: Full-height Video placeholder | Right: Transcript Stream (top) + Inspector (bottom).
     private var side916Layout: some View {
         HStack(spacing: 0) {
             Color.clear
@@ -120,18 +119,31 @@ struct VideoDetailStudioPane: View {
             Rectangle().fill(theme.line).frame(width: 0.5)
 
             VStack(spacing: 0) {
-                if let cur = currentSentence {
-                    ScrollView {
-                        inspectorView(sentence: cur, isDualStudio: true)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(maxHeight: layout.rightInspectorMaxHeight)
-
-                    Rectangle().fill(theme.line).frame(height: 0.5)
-                }
-
-                transcriptOrEmpty
+                transcriptOrEmpty(bottomInset: currentSentence == nil ? safeAreaInsets.bottom : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if let cur = currentSentence {
+                    Rectangle().fill(theme.line).frame(height: 0.5)
+
+                    ViewThatFits(in: .vertical) {
+                        inspectorView(
+                            sentence: cur,
+                            isDualStudio: true,
+                            pinnedToBottom: true
+                        )
+                        .frame(maxWidth: .infinity)
+
+                        ScrollView {
+                            inspectorView(
+                                sentence: cur,
+                                isDualStudio: true,
+                                pinnedToBottom: true
+                            )
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(maxHeight: layout.rightInspectorMaxHeight)
+                    }
+                }
             }
             .padding(.top, safeAreaInsets.top)
             .frame(width: max(0, layout.subtitleWidth - 0.5), height: containerSize.height)
@@ -176,7 +188,7 @@ struct VideoDetailStudioPane: View {
         .frame(width: containerSize.width, height: containerSize.height, alignment: .topLeading)
     }
 
-    /// Vertical flow: Video placeholder -> Resize Handle -> Inspector -> Transcript.
+    /// Vertical flow: Video placeholder -> Resize Handle -> Transcript -> Bottom-fixed Inspector.
     private var stackedVerticalLayout: some View {
         VStack(spacing: 0) {
             Color.clear
@@ -188,16 +200,20 @@ struct VideoDetailStudioPane: View {
             }
 
             if let cur = currentSentence {
-                inspectorView(sentence: cur, isDualStudio: layout.isDualStudio)
-                    .background(theme.ground)
-                    .overlay(alignment: .bottom) {
-                        if layout.isDualStudio {
-                            Rectangle().fill(theme.line).frame(height: 0.5)
-                        }
-                    }
-
-                transcriptStream
+                transcriptStream(bottomInset: 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                inspectorView(
+                    sentence: cur,
+                    isDualStudio: layout.isDualStudio,
+                    pinnedToBottom: true
+                )
+                .background(theme.ground)
+                .overlay(alignment: .top) {
+                    if layout.isDualStudio {
+                        Rectangle().fill(theme.line).frame(height: 0.5)
+                    }
+                }
             } else {
                 NoCaptionsUpNextView(
                     item: item,
@@ -299,6 +315,11 @@ struct VideoDetailStudioPane: View {
 
     @ViewBuilder
     private var transcriptOrEmpty: some View {
+        transcriptOrEmpty(bottomInset: safeAreaInsets.bottom)
+    }
+
+    @ViewBuilder
+    private func transcriptOrEmpty(bottomInset: CGFloat) -> some View {
         if sentences.isEmpty {
             NoCaptionsUpNextView(
                 item: item,
@@ -310,11 +331,15 @@ struct VideoDetailStudioPane: View {
                 onSelectVideo: onSelectVideo
             )
         } else {
-            transcriptStream
+            transcriptStream(bottomInset: bottomInset)
         }
     }
 
-    private func inspectorView(sentence cur: Sentence, isDualStudio: Bool) -> some View {
+    private func inspectorView(
+        sentence cur: Sentence,
+        isDualStudio: Bool,
+        pinnedToBottom: Bool = false
+    ) -> some View {
         let isMasked = maskAll && !revealedIndices.contains(cur.index)
         return ActiveSentenceInspectorView(
             sentence: cur,
@@ -328,10 +353,11 @@ struct VideoDetailStudioPane: View {
             isBookmarked: studyState.bookmarkedIndices.contains(cur.index),
             isWordStarred: { studyState.isWordStarred($0) },
             noteText: studyState.notes[cur.index] ?? "",
-            isCollapsed: $inspectorCollapsed,
             isDualStudio: isDualStudio,
             inlineNoteEditing: isDualStudio,
             isCompactHeight: layout.isCompactHeight,
+            pinnedToBottom: pinnedToBottom,
+            bottomInset: pinnedToBottom ? safeAreaInsets.bottom : 0,
             theme: theme,
             copy: copy,
             onWordPress: { tokenIdx, raw in
@@ -350,7 +376,7 @@ struct VideoDetailStudioPane: View {
         )
     }
 
-    private var transcriptStream: some View {
+    private func transcriptStream(bottomInset: CGFloat) -> some View {
         TranscriptStreamView(
             sentences: sentences,
             activeIndex: activeIndex,
@@ -358,7 +384,7 @@ struct VideoDetailStudioPane: View {
             revealedIndices: revealedIndices,
             bookmarkedIndices: studyState.bookmarkedIndices,
             notes: studyState.notes,
-            bottomInset: safeAreaInsets.bottom,
+            bottomInset: bottomInset,
             theme: theme,
             copy: copy,
             onPlaySentence: onPlaySentence,
