@@ -41,11 +41,16 @@ extension VideoStageView {
     /// Sets the controls state explicitly instead of toggling, so a duplicate or late tap
     /// can never flip the overlay back to the state the user just left.
     func handleStageTap() {
-        guard !isMoreMenuOpen else { return }
-        let wasVisible = controlsVisible
         PlayerGestureLog.logger.debug(
-            "stage tap: controlsVisible=\(wasVisible) showOverlay=\(self.showOverlay) playing=\(self.isPlaying) fullscreen=\(self.isFullscreen)"
+            "stage tap: controlsVisible=\(self.controlsVisible) showOverlay=\(self.showOverlay) menuOpen=\(self.isMoreMenuOpen) boosted=\(self.isBoosted2x) blockerFocused=\(self.blockerFocused) morph=\(Double(self.morphProgress)) chromeOpacity=\(self.chromeOpacity) playing=\(self.isPlaying) fullscreen=\(self.isFullscreen)"
         )
+        if isMoreMenuOpen {
+            // The tap that dismisses the menu may leak through, so swallow it. But a missed
+            // `willEndFor` must not leave the flag stuck and block every later tap and auto-hide.
+            isMoreMenuOpen = false
+            return
+        }
+        let wasVisible = controlsVisible
         if wasVisible {
             hideTask?.cancel()
             controlsVisible = false

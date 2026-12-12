@@ -46,9 +46,6 @@ struct VideoDetailView: View {
     private var showSubtitles: Bool { engine.settings.showSubtitles }
     private var showFullscreenSubtitles: Bool { engine.settings.showFullscreenSubtitles }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
-    private var upNextItems: [MirrorItemView] {
-        engine.library.filter { $0.videoId != videoId && $0.status == .ready }
-    }
     private var isPortraitVideo: Bool { PlayerLayoutMath.isPortraitMedia(item?.mediaAspect) }
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
@@ -155,40 +152,18 @@ struct VideoDetailView: View {
                 .offset(x: -cardOrigin.x, y: -cardOrigin.y)
 
                 if !isFullscreen && showSubtitles && studioMounted {
-                    VideoDetailStudioPane(
+                    VideoDetailStudioPaneHost(
+                        videoId: videoId,
+                        session: session,
+                        engine: engine,
                         layout: layout,
                         safeAreaInsets: safeAreaInsets,
                         containerSize: CGSize(width: safeW, height: fullH),
-                        item: item,
-                        upNextItems: upNextItems,
-                        engine: engine,
-                        mediaAspect: item?.mediaAspect,
-                        currentSentence: session.currentSentence,
-                        currentTokens: session.activeTokens,
-                        sentences: session.sentences,
-                        activeIndex: session.activeIndex,
-                        playbackTime: session.playbackTime,
-                        isPlaying: session.isPlaying,
-                        maskAll: session.maskAll,
-                        revealedIndices: session.revealedIndices,
-                        revealedWords: session.revealedWords,
-                        selectedWord: session.selectedWord,
-                        studyState: session.studyState,
                         inspectorCollapsed: $inspectorCollapsed,
                         theme: theme,
                         copy: copy,
-                        onWordPress: { cur, tokenIdx, raw, isMasked in
-                            session.handleWordPress(sentence: cur, tokenIdx: tokenIdx, raw: raw, sentenceMasked: isMasked)
-                        },
-                        onClearWord: { session.selectedWord = nil },
-                        onStarWord: { session.toggleStarWord($0) },
-                        onToggleBookmark: { session.toggleBookmark($0) },
-                        onToggleReveal: { session.toggleRevealSentence($0) },
-                        onRepeatSentence: { session.repeatCurrent() },
                         onCopySentence: { copySentence($0) },
-                        onPlaySentence: { session.playSentence($0) },
                         onOpenNote: { noteSheetSentence = $0 },
-                        onNoteChange: { idx, updated in session.updateNote(for: idx, text: updated) },
                         onNoteFocusChange: { isEditingInlineNote = $0 },
                         onOpenRawSubtitles: { rawSubsPresented = true },
                         onResizeStageChanged: { proposed in
