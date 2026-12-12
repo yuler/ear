@@ -94,7 +94,7 @@ struct VideoStageBottomBar: View {
 
                 if !isAudioOnly {
                     barButton(
-                        icon: blockerEnabled ? "rectangle.bottomhalf.inset.filled" : "rectangle.dashed",
+                        icon: "checkerboard.rectangle",
                         active: blockerEnabled,
                         size: btnHeight,
                         corner: corner,
