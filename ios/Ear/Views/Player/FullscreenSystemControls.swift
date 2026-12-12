@@ -57,6 +57,9 @@ struct HiddenSystemVolumeView: UIViewRepresentable {
 enum FullscreenDeviceController {
     static var supportedOrientationMask: UIInterfaceOrientationMask = defaultOrientationMask
 
+    /// Slightly longer than the system rotation (~0.4s) so the lock lands after the rotation settles.
+    private static let landscapeLockDelay: TimeInterval = 0.5
+
     private static var defaultOrientationMask: UIInterfaceOrientationMask {
         UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
     }
@@ -76,17 +79,28 @@ enum FullscreenDeviceController {
         activeWindowScene()?.screen.brightness = CGFloat(min(1, max(0, value)))
     }
 
+    /// Bumped on every request so a deferred landscape lock from an earlier enter is dropped.
+    private static var lockGeneration = 0
+
     static func requestOrientation(enteringFullscreen: Bool, isPortraitVideo: Bool) {
         guard let scene = activeWindowScene() else { return }
+        lockGeneration += 1
         if enteringFullscreen {
             guard !isPortraitVideo else { return }
-            supportedOrientationMask = .landscape
-            notifyOrientationUpdate(in: scene)
             let target: UIInterfaceOrientationMask = scene.interfaceOrientation == .landscapeLeft
                 ? .landscapeLeft
                 : .landscapeRight
+            // Rotate first while the default mask still allows portrait, so UIKit runs the animated
+            // geometry update (same path as exiting). Locking to `.landscape` first made the current
+            // portrait orientation unsupported, and UIKit snapped to landscape without the rotation.
             let prefs = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: target)
             scene.requestGeometryUpdate(prefs) { _ in }
+            let gen = lockGeneration
+            DispatchQueue.main.asyncAfter(deadline: .now() + landscapeLockDelay) {
+                guard gen == lockGeneration, let scene = activeWindowScene() else { return }
+                supportedOrientationMask = .landscape
+                notifyOrientationUpdate(in: scene)
+            }
         } else {
             supportedOrientationMask = defaultOrientationMask
             notifyOrientationUpdate(in: scene)
@@ -99,6 +113,7 @@ enum FullscreenDeviceController {
 
     static func releaseOrientationLock() {
         guard let scene = activeWindowScene() else { return }
+        lockGeneration += 1
         guard supportedOrientationMask != defaultOrientationMask else { return }
         supportedOrientationMask = defaultOrientationMask
         notifyOrientationUpdate(in: scene)
