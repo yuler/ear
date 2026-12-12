@@ -8,11 +8,23 @@ public enum CaptionPositionSurface: String, Sendable {
     case fullscreen
 }
 
-/// Pure math for the vertically draggable CC caption over the video stage.
-/// Positions are stored as the caption's center Y divided by the stage height.
+/// Normalized 2D center position of the CC caption over the video stage (0...1 on each axis).
+public struct CaptionPosition: Equatable, Sendable {
+    public var xFraction: Double
+    public var yFraction: Double
+
+    public init(xFraction: Double, yFraction: Double) {
+        self.xFraction = min(max(xFraction, 0), 1)
+        self.yFraction = min(max(yFraction, 0), 1)
+    }
+}
+
+/// Pure math and persistence for the 2D draggable CC caption and its font scale.
 public enum CaptionPositionMath {
-    /// Gap kept between the caption and the stage edges or the bottom control bar.
+    /// Gap kept between the caption and the stage safe edges.
     public static let margin: CGFloat = 8
+
+    public static let defaultXFraction: Double = 0.5
 
     public static func defaultFraction(for surface: CaptionPositionSurface) -> Double {
         switch surface {
@@ -21,7 +33,11 @@ public enum CaptionPositionMath {
         }
     }
 
-    /// Clamps a caption center Y so the whole caption stays inside the stage's safe band.
+    public static func defaultPosition(for surface: CaptionPositionSurface) -> CaptionPosition {
+        CaptionPosition(xFraction: defaultXFraction, yFraction: defaultFraction(for: surface))
+    }
+
+    /// Clamps a caption center Y so the whole caption stays inside the stage's vertical safe band.
     public static func clampedCenterY(
         _ centerY: CGFloat,
         stageHeight: CGFloat,
@@ -35,51 +51,168 @@ public enum CaptionPositionMath {
         return min(max(centerY, minY), maxY)
     }
 
-    /// Center Y for a stored fraction, clamped to the safe band.
-    public static func centerY(
-        fraction: Double,
-        stageHeight: CGFloat,
-        captionHeight: CGFloat,
-        topInset: CGFloat,
-        bottomInset: CGFloat
+    /// Clamps a caption center X so the whole caption stays inside the stage's horizontal safe band.
+    /// If the caption is wider than the available safe width, centers it horizontally.
+    public static func clampedCenterX(
+        _ centerX: CGFloat,
+        stageWidth: CGFloat,
+        captionWidth: CGFloat,
+        leadingInset: CGFloat,
+        trailingInset: CGFloat
     ) -> CGFloat {
-        clampedCenterY(
-            CGFloat(fraction) * stageHeight,
-            stageHeight: stageHeight,
-            captionHeight: captionHeight,
-            topInset: topInset,
-            bottomInset: bottomInset
+        let safeLeft = max(0, leadingInset) + margin
+        let safeRight = stageWidth - max(0, trailingInset) - margin
+        let half = max(0, captionWidth) / 2
+        let minX = safeLeft + half
+        let maxX = safeRight - half
+        guard minX <= maxX else {
+            return (safeLeft + safeRight) / 2
+        }
+        return min(max(centerX, minX), maxX)
+    }
+
+    /// Clamps a 2D caption center point inside the stage's safe band.
+    public static func clampedCenter(
+        _ point: CGPoint,
+        stageSize: CGSize,
+        captionSize: CGSize,
+        topInset: CGFloat,
+        bottomInset: CGFloat,
+        leadingInset: CGFloat,
+        trailingInset: CGFloat
+    ) -> CGPoint {
+        CGPoint(
+            x: clampedCenterX(
+                point.x,
+                stageWidth: stageSize.width,
+                captionWidth: captionSize.width,
+                leadingInset: leadingInset,
+                trailingInset: trailingInset
+            ),
+            y: clampedCenterY(
+                point.y,
+                stageHeight: stageSize.height,
+                captionHeight: captionSize.height,
+                topInset: topInset,
+                bottomInset: bottomInset
+            )
         )
     }
 
-    /// Fraction to store for a dropped caption center Y.
-    public static func fraction(forCenterY centerY: CGFloat, stageHeight: CGFloat) -> Double {
-        guard stageHeight > 0 else { return 0.5 }
-        return Double(min(max(centerY / stageHeight, 0), 1))
+    /// Center point for a stored 2D position, clamped to the safe band.
+    public static func center(
+        for position: CaptionPosition,
+        stageSize: CGSize,
+        captionSize: CGSize,
+        topInset: CGFloat,
+        bottomInset: CGFloat,
+        leadingInset: CGFloat,
+        trailingInset: CGFloat
+    ) -> CGPoint {
+        clampedCenter(
+            CGPoint(
+                x: CGFloat(position.xFraction) * stageSize.width,
+                y: CGFloat(position.yFraction) * stageSize.height
+            ),
+            stageSize: stageSize,
+            captionSize: captionSize,
+            topInset: topInset,
+            bottomInset: bottomInset,
+            leadingInset: leadingInset,
+            trailingInset: trailingInset
+        )
     }
 
-    /// Moves the caption up only when it would overlap a visible bottom bar whose top edge is `barTopY`.
-    public static func centerYAvoidingBar(
-        _ centerY: CGFloat,
-        captionHeight: CGFloat,
-        barTopY: CGFloat?
-    ) -> CGFloat {
-        guard let barTopY, barTopY > 0 else { return centerY }
-        let limit = barTopY - margin - max(0, captionHeight) / 2
-        return min(centerY, limit)
+    /// Normalized 2D position to store for a dropped caption center.
+    public static func position(forCenter center: CGPoint, stageSize: CGSize) -> CaptionPosition {
+        let xFrac = stageSize.width > 0 ? Double(min(max(center.x / stageSize.width, 0), 1)) : defaultXFraction
+        let yFrac = stageSize.height > 0 ? Double(min(max(center.y / stageSize.height, 0), 1)) : 0.5
+        return CaptionPosition(xFraction: xFrac, yFraction: yFrac)
     }
 
-    private static func storageKey(_ surface: CaptionPositionSurface) -> String {
+    private static func yStorageKey(_ surface: CaptionPositionSurface) -> String {
         "ear.captionPosition.\(surface.rawValue)"
     }
 
-    public static func load(_ surface: CaptionPositionSurface, defaults: UserDefaults = .standard) -> Double {
-        guard defaults.object(forKey: storageKey(surface)) != nil else { return defaultFraction(for: surface) }
-        let value = defaults.double(forKey: storageKey(surface))
-        return value.isFinite ? min(max(value, 0), 1) : defaultFraction(for: surface)
+    private static func xStorageKey(_ surface: CaptionPositionSurface) -> String {
+        "ear.captionPositionX.\(surface.rawValue)"
     }
 
-    public static func save(_ fraction: Double, for surface: CaptionPositionSurface, defaults: UserDefaults = .standard) {
-        defaults.set(min(max(fraction, 0), 1), forKey: storageKey(surface))
+    public static func loadPosition(
+        _ surface: CaptionPositionSurface,
+        defaults: UserDefaults = .standard
+    ) -> CaptionPosition {
+        let yKey = yStorageKey(surface)
+        let xKey = xStorageKey(surface)
+
+        let y: Double = {
+            guard defaults.object(forKey: yKey) != nil else { return defaultFraction(for: surface) }
+            let val = defaults.double(forKey: yKey)
+            return val.isFinite ? min(max(val, 0), 1) : defaultFraction(for: surface)
+        }()
+
+        let x: Double = {
+            guard defaults.object(forKey: xKey) != nil else { return defaultXFraction }
+            let val = defaults.double(forKey: xKey)
+            return val.isFinite ? min(max(val, 0), 1) : defaultXFraction
+        }()
+
+        return CaptionPosition(xFraction: x, yFraction: y)
+    }
+
+    public static func savePosition(
+        _ position: CaptionPosition,
+        for surface: CaptionPositionSurface,
+        defaults: UserDefaults = .standard
+    ) {
+        defaults.set(min(max(position.xFraction, 0), 1), forKey: xStorageKey(surface))
+        defaults.set(min(max(position.yFraction, 0), 1), forKey: yStorageKey(surface))
+    }
+
+    @discardableResult
+    public static func resetPosition(
+        for surface: CaptionPositionSurface,
+        defaults: UserDefaults = .standard
+    ) -> CaptionPosition {
+        let fallback = defaultPosition(for: surface)
+        savePosition(fallback, for: surface, defaults: defaults)
+        return fallback
+    }
+}
+
+/// Persisted font scale for video stage CC captions (`0.7`...`1.6`, step `0.1`).
+public enum CaptionFontScale {
+    public static let minScale: Double = 0.7
+    public static let maxScale: Double = 1.6
+    public static let step: Double = 0.1
+    public static let defaultScale: Double = 1.0
+
+    private static let storageKey = "ear.captionFontScale"
+
+    public static func clamp(_ value: Double) -> Double {
+        guard value.isFinite else { return defaultScale }
+        let stepped = (value / step).rounded() * step
+        return min(max((stepped * 100).rounded() / 100, minScale), maxScale)
+    }
+
+    public static func stepped(_ current: Double, delta: Double) -> Double {
+        clamp(current + delta)
+    }
+
+    public static func fontSize(scale: Double, isRegularWidth: Bool) -> CGFloat {
+        let base: Double = isRegularWidth ? 20.0 : 17.0
+        return CGFloat((base * clamp(scale)).rounded())
+    }
+
+    public static func load(defaults: UserDefaults = .standard) -> Double {
+        guard defaults.object(forKey: storageKey) != nil else { return defaultScale }
+        return clamp(defaults.double(forKey: storageKey))
+    }
+
+    @discardableResult
+    public static func save(_ value: Double, defaults: UserDefaults = .standard) -> Double {
+        let clamped = clamp(value)
+        defaults.set(clamped, forKey: storageKey)
+        return clamped
     }
 }

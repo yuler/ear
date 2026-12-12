@@ -2,43 +2,115 @@ import XCTest
 @testable import Ear
 
 final class CaptionPositionMathTests: XCTestCase {
-    func testCenterYClampsInsideSafeBand() {
-        // Stage 400pt tall, caption 40pt, insets 20 top / 30 bottom, margin 8.
-        let top = CaptionPositionMath.centerY(fraction: 0, stageHeight: 400, captionHeight: 40, topInset: 20, bottomInset: 30)
-        XCTAssertEqual(top, 20 + 8 + 20)
-        let bottom = CaptionPositionMath.centerY(fraction: 1, stageHeight: 400, captionHeight: 40, topInset: 20, bottomInset: 30)
-        XCTAssertEqual(bottom, 400 - 30 - 8 - 20)
-        let middle = CaptionPositionMath.centerY(fraction: 0.5, stageHeight: 400, captionHeight: 40, topInset: 20, bottomInset: 30)
-        XCTAssertEqual(middle, 200)
+    func testCenterClampsInside2DSafeBand() {
+        let stage = CGSize(width: 600, height: 400)
+        let caption = CGSize(width: 200, height: 40)
+
+        let topLeft = CaptionPositionMath.center(
+            for: CaptionPosition(xFraction: 0, yFraction: 0),
+            stageSize: stage,
+            captionSize: caption,
+            topInset: 20,
+            bottomInset: 30,
+            leadingInset: 16,
+            trailingInset: 16
+        )
+        XCTAssertEqual(topLeft.x, 16 + 8 + 100)
+        XCTAssertEqual(topLeft.y, 20 + 8 + 20)
+
+        let bottomRight = CaptionPositionMath.center(
+            for: CaptionPosition(xFraction: 1, yFraction: 1),
+            stageSize: stage,
+            captionSize: caption,
+            topInset: 20,
+            bottomInset: 30,
+            leadingInset: 16,
+            trailingInset: 16
+        )
+        XCTAssertEqual(bottomRight.x, 600 - 16 - 8 - 100)
+        XCTAssertEqual(bottomRight.y, 400 - 30 - 8 - 20)
     }
 
-    func testCaptionTallerThanBandPinsToTop() {
-        let y = CaptionPositionMath.clampedCenterY(500, stageHeight: 100, captionHeight: 200, topInset: 0, bottomInset: 0)
+    func testOversizedCaptionCentersHorizontallyAndPinsTopVertically() {
+        let x = CaptionPositionMath.clampedCenterX(
+            10,
+            stageWidth: 300,
+            captionWidth: 340,
+            leadingInset: 0,
+            trailingInset: 0
+        )
+        XCTAssertEqual(x, 150)
+
+        let y = CaptionPositionMath.clampedCenterY(
+            500,
+            stageHeight: 100,
+            captionHeight: 200,
+            topInset: 0,
+            bottomInset: 0
+        )
         XCTAssertEqual(y, 8 + 100)
     }
 
-    func testAvoidingBarMovesUpOnlyWhenOverlapping() {
-        // Bar top at 300: caption (40pt) bottom must stay at or above 292, so center at most 272.
-        XCTAssertEqual(CaptionPositionMath.centerYAvoidingBar(290, captionHeight: 40, barTopY: 300), 272)
-        XCTAssertEqual(CaptionPositionMath.centerYAvoidingBar(200, captionHeight: 40, barTopY: 300), 200)
-        XCTAssertEqual(CaptionPositionMath.centerYAvoidingBar(290, captionHeight: 40, barTopY: nil), 290)
+    func testPositionRoundTripAndClamp() {
+        let pos = CaptionPositionMath.position(
+            forCenter: CGPoint(x: 150, y: 100),
+            stageSize: CGSize(width: 600, height: 400)
+        )
+        XCTAssertEqual(pos, CaptionPosition(xFraction: 0.25, yFraction: 0.25))
+
+        let clamped = CaptionPositionMath.position(
+            forCenter: CGPoint(x: 900, y: -50),
+            stageSize: CGSize(width: 600, height: 400)
+        )
+        XCTAssertEqual(clamped, CaptionPosition(xFraction: 1, yFraction: 0))
+
+        let zeroStage = CaptionPositionMath.position(forCenter: CGPoint(x: 10, y: 10), stageSize: .zero)
+        XCTAssertEqual(zeroStage, CaptionPosition(xFraction: 0.5, yFraction: 0.5))
     }
 
-    func testFractionRoundTripAndClamp() {
-        XCTAssertEqual(CaptionPositionMath.fraction(forCenterY: 100, stageHeight: 400), 0.25)
-        XCTAssertEqual(CaptionPositionMath.fraction(forCenterY: 900, stageHeight: 400), 1)
-        XCTAssertEqual(CaptionPositionMath.fraction(forCenterY: 10, stageHeight: 0), 0.5)
+    func testLoadSaveResetPositionIsPerSurface() throws {
+        let suite = "CaptionPositionMathTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertEqual(
+            CaptionPositionMath.loadPosition(.inline, defaults: defaults),
+            CaptionPositionMath.defaultPosition(for: .inline)
+        )
+
+        let custom = CaptionPosition(xFraction: 0.25, yFraction: 0.3)
+        CaptionPositionMath.savePosition(custom, for: .fullscreen, defaults: defaults)
+        XCTAssertEqual(CaptionPositionMath.loadPosition(.fullscreen, defaults: defaults), custom)
+        XCTAssertEqual(
+            CaptionPositionMath.loadPosition(.inline, defaults: defaults),
+            CaptionPositionMath.defaultPosition(for: .inline)
+        )
+
+        let reset = CaptionPositionMath.resetPosition(for: .fullscreen, defaults: defaults)
+        XCTAssertEqual(reset, CaptionPositionMath.defaultPosition(for: .fullscreen))
+        XCTAssertEqual(
+            CaptionPositionMath.loadPosition(.fullscreen, defaults: defaults),
+            CaptionPositionMath.defaultPosition(for: .fullscreen)
+        )
     }
 
-    func testLoadSaveIsPerSurface() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "CaptionPositionMathTests"))
-        defaults.removePersistentDomain(forName: "CaptionPositionMathTests")
-        XCTAssertEqual(CaptionPositionMath.load(.inline, defaults: defaults), CaptionPositionMath.defaultFraction(for: .inline))
+    func testCaptionFontScaleClampsStepsAndPersists() throws {
+        let suite = "CaptionFontScaleTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
 
-        CaptionPositionMath.save(0.3, for: .fullscreen, defaults: defaults)
-        XCTAssertEqual(CaptionPositionMath.load(.fullscreen, defaults: defaults), 0.3)
-        XCTAssertEqual(CaptionPositionMath.load(.inline, defaults: defaults), CaptionPositionMath.defaultFraction(for: .inline))
-        defaults.removePersistentDomain(forName: "CaptionPositionMathTests")
+        XCTAssertEqual(CaptionFontScale.load(defaults: defaults), 1.0)
+        XCTAssertEqual(CaptionFontScale.stepped(1.0, delta: CaptionFontScale.step), 1.1)
+        XCTAssertEqual(CaptionFontScale.stepped(0.7, delta: -CaptionFontScale.step), 0.7)
+        XCTAssertEqual(CaptionFontScale.stepped(1.6, delta: CaptionFontScale.step), 1.6)
+        XCTAssertEqual(CaptionFontScale.fontSize(scale: 1.0, isRegularWidth: false), 17)
+        XCTAssertEqual(CaptionFontScale.fontSize(scale: 1.0, isRegularWidth: true), 20)
+
+        let saved = CaptionFontScale.save(1.3, defaults: defaults)
+        XCTAssertEqual(saved, 1.3)
+        XCTAssertEqual(CaptionFontScale.load(defaults: defaults), 1.3)
     }
 
     func testVideoCaptionsSettingReadsPreSplitKey() throws {

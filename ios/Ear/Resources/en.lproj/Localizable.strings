@@ -180,3 +180,7 @@
 "transcript" = "Transcript";
 "show_transcript" = "Show Transcript";
 "hide_transcript" = "Hide Transcript";
+"decrease_caption_size" = "Smaller captions";
+"increase_caption_size" = "Larger captions";
+"reset_caption" = "Reset captions";
+"caption_placeholder" = "Caption preview";
