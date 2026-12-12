@@ -12,6 +12,8 @@ struct VideoStageView: View {
     let mediaLoadFailed: Bool
     let isPlaying: Bool
     let isMuted: Bool
+    let isExternalPlaybackActive: Bool
+    let externalPlaybackDeviceName: String?
     let isBoosted2x: Bool
     let maskAll: Bool
     let sentencePause: Bool
@@ -136,6 +138,15 @@ struct VideoStageView: View {
                     thumbURL: thumbURL,
                     remoteThumbnailURL: item?.thumbnailUrl,
                     audioBadgeText: copy.audioBadge
+                )
+                .allowsHitTesting(false)
+            } else if isExternalPlaybackActive {
+                AirPlayStageCard(
+                    thumbURL: thumbURL,
+                    remoteThumbnailURL: item?.thumbnailUrl,
+                    deviceName: externalPlaybackDeviceName,
+                    brandColor: theme.brand,
+                    copy: copy
                 )
                 .allowsHitTesting(false)
             }
@@ -304,6 +315,7 @@ struct VideoStageView: View {
                         blockerEnabled: blockerEnabled,
                         isAudioOnly: isAudioOnly,
                         hasMedia: mediaURL != nil,
+                        isExternalPlaybackActive: isExternalPlaybackActive,
                         isFullscreen: isFullscreen,
                         isCompactStage: isCompactStage,
                         bottomInset: bottomInset,

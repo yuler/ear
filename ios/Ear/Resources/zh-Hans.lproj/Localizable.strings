@@ -177,3 +177,5 @@
 "resize_video_handle" = "调节视频高度";
 "up_next" = "接下来播放";
 "up_next_empty" = "库中暂无其他已就绪视频";
+"airplay" = "隔空播放到电视";
+"airplaying_to" = "正在通过隔空播放投屏到 %@";

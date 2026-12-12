@@ -177,3 +177,5 @@
 "resize_video_handle" = "Resize Video Height";
 "up_next" = "Up Next";
 "up_next_empty" = "No other ready videos in your library";
+"airplay" = "AirPlay to TV";
+"airplaying_to" = "Playing on %@ via AirPlay";

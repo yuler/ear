@@ -39,6 +39,10 @@ pub enum Commands {
     #[command(after_help = "Examples:\n  ear serve\n  ear serve --port 32783 --name \"My Mac\"")]
     Serve(ServeArgs),
 
+    /// Discover DLNA TVs and cast local videos over LAN
+    #[command(after_help = "Examples:\n  ear cast\n  ear cast --json")]
+    Cast(CastArgs),
+
     /// Check local dependencies (ffmpeg, yt-dlp, curl, and environment health)
     #[command(alias = "check", after_help = "Examples:\n  ear doctor\n  ear doctor --preflight --json")]
     Doctor(DoctorArgs),
@@ -244,6 +248,21 @@ pub struct ServeArgs {
     /// Override the pairing state file path
     #[arg(long)]
     pub state_file: Option<PathBuf>,
+
+    /// Read newline-delimited JSON control commands from stdin (internal client flag)
+    #[arg(long, hide = true)]
+    pub control_stdin: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CastArgs {
+    /// Explicit LAN IP / host to advertise to DLNA TVs
+    #[arg(long)]
+    pub host: Option<String>,
+
+    /// SSDP discovery timeout in milliseconds (when not using --control-stdin)
+    #[arg(long, default_value_t = 2500)]
+    pub timeout_ms: u64,
 
     /// Read newline-delimited JSON control commands from stdin (internal client flag)
     #[arg(long, hide = true)]

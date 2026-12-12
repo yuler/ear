@@ -1,3 +1,4 @@
+// AirPlay external playback observers: PlayerSession+AirPlay.swift
 import AVFoundation
 import Foundation
 import Observation
@@ -18,6 +19,8 @@ final class PlayerSession {
 
     private(set) var isPlaying = false
     private(set) var isMuted = false
+    var isExternalPlaybackActive = false
+    var externalPlaybackDeviceName: String?
     private(set) var rate: PlaybackRate = .x1_0
     private(set) var isBoosted2x = false
     private(set) var durationSec: Double = 0
@@ -45,6 +48,8 @@ final class PlayerSession {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
+    @ObservationIgnored var externalPlaybackObservation: NSKeyValueObservation?
+    @ObservationIgnored var routeChangeObserver: NSObjectProtocol?
     @ObservationIgnored private var loadGeneration: Int = 0
 
     var showMiniPlayer: Bool {
@@ -68,6 +73,7 @@ final class PlayerSession {
 
     init() {
         installTimeControlObserver()
+        configureAirPlayPlayback()
     }
 
     // MARK: - Lifecycle

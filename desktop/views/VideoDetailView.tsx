@@ -32,6 +32,8 @@ import {
   type PlayerLayoutMode,
 } from "./playerLayout";
 import { RawSubtitlesModal } from "./RawSubtitlesModal";
+import { CastDevicePopover, CastStageCard } from "./CastOverlay";
+import { createCastBridge } from "./castController";
 import { computeSentenceWindow } from "./sentenceWindow";
 import { SubtitleStudio } from "./SubtitleStudio";
 import { VideoDetailHeader } from "./VideoDetailHeader";
@@ -193,7 +195,8 @@ export function VideoDetailView(props: VideoDetailViewProps) {
   };
 
   const rawSubtitlesOpen = signal(false);
-  const playerDisabled = () => Boolean(props.disabled?.()) || rawSubtitlesOpen();
+  const playerDisabled = () =>
+    Boolean(props.disabled?.()) || rawSubtitlesOpen() || cast.pickerOpen();
 
   const ctl = createPlayerController({
     entry,
@@ -202,11 +205,19 @@ export function VideoDetailView(props: VideoDetailViewProps) {
     onSeekBy: (delta) => stage.triggerSeekBurstHud(delta),
   });
 
+  const cast = createCastBridge({ entry, audioOnly, ctl });
+
   const stage = createStageInteraction({
     getWidth: () => layout().videoWidth,
     onRevealControls: revealControls,
-    onTogglePlay: ctl.togglePlay,
-    onSeekBy: ctl.seekBy,
+    onTogglePlay: cast.togglePlay,
+    onSeekBy: (delta) => {
+      if (cast.isCasting()) {
+        cast.seek(Math.max(0, ctl.currentTimeSec() + delta));
+      } else {
+        ctl.seekBy(delta);
+      }
+    },
     onToggleSubtitles: ctl.toggleSubtitles,
   });
 
@@ -249,6 +260,7 @@ export function VideoDetailView(props: VideoDetailViewProps) {
 
   const shown = () => phase() === "settled" || phase() === "entering";
   const controlsVisible = () =>
+    cast.isCasting() ||
     shouldShowPlayerControls(ctl.paused(), videoHovered() || controlsHovered());
 
   const videoBox = (
@@ -327,25 +339,35 @@ export function VideoDetailView(props: VideoDetailViewProps) {
           class="pointer-events-none absolute inset-0 h-full w-full object-contain"
         />
       </If>
-      {/* Single-click video surface to play/pause; double-click left/right to seek ±10s, center to toggle subtitles */}
-      <View
-        onPress={stage.handlePress}
-        class="absolute inset-0 cursor-pointer"
-        accessibilityLabel={ctl.paused() ? m().play : m().pause}
-      />
-      <VideoStageCenterControls
-        paused={ctl.paused}
-        hasSentences={() => ctl.sentences().length > 0}
-        visible={controlsVisible}
-        language={language}
-        onPrevSentence={ctl.prevSentence}
-        onTogglePlay={ctl.togglePlay}
-        onNextSentence={ctl.nextSentence}
-        onControlsMouseEnter={onControlsMouseEnter}
-        onControlsMouseLeave={onControlsMouseLeave}
-      />
+      <If when={cast.isCasting()}>
+        <CastStageCard
+          posterUrl={poster}
+          language={language}
+          onOpenPicker={cast.openPicker}
+          onDisconnect={cast.disconnect}
+        />
+      </If>
+      <If when={!cast.isCasting()}>
+        {/* Single-click video surface to play/pause; double-click left/right to seek ±10s, center to toggle subtitles */}
+        <View
+          onPress={stage.handlePress}
+          class="absolute inset-0 cursor-pointer"
+          accessibilityLabel={ctl.paused() ? m().play : m().pause}
+        />
+        <VideoStageCenterControls
+          paused={cast.paused}
+          hasSentences={() => ctl.sentences().length > 0}
+          visible={controlsVisible}
+          language={language}
+          onPrevSentence={cast.prevSentence}
+          onTogglePlay={cast.togglePlay}
+          onNextSentence={cast.nextSentence}
+          onControlsMouseEnter={onControlsMouseEnter}
+          onControlsMouseLeave={onControlsMouseLeave}
+        />
+      </If>
       <SeekBurstHud burst={stage.seekBurst} />
-      <If when={!audioOnly()}>
+      <If when={!audioOnly() && !cast.isCasting()}>
         <SubtitleBlocker
           videoId={() => entry().videoId}
           enabled={ctl.blockerEnabled}
@@ -354,22 +376,32 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         />
       </If>
       <VideoPlayerControls
-        paused={ctl.paused}
+        paused={cast.paused}
         currentTimeSec={ctl.currentTimeSec}
         durationSec={ctl.durationSec}
-        onSeek={ctl.seek}
+        onSeek={cast.seek}
         sentences={ctl.sentences}
-        onRepeatSentence={ctl.repeatCurrent}
+        onRepeatSentence={() => {
+          if (cast.isCasting()) {
+            const cur = ctl.sentences()[ctl.activeIndex()];
+            if (cur) cast.playSentence(cur);
+          } else {
+            ctl.repeatCurrent();
+          }
+        }}
         rate={ctl.rate}
         onCycleRate={ctl.cycleRate}
-        muted={ctl.muted}
-        onToggleMute={ctl.toggleMute}
+        muted={cast.muted}
+        onToggleMute={cast.toggleMute}
         sentencePause={ctl.sentencePause}
         onToggleSentencePause={ctl.toggleSentencePause}
         maskAll={ctl.maskAll}
         onToggleMask={ctl.toggleMask}
         blockerEnabled={audioOnly() ? undefined : ctl.blockerEnabled}
         onToggleBlocker={audioOnly() ? undefined : ctl.toggleBlocker}
+        canCast={cast.canCast}
+        casting={cast.isCasting}
+        onOpenCast={cast.openPicker}
         language={language}
         visible={controlsVisible}
         videoWidth={() => layout().videoWidth}
@@ -424,11 +456,11 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         loading={ctl.loadingSentences}
         activeIndex={ctl.activeIndex}
         currentTimeSec={ctl.currentTimeSec}
-        paused={ctl.paused}
+        paused={cast.paused}
         maskAll={ctl.maskAll}
         isRevealed={(idx) => Boolean(ctl.revealedMap()[idx])}
         onToggleReveal={ctl.toggleReveal}
-        onListen={ctl.playSentence}
+        onListen={cast.playSentence}
         onRepeatSentence={ctl.repeatCurrent}
         onOpenRawSubtitles={() => rawSubtitlesOpen.set(true)}
         side={side}
@@ -545,6 +577,13 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         cues={ctl.rawCues}
         sentences={ctl.sentences}
         language={language}
+      />
+      <CastDevicePopover
+        open={cast.pickerOpen}
+        language={language}
+        onSelectDevice={cast.selectDevice}
+        onDisconnect={cast.disconnect}
+        onClose={cast.closePicker}
       />
     </View>
   );

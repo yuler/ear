@@ -13,6 +13,7 @@ struct VideoStageBottomBar: View {
     let blockerEnabled: Bool
     let isAudioOnly: Bool
     let hasMedia: Bool
+    let isExternalPlaybackActive: Bool
     let isFullscreen: Bool
     let isCompactStage: Bool
     let bottomInset: CGFloat
@@ -103,6 +104,17 @@ struct VideoStageBottomBar: View {
                 }
 
                 if !isAudioOnly && hasMedia {
+                    AirPlayRoutePickerButton(
+                        brandColor: brandColor,
+                        active: isExternalPlaybackActive
+                    )
+                    .frame(width: btnHeight, height: btnHeight)
+                    .background(
+                        .white.opacity(isExternalPlaybackActive ? 0.18 : 0.10),
+                        in: RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    )
+                    .accessibilityLabel(copy.airplay)
+
                     barButton(
                         icon: isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                         active: false,

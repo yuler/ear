@@ -1,4 +1,5 @@
 pub mod captions;
+pub mod cast;
 pub mod completion;
 pub mod discover;
 pub mod doctor;

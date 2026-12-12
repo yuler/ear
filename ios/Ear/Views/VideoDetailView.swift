@@ -196,6 +196,8 @@ struct VideoDetailView: View {
                     mediaLoadFailed: session.mediaLoadFailed,
                     isPlaying: session.isPlaying,
                     isMuted: session.isMuted,
+                    isExternalPlaybackActive: session.isExternalPlaybackActive,
+                    externalPlaybackDeviceName: session.externalPlaybackDeviceName,
                     isBoosted2x: session.isBoosted2x,
                     maskAll: session.maskAll,
                     sentencePause: session.sentencePause,
