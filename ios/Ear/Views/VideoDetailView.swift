@@ -199,6 +199,8 @@ struct VideoDetailView: View {
                     canGoPrevSentence: session.canGoPrevSentence,
                     canGoNextSentence: session.canGoNextSentence,
                     isMuted: session.isMuted,
+                    isExternalPlaybackActive: session.isExternalPlaybackActive,
+                    externalPlaybackDeviceName: session.externalPlaybackDeviceName,
                     isBoosted2x: session.isBoosted2x,
                     maskAll: session.maskAll,
                     sentencePause: session.sentencePause,

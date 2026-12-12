@@ -185,3 +185,5 @@
 "increase_caption_size" = "放大字幕";
 "reset_caption" = "重置字幕";
 "caption_placeholder" = "字幕预览";
+"airplay" = "隔空播放到电视";
+"airplaying_to" = "正在通过隔空播放投屏到 %@";

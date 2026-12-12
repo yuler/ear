@@ -31,6 +31,10 @@ export type VideoPlayerControlsProps = {
   /** Omitted for audio-only entries (nothing to block). */
   blockerEnabled?: () => boolean;
   onToggleBlocker?: () => void;
+  /** Shown only for locally downloaded `.mp4` videos. */
+  canCast?: () => boolean;
+  casting?: () => boolean;
+  onOpenCast?: () => void;
   language: () => EarLocale;
   /** When false (playing & idle), full overlay fades out leaving only the slim blue progress line. */
   visible?: () => boolean;
@@ -235,50 +239,68 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
 
           <View class="shrink-0 flex-row items-center gap-1.5">
             <Button
-              onPress={props.onCycleRate}
+              onPress={() => {
+                if (!props.casting?.()) props.onCycleRate();
+              }}
+              disabled={Boolean(props.casting?.())}
               style={GLASS_INTERACTIVE_STYLE}
-              class={`${GLASS_PILL_CLASS} min-w-10`}
+              class={`${GLASS_PILL_CLASS} min-w-10 ${props.casting?.() ? "opacity-40" : ""}`}
               accessibilityLabel={m().playbackSpeed}
-              tooltip={<AppTooltip label={`${m().playbackSpeed} ([ / ])`} />}
+              tooltip={
+                <AppTooltip
+                  label={
+                    props.casting?.()
+                      ? m().castUnsupportedDlna
+                      : `${m().playbackSpeed} ([ / ])`
+                  }
+                />
+              }
             >
               <Text
                 class={`font-mono text-xs font-semibold tabular-nums ${glassControlTextClass(
-                  props.rate() !== 1,
+                  !props.casting?.() && props.rate() !== 1,
                   "text-white/90",
                 )}`}
               >
-                {props.rate()}x
+                {props.casting?.() ? "1x" : `${props.rate()}x`}
               </Text>
             </Button>
 
             <Button
-              onPress={props.onToggleSentencePause}
+              onPress={() => {
+                if (!props.casting?.()) props.onToggleSentencePause();
+              }}
+              disabled={Boolean(props.casting?.())}
               style={GLASS_INTERACTIVE_STYLE}
-              class={GLASS_PILL_CLASS}
+              class={`${GLASS_PILL_CLASS} ${props.casting?.() ? "opacity-40" : ""}`}
               accessibilityLabel={m().sentencePauseToggle}
               tooltip={
                 <AppTooltip
                   label={
-                    props.sentencePause()
-                      ? m().sentencePauseOn
-                      : m().sentencePauseOff
+                    props.casting?.()
+                      ? m().castUnsupportedDlna
+                      : props.sentencePause()
+                        ? m().sentencePauseOn
+                        : m().sentencePauseOff
                   }
                 />
               }
-              selected={props.sentencePause()}
+              selected={!props.casting?.() && props.sentencePause()}
             >
               <Icon
                 name="sentence-pause"
                 size={14}
-                tone={props.sentencePause() ? "brand" : undefined}
+                tone={!props.casting?.() && props.sentencePause() ? "brand" : undefined}
                 color={
-                  props.sentencePause() ? undefined : "rgba(255, 255, 255, 0.92)"
+                  !props.casting?.() && props.sentencePause()
+                    ? undefined
+                    : "rgba(255, 255, 255, 0.92)"
                 }
               />
               <If when={!density().iconOnlyToggles}>
                 <Text
                   class={`text-xs font-medium ${glassControlTextClass(
-                    props.sentencePause(),
+                    !props.casting?.() && props.sentencePause(),
                   )}`}
                 >
                   {m().sentencePause}
@@ -316,7 +338,7 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
               </If>
             </Button>
 
-            <If when={Boolean(props.onToggleBlocker)}>
+            <If when={Boolean(props.onToggleBlocker) && !props.casting?.()}>
               <Button
                 onPress={() => props.onToggleBlocker?.()}
                 style={GLASS_INTERACTIVE_STYLE}
@@ -344,6 +366,15 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                   </Text>
                 </If>
               </Button>
+            </If>
+
+            <If when={Boolean(props.canCast?.() && props.onOpenCast)}>
+              <GlassIconButton
+                icon="cast"
+                label={m().castToTv}
+                onPress={() => props.onOpenCast?.()}
+                active={Boolean(props.casting?.())}
+              />
             </If>
           </View>
         </View>

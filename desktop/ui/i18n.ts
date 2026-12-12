@@ -135,6 +135,23 @@ export interface I18nMessages {
   cliPromptDesc: string;
   cliPromptLater: string;
   cliPromptNever: string;
+  castToTv: string;
+  castingTo: (name: string) => string;
+  castDevicesTitle: string;
+  castScanning: string;
+  castRescan: string;
+  castNoDevices: string;
+  castLastUsed: string;
+  castDisconnect: string;
+  castSwitchDevice: string;
+  castManualToggle: string;
+  castManualPlaceholder: string;
+  castManualAdd: string;
+  castUnsupportedDlna: string;
+  castVolume: string;
+  castPlaying: string;
+  castPaused: string;
+  castConnecting: string;
 }
 
 export const MESSAGES: Record<EarLocale, I18nMessages> = {
@@ -263,6 +280,23 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     cliPromptDesc: "Use `ear` in your terminal, linked to this app.",
     cliPromptLater: "Later",
     cliPromptNever: "Don't remind me",
+    castToTv: "Cast to TV",
+    castingTo: (name) => `Casting to ${name}`,
+    castDevicesTitle: "Cast to TV (DLNA)",
+    castScanning: "Scanning local network…",
+    castRescan: "Rescan",
+    castNoDevices: "No DLNA TVs found on this Wi-Fi.",
+    castLastUsed: "Last used",
+    castDisconnect: "Disconnect",
+    castSwitchDevice: "Switch TV",
+    castManualToggle: "Add TV manually",
+    castManualPlaceholder: "http://192.168.1.x:49152/desc.xml",
+    castManualAdd: "Connect",
+    castUnsupportedDlna: "Not supported while casting over DLNA",
+    castVolume: "TV Volume",
+    castPlaying: "Playing on TV",
+    castPaused: "Paused on TV",
+    castConnecting: "Connecting…",
   },
   zh: {
     back: "返回列表",
@@ -388,6 +422,23 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     cliPromptDesc: "在终端中使用 `ear`，并链接到此应用。",
     cliPromptLater: "稍后",
     cliPromptNever: "不再提醒",
+    castToTv: "投屏到电视",
+    castingTo: (name) => `正在投屏到 ${name}`,
+    castDevicesTitle: "投屏到电视（DLNA）",
+    castScanning: "正在扫描局域网电视…",
+    castRescan: "重新扫描",
+    castNoDevices: "当前 Wi-Fi 下未发现支持 DLNA 的电视。",
+    castLastUsed: "上次连接",
+    castDisconnect: "断开投屏",
+    castSwitchDevice: "切换设备",
+    castManualToggle: "手动输入电视地址",
+    castManualPlaceholder: "http://192.168.1.x:49152/desc.xml",
+    castManualAdd: "连接",
+    castUnsupportedDlna: "DLNA 投屏模式下暂不支持此项",
+    castVolume: "电视音量",
+    castPlaying: "电视播放中",
+    castPaused: "电视已暂停",
+    castConnecting: "连接中…",
   },
 };
 
