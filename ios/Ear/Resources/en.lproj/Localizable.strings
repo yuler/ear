@@ -155,8 +155,8 @@
 "toast_prioritized" = "Prioritized \"%@\"";
 "toast_removed_by_pc" = "Unpaired by %@";
 "toast_syncing_tap" = "Syncing %lld%% — playable when finished";
-"hide_subtitles" = "Hide Subtitles";
-"show_subtitles" = "Show Subtitles";
+"hide_subtitles" = "Hide Captions";
+"show_subtitles" = "Show Captions";
 "unbookmark" = "Remove Bookmark";
 "undo" = "Undo";
 "unmute" = "Unmute";
@@ -177,3 +177,6 @@
 "resize_video_handle" = "Resize Video Height";
 "up_next" = "Up Next";
 "up_next_empty" = "No other ready videos in your library";
+"transcript" = "Transcript";
+"show_transcript" = "Show Transcript";
+"hide_transcript" = "Hide Transcript";

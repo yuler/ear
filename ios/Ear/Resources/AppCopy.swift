@@ -175,6 +175,9 @@ public struct AppCopy: Sendable {
     public var subtitleBlocker: String { t("subtitle_blocker") }
     public var showSubtitles: String { t("show_subtitles") }
     public var hideSubtitles: String { t("hide_subtitles") }
+    public var transcript: String { t("transcript") }
+    public var showTranscript: String { t("show_transcript") }
+    public var hideTranscript: String { t("hide_transcript") }
     public var maskLabel: String { t("mask_label") }
     public var holdToDrag: String { t("hold_to_drag") }
     public var resetBlocker: String { t("reset_blocker") }

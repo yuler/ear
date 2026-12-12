@@ -218,9 +218,9 @@ public final class MirrorEngine {
         persist()
     }
 
-    public func updateShowFullscreenSubtitles(_ show: Bool) {
-        guard settings.showFullscreenSubtitles != show else { return }
-        settings.showFullscreenSubtitles = show
+    public func updateShowVideoCaptions(_ show: Bool) {
+        guard settings.showVideoCaptions != show else { return }
+        settings.showVideoCaptions = show
         persist()
     }
 

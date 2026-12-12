@@ -40,8 +40,10 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
     public var language: AppLanguage = .zh
     public var backgroundSync: Bool = true
     public var libraryViewMode: LibraryViewMode = .grid
+    /// Transcript pane (inspector + scrolling sentence list) below or beside the video.
     public var showSubtitles: Bool = true
-    public var showFullscreenSubtitles: Bool = true
+    /// CC captions drawn over the video: in fullscreen, and inline while the transcript pane is off.
+    public var showVideoCaptions: Bool = true
 
     public init(
         appearance: AppAppearance = .system,
@@ -49,14 +51,14 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
         backgroundSync: Bool = true,
         libraryViewMode: LibraryViewMode = .grid,
         showSubtitles: Bool = true,
-        showFullscreenSubtitles: Bool = true
+        showVideoCaptions: Bool = true
     ) {
         self.appearance = appearance
         self.language = language
         self.backgroundSync = backgroundSync
         self.libraryViewMode = libraryViewMode
         self.showSubtitles = showSubtitles
-        self.showFullscreenSubtitles = showFullscreenSubtitles
+        self.showVideoCaptions = showVideoCaptions
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -65,7 +67,8 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
         case backgroundSync
         case libraryViewMode
         case showSubtitles
-        case showFullscreenSubtitles
+        /// Stored under the pre-split key so existing users keep their CC preference.
+        case showVideoCaptions = "showFullscreenSubtitles"
     }
 
     public init(from decoder: Decoder) throws {
@@ -75,7 +78,7 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
         self.backgroundSync = try c.decodeIfPresent(Bool.self, forKey: .backgroundSync) ?? true
         self.libraryViewMode = try c.decodeIfPresent(LibraryViewMode.self, forKey: .libraryViewMode) ?? .grid
         self.showSubtitles = try c.decodeIfPresent(Bool.self, forKey: .showSubtitles) ?? true
-        self.showFullscreenSubtitles = try c.decodeIfPresent(Bool.self, forKey: .showFullscreenSubtitles) ?? true
+        self.showVideoCaptions = try c.decodeIfPresent(Bool.self, forKey: .showVideoCaptions) ?? true
     }
 }
 

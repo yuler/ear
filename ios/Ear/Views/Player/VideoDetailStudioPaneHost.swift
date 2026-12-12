@@ -6,6 +6,7 @@ import SwiftUI
 struct VideoDetailStudioPaneHost: View {
     let videoId: String
     let session: PlayerSession
+    let showTranscript: Bool
     let engine: MirrorEngine
     let layout: PlayerLayout
     let safeAreaInsets: EdgeInsets
@@ -45,6 +46,7 @@ struct VideoDetailStudioPaneHost: View {
             revealedWords: session.revealedWords,
             selectedWord: session.selectedWord,
             studyState: session.studyState,
+            showTranscript: showTranscript,
             inspectorCollapsed: $inspectorCollapsed,
             theme: theme,
             copy: copy,
@@ -55,6 +57,7 @@ struct VideoDetailStudioPaneHost: View {
             onStarWord: { session.toggleStarWord($0) },
             onToggleBookmark: { session.toggleBookmark($0) },
             onToggleReveal: { session.toggleRevealSentence($0) },
+            onToggleMask: { session.toggleMaskAll() },
             onRepeatSentence: { session.repeatCurrent() },
             onCopySentence: onCopySentence,
             onPlaySentence: { session.playSentence($0) },
