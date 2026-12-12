@@ -8,6 +8,7 @@ struct InlineAVPlayerLayerView: UIViewRepresentable {
     var allowsPiP: Bool = true
     var pipController: PlayerPiPController? = nil
     var pipSurface: PlayerPiPSurface = .inlineStage
+    var onReadyForDisplayChange: ((Bool) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -18,6 +19,8 @@ struct InlineAVPlayerLayerView: UIViewRepresentable {
         view.playerLayer.player = player
         view.playerLayer.videoGravity = videoGravity
         context.coordinator.pipController = pipController
+        context.coordinator.onReadyForDisplayChange = onReadyForDisplayChange
+        context.coordinator.observeReadiness(of: view.playerLayer)
         pipController?.attach(to: view.playerLayer, enabled: allowsPiP, surface: pipSurface)
         return view
     }
@@ -30,10 +33,12 @@ struct InlineAVPlayerLayerView: UIViewRepresentable {
             uiView.playerLayer.videoGravity = videoGravity
         }
         context.coordinator.pipController = pipController
+        context.coordinator.onReadyForDisplayChange = onReadyForDisplayChange
         pipController?.attach(to: uiView.playerLayer, enabled: allowsPiP, surface: pipSurface)
     }
 
     static func dismantleUIView(_ uiView: PlayerContainerView, coordinator: Coordinator) {
+        coordinator.stopObservingReadiness()
         // Hand the shared PiP attachment back to the next live surface (e.g. fullscreen -> inline stage)
         // directly from UIKit teardown, so it does not depend on another SwiftUI update pass.
         coordinator.pipController?.detach(from: uiView.playerLayer)
@@ -41,6 +46,27 @@ struct InlineAVPlayerLayerView: UIViewRepresentable {
 
     final class Coordinator {
         weak var pipController: PlayerPiPController?
+        var onReadyForDisplayChange: ((Bool) -> Void)?
+        private var readyObservation: NSKeyValueObservation?
+        private var lastReportedReady: Bool?
+
+        func observeReadiness(of playerLayer: AVPlayerLayer) {
+            readyObservation?.invalidate()
+            lastReportedReady = nil
+            readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+                let ready = layer.isReadyForDisplay
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.lastReportedReady != ready else { return }
+                    self.lastReportedReady = ready
+                    self.onReadyForDisplayChange?(ready)
+                }
+            }
+        }
+
+        func stopObservingReadiness() {
+            readyObservation?.invalidate()
+            readyObservation = nil
+        }
     }
 
     final class PlayerContainerView: UIView {

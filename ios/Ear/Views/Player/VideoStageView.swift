@@ -11,6 +11,10 @@ struct VideoStageView: View {
     let thumbURL: URL?
     let mediaLoadFailed: Bool
     let isPlaying: Bool
+    let isPlaybackEnded: Bool
+    let isReadyForVideoPresentation: Bool
+    let canGoPrevSentence: Bool
+    let canGoNextSentence: Bool
     let isMuted: Bool
     let isBoosted2x: Bool
     let maskAll: Bool
@@ -68,6 +72,9 @@ struct VideoStageView: View {
     @State private var bottomBarFrame: CGRect = .zero
     @State var isScrubbing = false
     @State var isMoreMenuOpen = false
+    @State private var playerLayerReady = false
+    @State private var posterImage: UIImage?
+    @State private var showSlowLoadSpinner = false
 
     // Fullscreen brightness/volume vertical pan state
     @State var verticalControlStartLevel: Float = 0.5
@@ -82,6 +89,12 @@ struct VideoStageView: View {
     }
     private var isCompactStage: Bool {
         !isFullscreen && PlayerStageHeightMath.isCompactControls(videoHeight: visibleVideoHeight)
+    }
+    private var isVideoFrameVisible: Bool {
+        mediaURL != nil && isReadyForVideoPresentation && playerLayerReady
+    }
+    private var showVideoPoster: Bool {
+        !isAudioOnly && !mediaLoadFailed && !isVideoFrameVisible
     }
     var showOverlay: Bool { !blockerFocused && !isBoosted2x && controlsVisible }
 
@@ -115,7 +128,12 @@ struct VideoStageView: View {
                     videoGravity: mediaGravity,
                     allowsPiP: !isAudioOnly,
                     pipController: pipController,
-                    pipSurface: isFullscreen ? .fullscreen : .inlineStage
+                    pipSurface: isFullscreen ? .fullscreen : .inlineStage,
+                    onReadyForDisplayChange: { ready in
+                        if playerLayerReady != ready {
+                            playerLayerReady = ready
+                        }
+                    }
                 )
                 .allowsHitTesting(false)
                 .padding(.top, mediaTopPad)
@@ -125,10 +143,26 @@ struct VideoStageView: View {
                 ContentUnavailableView(copy.mediaUnavailable, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.white)
                     .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
-            } else {
-                ProgressView()
-                    .tint(.white)
-                    .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
+            }
+
+            if !isAudioOnly && !mediaLoadFailed {
+                videoPosterOverlay(isFill: morphProgress > 0.45)
+                    .padding(.top, mediaTopPad)
+                    .padding(.leading, mediaLeadingPad)
+                    .padding(.trailing, mediaTrailingPad)
+                    .opacity(showVideoPoster ? 1 : 0)
+                    .animation(.easeOut(duration: 0.18), value: showVideoPoster)
+                    .allowsHitTesting(false)
+
+                if showVideoPoster && showSlowLoadSpinner {
+                    ProgressView()
+                        .tint(.white)
+                        .padding(12)
+                        .background(.black.opacity(0.45), in: Circle())
+                        .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
             }
 
             if isAudioOnly {
@@ -139,6 +173,11 @@ struct VideoStageView: View {
                 )
                 .allowsHitTesting(false)
             }
+
+            Color.black
+                .opacity(showOverlay ? 0.22 * chromeOpacity : 0)
+                .allowsHitTesting(false)
+                .animation(.easeOut(duration: 0.2), value: showOverlay)
 
             VideoStageGestureLayer(
                 enabled: !blockerFocused && mediaURL != nil,
@@ -195,7 +234,10 @@ struct VideoStageView: View {
             if mediaURL != nil && !isCompactStage {
                 VideoStageCenterControls(
                     isPlaying: isPlaying,
+                    isPlaybackEnded: isPlaybackEnded,
                     hasSentences: hasSentences,
+                    canGoPrevSentence: canGoPrevSentence,
+                    canGoNextSentence: canGoNextSentence,
                     isFullscreen: isFullscreen,
                     brandColor: theme.brand,
                     copy: copy,
@@ -412,12 +454,82 @@ struct VideoStageView: View {
                 scheduleAutoHide()
             }
         }
+        .onChange(of: item?.videoId) { _, _ in
+            if mediaURL == nil || !isReadyForVideoPresentation {
+                playerLayerReady = false
+            }
+            showSlowLoadSpinner = false
+        }
+        .onChange(of: mediaURL) { _, newURL in
+            if newURL == nil {
+                playerLayerReady = false
+            }
+        }
+        .task(id: thumbURL?.path ?? item?.videoId ?? "") {
+            guard let thumbURL else {
+                posterImage = nil
+                return
+            }
+            if let hit = ThumbnailImageCache.shared.cachedImage(for: thumbURL) {
+                posterImage = hit
+            }
+            if let hiRes = await ThumbnailImageCache.shared.loadImage(from: thumbURL, maxPixelSize: 1280) {
+                posterImage = hiRes
+            }
+        }
+        .task(id: "\(item?.videoId ?? "")-\(showVideoPoster)") {
+            guard showVideoPoster else {
+                showSlowLoadSpinner = false
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(860))
+            guard !Task.isCancelled, showVideoPoster else { return }
+            withAnimation(.easeIn(duration: 0.2)) {
+                showSlowLoadSpinner = true
+            }
+        }
         .onDisappear {
             hideTask?.cancel()
             seekBurstTask?.cancel()
             hudHideTask?.cancel()
             if isBoosted2x {
                 onSetSpeedBoost(false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func videoPosterOverlay(isFill: Bool) -> some View {
+        let syncImage = posterImage ?? thumbURL.flatMap { ThumbnailImageCache.shared.cachedImage(for: $0) }
+        if let syncImage {
+            if isFill {
+                Image(uiImage: syncImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+            } else {
+                Image(uiImage: syncImage)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else if let raw = item?.thumbnailUrl, let remote = URL(string: raw), !raw.isEmpty {
+            AsyncImage(url: remote) { phase in
+                if case .success(let image) = phase {
+                    if isFill {
+                        image
+                            .resizable()
+                            .scaledToFill()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
+                    } else {
+                        image
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
             }
         }
     }

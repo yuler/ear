@@ -195,6 +195,7 @@ public struct AppCopy: Sendable {
     public var back: String { t("back") }
     public var play: String { t("play") }
     public var pause: String { t("pause") }
+    public var replay: String { t("replay") }
     public var mute: String { t("mute") }
     public var unmute: String { t("unmute") }
     public var repeatSentence: String { t("repeat_sentence") }
