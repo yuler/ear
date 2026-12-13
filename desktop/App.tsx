@@ -10,7 +10,7 @@ import {
   View,
   type InputRef,
 } from "nsh";
-import { Application, currentWindow, isAvailable } from "nsh/desktop";
+import { Application, isAvailable } from "nsh/desktop";
 import { createDownloadController } from "./appDownloads";
 import {
   localDiscoverEntry,
@@ -164,7 +164,7 @@ function App() {
   };
   const focusLink = () => setTimeout(() => urlInputRef?.focus(), 50);
 
-  setupWindowChrome();
+  const mainWindow = setupWindowChrome();
   void checkUpdateInBackground();
   if (isNativeHost()) void recheckFfmpeg();
   if (isNativeHost()) void refreshCliState();
@@ -405,7 +405,8 @@ function App() {
     if (!isAvailable) return;
     return Application.on("secondInstance", (launch) => {
       try {
-        currentWindow().focus();
+        mainWindow?.show();
+        mainWindow?.focus();
       } catch {
         // outside a window
       }
@@ -418,6 +419,7 @@ function App() {
   });
 
   installAppMenu({
+    windowRef: mainWindow,
     activePage,
     selectPage,
     toggleSettings,
