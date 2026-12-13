@@ -27,6 +27,7 @@ struct HiddenSystemVolumeView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MPVolumeView {
         let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
+        view.isUserInteractionEnabled = false
         view.clipsToBounds = true
         if let slider = Self.findVolumeSlider(in: view) {
             bridge.slider = slider

@@ -65,6 +65,74 @@ public enum PlayerGestureMath {
         let delta = Float(-translationY / travelDistance)
         return min(1, max(0, startLevel + delta))
     }
+
+    public static let multiTouchTapMaxDuration: TimeInterval = 0.35
+    public static let multiTouchTapMaxTravel: CGFloat = 14.0
+    public static let multiTouchTapRecognizerCooldown: TimeInterval = 0.08
+
+    /// Determines whether an ended touch should trigger a single-tap fallback while another
+    /// finger/palm is resting on the full-bleed stage (which causes UIKit's single-finger
+    /// `UITapGestureRecognizer`s to stay in `.failed` until all touches lift).
+    public static func shouldTriggerMultiTouchTapFallback(
+        enabled: Bool,
+        hadOtherTouch: Bool,
+        duration: TimeInterval,
+        maxTravel: CGFloat,
+        inExcludedFrame: Bool,
+        secondsSinceRecognizerAction: TimeInterval
+    ) -> Bool {
+        guard enabled,
+              hadOtherTouch,
+              !inExcludedFrame,
+              duration >= 0,
+              duration <= multiTouchTapMaxDuration,
+              maxTravel <= multiTouchTapMaxTravel,
+              secondsSinceRecognizerAction > multiTouchTapRecognizerCooldown else {
+            return false
+        }
+        return true
+    }
+}
+
+/// Pure math for independent fullscreen escape-hatch gestures (pinch-in & safe-area-aware left-edge swipe).
+public enum FullscreenEscapeMath {
+    public static let pinchExitScaleThreshold: CGFloat = 0.82
+    public static let minVisualPinchScale: CGFloat = 0.86
+    public static let minLeftEdgeWidth: CGFloat = 36
+    public static let leadingSafeAreaExtraMargin: CGFloat = 24
+    public static let maxVisualEdgeOffsetX: CGFloat = 28
+    public static let minVisualEdgeScale: CGFloat = 0.92
+
+    /// Widens the left-edge swipe zone in fullscreen so landscape notch/Dynamic Island safe areas
+    /// never eat the entire swipe trigger band.
+    public static func leftEdgeWidth(leadingSafeArea: CGFloat) -> CGFloat {
+        max(minLeftEdgeWidth, max(0, leadingSafeArea) + leadingSafeAreaExtraMargin)
+    }
+
+    public static func isFullscreenLeftEdgeStart(locationX: CGFloat, leadingSafeArea: CGFloat) -> Bool {
+        locationX >= 0 && locationX <= leftEdgeWidth(leadingSafeArea: leadingSafeArea)
+    }
+
+    public static func shouldExitForPinch(scale: CGFloat) -> Bool {
+        scale.isFinite && scale > 0 && scale <= pinchExitScaleThreshold
+    }
+
+    /// Subtle damped scale while pinching inward in fullscreen (never enlarges above 1.0).
+    public static func visualScale(forPinchScale rawScale: CGFloat) -> CGFloat {
+        guard rawScale.isFinite, rawScale < 1.0 else { return 1.0 }
+        let clamped = max(0.5, rawScale)
+        let progress = min(1.0, max(0.0, (1.0 - clamped) / (1.0 - pinchExitScaleThreshold)))
+        return 1.0 - (1.0 - minVisualPinchScale) * progress
+    }
+
+    /// Subtle horizontal nudge and scale while swiping right from the left edge in fullscreen.
+    public static func visualEdgeSwipeFeedback(translationX: CGFloat) -> (scale: CGFloat, offsetX: CGFloat) {
+        let clamped = max(0, translationX)
+        let progress = min(1.0, clamped / 160.0)
+        let scale = 1.0 - (1.0 - minVisualEdgeScale) * progress
+        let offsetX = min(maxVisualEdgeOffsetX, clamped * 0.22)
+        return (scale, offsetX)
+    }
 }
 
 /// Pure math & persistence for the mobile draggable video/subtitle height split.

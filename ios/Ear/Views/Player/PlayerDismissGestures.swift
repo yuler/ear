@@ -150,6 +150,7 @@ final class PlayerPullDownState {
 
 struct PlayerDismissModifier: ViewModifier {
     let pullDown: PlayerPullDownState
+    var isEnabled: Bool = true
     let onDismiss: () -> Void
 
     @GestureState private var isGestureActive = false
@@ -186,7 +187,8 @@ struct PlayerDismissModifier: ViewModifier {
                             predictedX: value.predictedEndTranslation.width,
                             onDismiss: onDismiss
                         )
-                    }
+                    },
+                including: isEnabled ? .all : .none
             )
             .onChange(of: isGestureActive) { _, active in
                 // If iOS cancels the DragGesture (e.g. system edge gesture or rotation), `onEnded`
@@ -198,6 +200,12 @@ struct PlayerDismissModifier: ViewModifier {
                         pullDown.isDragging = false
                         pullDown.resetInteractive()
                     }
+                }
+            }
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled {
+                    edgeSwipeActive = false
+                    edgeSwipeRejected = false
                 }
             }
     }
@@ -342,51 +350,54 @@ struct PlayerOverlayContainer<Content: View>: View {
     @ViewBuilder let content: (EdgeInsets, CGSize, CGFloat, Bool, CGPoint) -> Content
 
     var body: some View {
-        GeometryReader { geo in
-            let insets = geo.safeAreaInsets
-            let p = PlayerMorphTransitionMath.clamp01(max(collapseProgress, pullDown.collapseProgress))
-            let fullH = max(1, geo.size.height + insets.top + insets.bottom)
-            let fullW = max(1, geo.size.width + insets.leading + insets.trailing)
-            let screenSize = CGSize(width: fullW, height: fullH)
-
-            let targetRect: CGRect? = {
-                switch morphMode {
-                case .miniPlayer:
-                    return nil
-                case .sourceCard(let rect):
-                    return rect
-                }
-            }()
-            let isMiniPlayerMorph: Bool = {
-                if case .miniPlayer = morphMode { return true }
-                return false
-            }()
-            let card = PlayerMorphTransitionMath.cardGeometry(
-                progress: p,
-                screenSize: screenSize,
-                safeAreaInsets: insets,
-                isRegularWidth: isRegularWidth,
-                targetRect: targetRect,
-                horizontalDragOffset: pullDown.horizontalOffset
-            )
-
-            // Expand the actual hit-testable overlay across all safe areas so landscape edge
-            // gestures and fullscreen touches never fall outside the hosting GeometryReader bounds.
+        // Read safe-area insets synchronously from a non-interactive outer GeometryReader, while the
+        // interactive overlay itself lives inside an edge-to-edge `.ignoresSafeArea()` GeometryReader
+        // so hit-testing bounds always match the full screen across rotations and status bar changes.
+        GeometryReader { safeGeo in
+            let insets = safeGeo.safeAreaInsets
             Color.clear
-                .overlay(alignment: .topLeading) {
-                    ZStack(alignment: .topLeading) {
-                        Color.black
-                            .opacity(card.scrimOpacity)
-                            .frame(width: fullW, height: fullH)
-                            .allowsHitTesting(false)
+                .overlay {
+                    GeometryReader { fullGeo in
+                        let p = PlayerMorphTransitionMath.clamp01(max(collapseProgress, pullDown.collapseProgress))
+                        let fullW = max(1, fullGeo.size.width)
+                        let fullH = max(1, fullGeo.size.height)
+                        let screenSize = CGSize(width: fullW, height: fullH)
 
-                        // The card itself is transparent (no clip/stroke/shadow per frame): the content pins its
-                        // backdrop + studio pane in place via `card.rect.origin`, so only the video stage travels.
-                        content(insets, screenSize, p, isMiniPlayerMorph, card.rect.origin)
-                            .frame(width: card.rect.width, height: card.rect.height, alignment: .topLeading)
-                            .offset(x: card.rect.minX, y: card.rect.minY)
+                        let targetRect: CGRect? = {
+                            switch morphMode {
+                            case .miniPlayer:
+                                return nil
+                            case .sourceCard(let rect):
+                                return rect
+                            }
+                        }()
+                        let isMiniPlayerMorph: Bool = {
+                            if case .miniPlayer = morphMode { return true }
+                            return false
+                        }()
+                        let card = PlayerMorphTransitionMath.cardGeometry(
+                            progress: p,
+                            screenSize: screenSize,
+                            safeAreaInsets: insets,
+                            isRegularWidth: isRegularWidth,
+                            targetRect: targetRect,
+                            horizontalDragOffset: pullDown.horizontalOffset
+                        )
+
+                        ZStack(alignment: .topLeading) {
+                            Color.black
+                                .opacity(card.scrimOpacity)
+                                .frame(width: fullW, height: fullH)
+                                .allowsHitTesting(false)
+
+                            // The card itself is transparent (no clip/stroke/shadow per frame): the content pins its
+                            // backdrop + studio pane in place via `card.rect.origin`, so only the video stage travels.
+                            content(insets, screenSize, p, isMiniPlayerMorph, card.rect.origin)
+                                .frame(width: card.rect.width, height: card.rect.height, alignment: .topLeading)
+                                .offset(x: card.rect.minX, y: card.rect.minY)
+                        }
+                        .frame(width: fullW, height: fullH, alignment: .topLeading)
                     }
-                    .frame(width: fullW, height: fullH, alignment: .topLeading)
                 }
                 .ignoresSafeArea()
                 .allowsHitTesting(collapseProgress < 0.5)

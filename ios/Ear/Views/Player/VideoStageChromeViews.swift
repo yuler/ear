@@ -91,7 +91,7 @@ struct VideoStageTopBar: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .modifier(PlayerGlassCircle())
+            .modifier(PlayerGlassCircle(isInteractive: isVisible))
             .accessibilityLabel(isFullscreen ? copy.exitFullscreen : copy.back)
 
             MarqueeTitleText(
@@ -141,7 +141,7 @@ struct VideoStageTopBar: View {
                 moreOptionsMenu(size: size, standaloneGlass: false)
             }
             .frame(height: size)
-            .modifier(PlayerTopGlassCapsule())
+            .modifier(PlayerTopGlassCapsule(isInteractive: isVisible))
         } else {
             moreOptionsMenu(size: size, standaloneGlass: true)
         }
@@ -150,6 +150,7 @@ struct VideoStageTopBar: View {
     private func moreOptionsMenu(size: CGFloat, standaloneGlass: Bool) -> some View {
         VideoStageMoreMenuButton(
             size: size,
+            isInteractive: isVisible,
             isFullscreen: isFullscreen,
             hasSentences: hasSentences,
             isMuted: isMuted,
@@ -163,7 +164,7 @@ struct VideoStageTopBar: View {
         )
         .frame(width: size, height: size)
         .contentShape(Circle())
-        .modifier(ConditionalPlayerGlassCircle(enabled: standaloneGlass))
+        .modifier(ConditionalPlayerGlassCircle(enabled: standaloneGlass, isInteractive: isVisible))
     }
 }
 
@@ -171,6 +172,7 @@ struct VideoStageTopBar: View {
 /// player control auto-hide while the more-options menu is open during playback.
 private struct VideoStageMoreMenuButton: UIViewRepresentable {
     let size: CGFloat
+    let isInteractive: Bool
     let isFullscreen: Bool
     let hasSentences: Bool
     let isMuted: Bool
@@ -189,6 +191,7 @@ private struct VideoStageMoreMenuButton: UIViewRepresentable {
         button.tintColor = .white
         let symbolConfig = UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
         button.setImage(UIImage(systemName: "ellipsis", withConfiguration: symbolConfig), for: .normal)
+        button.isUserInteractionEnabled = isInteractive
         button.onMenuOpenChanged = onMenuOpenChanged
         button.menu = buildMenu()
         return button
@@ -196,6 +199,12 @@ private struct VideoStageMoreMenuButton: UIViewRepresentable {
 
     func updateUIView(_ uiView: MenuTrackingButton, context: Context) {
         uiView.onMenuOpenChanged = onMenuOpenChanged
+        if uiView.isUserInteractionEnabled != isInteractive {
+            uiView.isUserInteractionEnabled = isInteractive
+        }
+        if !isInteractive && uiView.isMenuPresented {
+            uiView.contextMenuInteraction?.dismissMenu()
+        }
         if !uiView.isMenuPresented {
             uiView.menu = buildMenu()
         }
@@ -277,14 +286,15 @@ private struct VideoStageMoreMenuButton: UIViewRepresentable {
 private struct PlayerGlassSurface<S: Shape>: ViewModifier {
     let shape: S
     var isEnabled: Bool = true
+    var isInteractive: Bool = true
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
                 .glassEffect(
-                    isEnabled
+                    isEnabled && isInteractive
                         ? .clear.tint(.black.opacity(0.32)).interactive()
-                        : .clear.tint(.black.opacity(0.22)),
+                        : .clear.tint(.black.opacity(isEnabled ? 0.32 : 0.22)),
                     in: shape
                 )
                 .environment(\.colorScheme, .dark)
@@ -300,17 +310,20 @@ private struct PlayerGlassSurface<S: Shape>: ViewModifier {
 }
 
 private struct PlayerGlassCircle: ViewModifier {
+    var isInteractive: Bool = true
+
     func body(content: Content) -> some View {
-        content.modifier(PlayerGlassSurface(shape: Circle()))
+        content.modifier(PlayerGlassSurface(shape: Circle(), isInteractive: isInteractive))
     }
 }
 
 private struct ConditionalPlayerGlassCircle: ViewModifier {
     let enabled: Bool
+    var isInteractive: Bool = true
 
     func body(content: Content) -> some View {
         if enabled {
-            content.modifier(PlayerGlassSurface(shape: Circle()))
+            content.modifier(PlayerGlassSurface(shape: Circle(), isInteractive: isInteractive))
         } else {
             content
         }
@@ -318,16 +331,19 @@ private struct ConditionalPlayerGlassCircle: ViewModifier {
 }
 
 private struct PlayerTopGlassCapsule: ViewModifier {
+    var isInteractive: Bool = true
+
     func body(content: Content) -> some View {
-        content.modifier(PlayerGlassSurface(shape: Capsule()))
+        content.modifier(PlayerGlassSurface(shape: Capsule(), isInteractive: isInteractive))
     }
 }
 
 private struct PlayerCenterGlassCircle: ViewModifier {
     let isEnabled: Bool
+    var isInteractive: Bool = true
 
     func body(content: Content) -> some View {
-        content.modifier(PlayerGlassSurface(shape: Circle(), isEnabled: isEnabled))
+        content.modifier(PlayerGlassSurface(shape: Circle(), isEnabled: isEnabled, isInteractive: isInteractive))
     }
 }
 
@@ -339,6 +355,7 @@ struct VideoStageCenterControls: View {
     let canGoPrevSentence: Bool
     let canGoNextSentence: Bool
     let isFullscreen: Bool
+    var isInteractive: Bool = true
     let brandColor: Color
     let copy: AppCopy
 
@@ -384,7 +401,7 @@ struct VideoStageCenterControls: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .modifier(PlayerCenterGlassCircle(isEnabled: true))
+            .modifier(PlayerCenterGlassCircle(isEnabled: true, isInteractive: isInteractive))
             .accessibilityLabel(primaryAccessibilityLabel)
 
             if hasSentences {
@@ -417,7 +434,7 @@ struct VideoStageCenterControls: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .modifier(PlayerCenterGlassCircle(isEnabled: isEnabled))
+        .modifier(PlayerCenterGlassCircle(isEnabled: isEnabled, isInteractive: isInteractive))
         .accessibilityLabel(label)
     }
 }

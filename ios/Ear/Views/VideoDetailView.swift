@@ -277,13 +277,17 @@ struct VideoDetailView: View {
         .onChange(of: [safeAreaInsets.top, fullScreenSize.width, fullScreenSize.height], initial: true) { _, _ in
             topInsetMemory.record(top: safeAreaInsets.top, size: fullScreenSize)
         }
-        .modifier(PlayerDismissModifier(pullDown: pullDown, onDismiss: {
-            if isFullscreen {
-                exitFullscreen(requestPortrait: true)
-            } else {
-                onDismiss()
-            }
-        }))
+        .modifier(PlayerDismissModifier(
+            pullDown: pullDown,
+            isEnabled: !isFullscreen,
+            onDismiss: { onDismiss() }
+        ))
+        .modifier(FullscreenEscapeModifier(
+            isFullscreen: isFullscreen,
+            leadingSafeArea: safeAreaInsets.leading,
+            allowEscapeKey: !infoPresented && !rawSubsPresented && noteSheetSentence == nil,
+            onExitFullscreen: { exitFullscreen(requestPortrait: true) }
+        ))
         .background {
             if !shortcutsDisabled {
                 PlayerKeyboardShortcutTriggers(

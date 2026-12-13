@@ -16,6 +16,7 @@ struct VideoStageBottomBar: View {
     let isExternalPlaybackActive: Bool
     let isFullscreen: Bool
     let isCompactStage: Bool
+    var isInteractive: Bool = true
     let bottomInset: CGFloat
     let leadingInset: CGFloat
     let trailingInset: CGFloat
@@ -107,7 +108,8 @@ struct VideoStageBottomBar: View {
                 if !isAudioOnly && hasMedia {
                     AirPlayRoutePickerButton(
                         brandColor: brandColor,
-                        active: isExternalPlaybackActive
+                        active: isExternalPlaybackActive,
+                        isInteractive: isInteractive
                     )
                     .frame(width: btnHeight, height: btnHeight)
                     .background(
