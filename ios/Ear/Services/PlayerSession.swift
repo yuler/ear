@@ -17,6 +17,8 @@ final class PlayerSession {
     private(set) var mediaLoadFailed = false
 
     private(set) var isPlaying = false
+    private(set) var isPlaybackEnded = false
+    private(set) var isReadyForVideoPresentation = false
     private(set) var isMuted = false
     private(set) var rate: PlaybackRate = .x1_0
     private(set) var isBoosted2x = false
@@ -29,6 +31,8 @@ final class PlayerSession {
     private(set) var rawCues: [CaptionCue] = []
     private(set) var sentences: [Sentence] = []
     private(set) var activeIndex: Int = 0
+    private(set) var canGoPrevSentence = false
+    private(set) var canGoNextSentence = false
     private(set) var activeTokens: [String] = []
     private(set) var clipEndMs: Int?
     private(set) var sentencePause = false
@@ -46,6 +50,8 @@ final class PlayerSession {
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
     @ObservationIgnored private var loadGeneration: Int = 0
+    @ObservationIgnored private var pendingSeekGeneration: Int = 0
+    @ObservationIgnored private var isSeekInFlight = false
 
     var showMiniPlayer: Bool {
         videoId != nil && mediaURL != nil && !isDetailPresented
@@ -97,11 +103,15 @@ final class PlayerSession {
         mediaURL = nil
         thumbURL = nil
         mediaLoadFailed = false
+        isPlaybackEnded = false
+        isReadyForVideoPresentation = false
         playbackTime.update(timeSec: 0, activeSentence: nil, tokens: [])
         durationSec = 0
         isBoosted2x = false
         clipEndMs = nil
         activeIndex = 0
+        canGoPrevSentence = false
+        canGoNextSentence = false
         activeTokens = []
         revealedIndices = []
         revealedWords = []
@@ -115,6 +125,10 @@ final class PlayerSession {
             durationSec = Double(durationMs) / 1000.0
         }
 
+        // Resolve local thumbnail before the expand-settle delay so the poster renders immediately.
+        thumbURL = await engine.thumbnailURL(for: item)
+        guard loadGeneration == gen, !Task.isCancelled else { return }
+
         if loadDelay > .zero {
             try? await Task.sleep(for: loadDelay)
             guard loadGeneration == gen, !Task.isCancelled else { return }
@@ -123,7 +137,6 @@ final class PlayerSession {
         let loadedStudy = await engine.loadStudyState(for: targetId)
         guard loadGeneration == gen, !Task.isCancelled else { return }
         studyState = loadedStudy
-        thumbURL = await engine.thumbnailURL(for: item)
 
         let loadedCaptions = await engine.loadCaptions(for: targetId)
         guard loadGeneration == gen, !Task.isCancelled else { return }
@@ -152,7 +165,13 @@ final class PlayerSession {
         if let savedPos = loadedStudy.lastPositionSec,
            savedPos > 0,
            durationSec == 0 || savedPos < max(0, durationSec - 1) {
-            seek(to: savedPos)
+            let clamped = max(0, durationSec > 0 ? min(durationSec, savedPos) : savedPos)
+            let cm = CMTime(seconds: clamped, preferredTimescale: 600)
+            activeIndex = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: clamped)
+            refreshActiveTokens()
+            refreshPlaybackTime(timeSec: clamped)
+            _ = await player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
+            guard loadGeneration == gen, !Task.isCancelled else { return }
         }
         studyState.lastOpenedAt = Int64(Date().timeIntervalSince1970 * 1000)
         studyState.totalSentences = sentences.isEmpty ? nil : sentences.count
@@ -164,6 +183,8 @@ final class PlayerSession {
 
         if !Task.isCancelled, loadGeneration == gen {
             clipEndMs = sentencePause ? currentSentence?.endMs : nil
+            isPlaybackEnded = false
+            isReadyForVideoPresentation = true
             isPlaying = true
             player.playImmediately(atRate: effectivePlaybackRate)
             updateNowPlaying()
@@ -197,12 +218,16 @@ final class PlayerSession {
         thumbURL = nil
         mediaLoadFailed = false
         isPlaying = false
+        isPlaybackEnded = false
+        isReadyForVideoPresentation = false
         playbackTime.update(timeSec: 0, activeSentence: nil, tokens: [])
         durationSec = 0
         captionTrack = nil
         rawCues = []
         sentences = []
         activeIndex = 0
+        canGoPrevSentence = false
+        canGoNextSentence = false
         activeTokens = []
         clipEndMs = nil
         selectedWord = nil
@@ -215,25 +240,52 @@ final class PlayerSession {
     func togglePlay() {
         if isPlaying {
             pausePlayback()
+        } else if isPlaybackEnded || CaptionPlayback.isPlaybackAtEnd(
+            currentTimeSec: currentTimeSec,
+            durationSec: durationSec,
+            isPlaying: false
+        ) {
+            replay()
         } else {
-            if durationSec > 0, currentTimeSec >= durationSec - 0.15 {
-                seek(to: 0)
-            }
             if sentencePause, let cur = currentSentence {
                 clipEndMs = cur.endMs
             } else {
                 clipEndMs = nil
             }
+            if isPlaybackEnded { isPlaybackEnded = false }
             isPlaying = true
             player.playImmediately(atRate: effectivePlaybackRate)
             updateNowPlaying()
         }
     }
 
-    func pausePlayback() {
+    func replay() {
+        if isPlaybackEnded { isPlaybackEnded = false }
+        selectedWord = nil
+        seek(to: 0)
+        if sentencePause, let cur = currentSentence {
+            clipEndMs = cur.endMs
+        } else {
+            clipEndMs = nil
+        }
+        isPlaying = true
+        player.playImmediately(atRate: effectivePlaybackRate)
+        updateNowPlaying()
+    }
+
+    func pausePlayback(reachedEnd: Bool = false) {
         isBoosted2x = false
         isPlaying = false
         player.pause()
+        let nextEnded = CaptionPlayback.isPlaybackAtEnd(
+            currentTimeSec: currentTimeSec,
+            durationSec: durationSec,
+            isPlaying: false,
+            reachedEndNotification: reachedEnd
+        )
+        if isPlaybackEnded != nextEnded {
+            isPlaybackEnded = nextEnded
+        }
         saveLastPosition()
         updateNowPlaying()
     }
@@ -270,11 +322,27 @@ final class PlayerSession {
     func seek(to seconds: Double) {
         let clamped = max(0, durationSec > 0 ? min(durationSec, seconds) : seconds)
         let cm = CMTime(seconds: clamped, preferredTimescale: 600)
-        player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
+        pendingSeekGeneration += 1
+        let seekGen = pendingSeekGeneration
+        isSeekInFlight = true
+        player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.pendingSeekGeneration == seekGen else { return }
+                self.isSeekInFlight = false
+            }
+        }
         activeIndex = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: clamped)
         refreshActiveTokens()
         refreshPlaybackTime(timeSec: clamped)
         clipEndMs = nil
+        let nextEnded = CaptionPlayback.isPlaybackAtEnd(
+            currentTimeSec: clamped,
+            durationSec: durationSec,
+            isPlaying: isPlaying
+        )
+        if isPlaybackEnded != nextEnded {
+            isPlaybackEnded = nextEnded
+        }
         updateNowPlaying()
     }
 
@@ -290,13 +358,22 @@ final class PlayerSession {
     func playSentence(_ sentence: Sentence) {
         activeIndex = sentence.index
         refreshActiveTokens()
-        selectedWord = nil
+        if selectedWord != nil { selectedWord = nil }
+        if isPlaybackEnded { isPlaybackEnded = false }
         clipEndMs = sentencePause ? sentence.endMs : nil
         let targetSec = Double(max(0, sentence.startMs)) / 1000.0
         refreshPlaybackTime(timeSec: targetSec)
         let cm = CMTime(seconds: targetSec, preferredTimescale: 600)
-        player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
+        pendingSeekGeneration += 1
+        let seekGen = pendingSeekGeneration
+        isSeekInFlight = true
         isPlaying = true
+        player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.pendingSeekGeneration == seekGen else { return }
+                self.isSeekInFlight = false
+            }
+        }
         player.playImmediately(atRate: effectivePlaybackRate)
         updateNowPlaying()
     }
@@ -305,29 +382,18 @@ final class PlayerSession {
         if let cur = currentSentence {
             playSentence(cur)
         } else {
-            seek(to: 0)
-            isPlaying = true
-            player.playImmediately(atRate: effectivePlaybackRate)
-            updateNowPlaying()
+            replay()
         }
     }
 
     func prevSentence() {
-        let idx = activeIndex - 1
-        if idx >= 0, idx < sentences.count {
-            playSentence(sentences[idx])
-        } else {
-            repeatCurrent()
-        }
+        guard canGoPrevSentence else { return }
+        playSentence(sentences[activeIndex - 1])
     }
 
     func nextSentence() {
-        let idx = activeIndex + 1
-        if idx < sentences.count {
-            playSentence(sentences[idx])
-        } else {
-            repeatCurrent()
-        }
+        guard canGoNextSentence else { return }
+        playSentence(sentences[activeIndex + 1])
     }
 
     // MARK: - Study Actions
@@ -359,6 +425,10 @@ final class PlayerSession {
     }
 
     private func refreshActiveTokens() {
+        let nextPrev = !sentences.isEmpty && activeIndex > 0
+        let nextNext = !sentences.isEmpty && activeIndex < sentences.count - 1
+        if canGoPrevSentence != nextPrev { canGoPrevSentence = nextPrev }
+        if canGoNextSentence != nextNext { canGoNextSentence = nextNext }
         if let cur = currentSentence {
             activeTokens = SubtitleStudioHelpers.splitSentenceTokens(cur.text)
         } else {
@@ -455,6 +525,9 @@ final class PlayerSession {
                 guard let self, self.mediaURL != nil else { return }
                 switch status {
                 case .playing:
+                    if self.isPlaybackEnded {
+                        self.isPlaybackEnded = false
+                    }
                     if !self.isPlaying {
                         self.isPlaying = true
                         self.updateNowPlaying()
@@ -498,7 +571,7 @@ final class PlayerSession {
         let interval = CMTime(seconds: 0.08, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, !self.isSeekInFlight else { return }
                 let sec = time.seconds.isFinite ? max(0, time.seconds) : 0
                 let eval = CaptionPlayback.evaluatePlaybackProgress(
                     currentTimeSec: sec,
@@ -540,13 +613,15 @@ final class PlayerSession {
                 if self.durationSec > 0 {
                     self.refreshPlaybackTime(timeSec: self.durationSec)
                 }
-                self.pausePlayback()
+                self.pausePlayback(reachedEnd: true)
                 self.clipEndMs = nil
             }
         }
     }
 
     private func teardownActiveItem(deactivateAudio: Bool) {
+        pendingSeekGeneration += 1
+        isSeekInFlight = false
         pipController.detach()
         player.pause()
         player.replaceCurrentItem(with: nil)

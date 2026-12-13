@@ -15,8 +15,21 @@ final class ThumbnailImageCache: @unchecked Sendable {
         return c
     }()
 
+    private let pathCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 120
+        c.totalCostLimit = 48 * 1024 * 1024
+        return c
+    }()
+
     func cachedImage(for url: URL, maxPixelSize: CGFloat) -> UIImage? {
         cache.object(forKey: cacheKey(for: url, maxPixelSize: maxPixelSize))
+    }
+
+    /// Returns any previously decoded image for this file path (e.g. from a Home poster card)
+    /// so transitions can display a poster synchronously on frame 0 without waiting for a new decode.
+    func cachedImage(for url: URL) -> UIImage? {
+        pathCache.object(forKey: url.path as NSString)
     }
 
     func loadImage(from url: URL, maxPixelSize: CGFloat = 640) async -> UIImage? {
@@ -31,7 +44,9 @@ final class ThumbnailImageCache: @unchecked Sendable {
 
         if let decoded {
             let cost = Int(decoded.size.width * decoded.size.height * decoded.scale * decoded.scale * 4)
-            cache.setObject(decoded, forKey: key, cost: max(1, cost))
+            let safeCost = max(1, cost)
+            cache.setObject(decoded, forKey: key, cost: safeCost)
+            pathCache.setObject(decoded, forKey: url.path as NSString, cost: safeCost)
         }
         return decoded
     }

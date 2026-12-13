@@ -17,6 +17,8 @@ struct TranscriptStreamView: View {
     let onToggleBookmark: (Int) -> Void
     let onOpenNote: (Int) -> Void
 
+    @State private var hasPerformedInitialScroll = false
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -50,13 +52,34 @@ struct TranscriptStreamView: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.top, 8)
-                .padding(.bottom, max(8, bottomInset + 8))
+                .padding(.bottom, max(120, bottomInset + 120))
             }
+            .contentMargins(.top, 8, for: .scrollContent)
             .background(theme.ground)
+            .onAppear {
+                guard !sentences.isEmpty, !hasPerformedInitialScroll else { return }
+                hasPerformedInitialScroll = true
+                proxy.scrollTo(activeIndex, anchor: .top)
+            }
+            .onChange(of: sentences.count) { _, count in
+                guard count > 0 else {
+                    hasPerformedInitialScroll = false
+                    return
+                }
+                if !hasPerformedInitialScroll {
+                    hasPerformedInitialScroll = true
+                    proxy.scrollTo(activeIndex, anchor: .top)
+                }
+            }
             .onChange(of: activeIndex) { _, idx in
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    proxy.scrollTo(idx, anchor: .center)
+                guard !sentences.isEmpty else { return }
+                if !hasPerformedInitialScroll {
+                    hasPerformedInitialScroll = true
+                    proxy.scrollTo(idx, anchor: .top)
+                    return
+                }
+                withAnimation(.snappy(duration: 0.28, extraBounce: 0)) {
+                    proxy.scrollTo(idx, anchor: .top)
                 }
             }
         }

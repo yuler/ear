@@ -36,6 +36,7 @@ public final class MirrorEngine {
     var pendingDeleteFileRefs: [String: (localFileName: String?, captionsFileName: String?, thumbnailFileName: String?)] = [:]
     private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
     private var isPolling = false
+    @ObservationIgnored private var thumbnailURLCache: [String: URL] = [:]
 
     public init(
         api: MirrorAPIClientProtocol = HTTPMirrorAPIClient(),
@@ -233,9 +234,17 @@ public final class MirrorEngine {
         return await files.mediaURL(videoId: item.videoId, fileName: fileName)
     }
 
+    public func cachedThumbnailURL(for videoId: String) -> URL? {
+        thumbnailURLCache[videoId]
+    }
+
     public func thumbnailURL(for item: MirrorItemView) async -> URL? {
         guard let fileName = item.thumbnailFileName else { return nil }
-        return await files.thumbnailURL(videoId: item.videoId, fileName: fileName)
+        let resolved = await files.thumbnailURL(videoId: item.videoId, fileName: fileName)
+        if let resolved {
+            thumbnailURLCache[item.videoId] = resolved
+        }
+        return resolved
     }
 
     public func loadCaptions(for videoId: String) async -> LoadedLocalCaptions {

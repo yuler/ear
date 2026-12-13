@@ -230,7 +230,10 @@ public enum CaptionPlayback {
     public static func findSentenceIndexAtTime(_ sentences: [Sentence], currentTimeSec: Double) -> Int {
         guard !sentences.isEmpty else { return 0 }
         let currentMs = currentTimeSec * 1000.0
-        for (idx, s) in sentences.enumerated() {
+        // Iterate from the end so touching/overlapping cues (prev.endMs >= next.startMs)
+        // resolve to the newly started sentence rather than snapping back to the previous one.
+        for idx in stride(from: sentences.count - 1, through: 0, by: -1) {
+            let s = sentences[idx]
             if currentMs >= Double(s.startMs) && currentMs <= Double(s.endMs) {
                 return idx
             }
@@ -248,13 +251,25 @@ public enum CaptionPlayback {
     public static func activeSubtitleText(in sentences: [Sentence], at currentTimeSec: Double) -> String? {
         guard !sentences.isEmpty, currentTimeSec.isFinite, currentTimeSec >= 0 else { return nil }
         let currentMs = currentTimeSec * 1000.0
-        for sentence in sentences {
+        for sentence in sentences.reversed() {
             if currentMs >= Double(sentence.startMs) && currentMs <= Double(sentence.endMs) {
                 let trimmed = sentence.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 return trimmed.isEmpty ? nil : trimmed
             }
         }
         return nil
+    }
+
+    /// Returns whether playback is considered at the end (triggers Replay UI state).
+    public static func isPlaybackAtEnd(
+        currentTimeSec: Double,
+        durationSec: Double,
+        isPlaying: Bool,
+        reachedEndNotification: Bool = false
+    ) -> Bool {
+        guard !isPlaying, durationSec > 0 else { return false }
+        if reachedEndNotification { return true }
+        return currentTimeSec >= durationSec - 0.15
     }
 
     public static func evaluatePlaybackProgress(

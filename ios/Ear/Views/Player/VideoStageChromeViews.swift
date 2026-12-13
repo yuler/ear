@@ -318,10 +318,37 @@ private struct PlayerTopGlassCapsule: ViewModifier {
     }
 }
 
-/// Symmetric 3-button center transport controls: Prev Sentence, Play/Pause (dead center), Next Sentence.
+private struct PlayerCenterGlassCircle: ViewModifier {
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(
+                    isEnabled
+                        ? .clear.tint(.black.opacity(0.32)).interactive()
+                        : .clear.tint(.black.opacity(0.22)),
+                    in: Circle()
+                )
+                .environment(\.colorScheme, .dark)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Circle())
+                .background(Color.black.opacity(isEnabled ? 0.32 : 0.22), in: Circle())
+                .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 0.75))
+                .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+                .environment(\.colorScheme, .dark)
+        }
+    }
+}
+
+/// Symmetric 3-button center transport controls: Prev Sentence, Play/Pause/Replay (dead center), Next Sentence.
 struct VideoStageCenterControls: View {
     let isPlaying: Bool
+    let isPlaybackEnded: Bool
     let hasSentences: Bool
+    let canGoPrevSentence: Bool
+    let canGoNextSentence: Bool
     let isFullscreen: Bool
     let brandColor: Color
     let copy: AppCopy
@@ -330,37 +357,53 @@ struct VideoStageCenterControls: View {
     let onTogglePlay: () -> Void
     let onNextSentence: () -> Void
 
+    private var primaryIconName: String {
+        if isPlaying { return "pause.fill" }
+        return isPlaybackEnded ? "arrow.counterclockwise" : "play.fill"
+    }
+
+    private var primaryAccessibilityLabel: String {
+        if isPlaying { return copy.pause }
+        return isPlaybackEnded ? copy.replay : copy.play
+    }
+
     var body: some View {
-        let playSize: CGFloat = isFullscreen ? 62 : 54
-        let secondarySize: CGFloat = isFullscreen ? 46 : 40
-        let spacing: CGFloat = isFullscreen ? 32 : 24
+        let playSize: CGFloat = isFullscreen ? 76 : 64
+        let secondarySize: CGFloat = isFullscreen ? 50 : 44
+        let spacing: CGFloat = isFullscreen ? 48 : 36
+        let playIconSize: CGFloat = isFullscreen ? 32 : 26
+        let secondaryIconSize: CGFloat = isFullscreen ? 19 : 16
 
         HStack(spacing: spacing) {
             if hasSentences {
                 secondaryButton(
                     icon: "backward.end.fill",
                     size: secondarySize,
+                    iconSize: secondaryIconSize,
+                    isEnabled: canGoPrevSentence,
                     label: copy.previousSentence,
                     action: onPrevSentence
                 )
             }
 
             Button(action: onTogglePlay) {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font((isFullscreen ? Font.title : Font.title2).weight(.semibold))
+                Image(systemName: primaryIconName)
+                    .font(.system(size: playIconSize, weight: .semibold))
                     .foregroundStyle(.white)
-                    .offset(x: isPlaying ? 0 : 1.5)
+                    .offset(x: (!isPlaying && !isPlaybackEnded) ? 2 : 0)
                     .frame(width: playSize, height: playSize)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .modifier(PlayerGlassCircle())
-            .accessibilityLabel(isPlaying ? copy.pause : copy.play)
+            .modifier(PlayerCenterGlassCircle(isEnabled: true))
+            .accessibilityLabel(primaryAccessibilityLabel)
 
             if hasSentences {
                 secondaryButton(
                     icon: "forward.end.fill",
                     size: secondarySize,
+                    iconSize: secondaryIconSize,
+                    isEnabled: canGoNextSentence,
                     label: copy.nextSentence,
                     action: onNextSentence
                 )
@@ -368,16 +411,24 @@ struct VideoStageCenterControls: View {
         }
     }
 
-    private func secondaryButton(icon: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
+    private func secondaryButton(
+        icon: String,
+        size: CGFloat,
+        iconSize: CGFloat,
+        isEnabled: Bool,
+        label: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font((isFullscreen ? Font.body : Font.subheadline).weight(.semibold))
-                .foregroundStyle(.white.opacity(0.95))
+                .font(.system(size: iconSize, weight: .semibold))
+                .foregroundStyle(.white.opacity(isEnabled ? 0.96 : 0.35))
                 .frame(width: size, height: size)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .modifier(PlayerGlassCircle())
+        .disabled(!isEnabled)
+        .modifier(PlayerCenterGlassCircle(isEnabled: isEnabled))
         .accessibilityLabel(label)
     }
 }

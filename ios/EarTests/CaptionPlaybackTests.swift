@@ -109,4 +109,33 @@ final class CaptionPlaybackTests: XCTestCase {
         XCTAssertEqual(CaptionPlayback.activeSubtitleText(in: sentences, at: 4.5), "Second line.")
         XCTAssertNil(CaptionPlayback.activeSubtitleText(in: sentences, at: 7.0))
     }
+
+    func testFindSentenceIndexAtTimePrefersNextSentenceAtTouchingAndOverlappingBoundaries() {
+        let sentences = [
+            Sentence(index: 0, startMs: 1000, endMs: 3000, text: "First.", wordCount: 1, wpm: 30, difficulty: .easy),
+            Sentence(index: 1, startMs: 3000, endMs: 5500, text: "Second.", wordCount: 1, wpm: 24, difficulty: .easy),
+            Sentence(index: 2, startMs: 5000, endMs: 7000, text: "Third.", wordCount: 1, wpm: 30, difficulty: .easy),
+        ]
+
+        // Touching boundary: 3000ms must resolve to sentence 1, not snap back to sentence 0.
+        XCTAssertEqual(CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: 3.0), 1)
+        XCTAssertEqual(CaptionPlayback.activeSubtitleText(in: sentences, at: 3.0), "Second.")
+
+        // Overlapping boundary: 5000ms..5500ms must resolve to sentence 2.
+        XCTAssertEqual(CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: 5.0), 2)
+        XCTAssertEqual(CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: 5.2), 2)
+        XCTAssertEqual(CaptionPlayback.activeSubtitleText(in: sentences, at: 5.0), "Third.")
+
+        // Just before touching boundary stays on sentence 0.
+        XCTAssertEqual(CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: 2.95), 0)
+    }
+
+    func testIsPlaybackAtEndHandlesNaturalEndAndScrubToEnd() {
+        XCTAssertFalse(CaptionPlayback.isPlaybackAtEnd(currentTimeSec: 0, durationSec: 0, isPlaying: false))
+        XCTAssertFalse(CaptionPlayback.isPlaybackAtEnd(currentTimeSec: 10, durationSec: 60, isPlaying: false))
+        XCTAssertFalse(CaptionPlayback.isPlaybackAtEnd(currentTimeSec: 60, durationSec: 60, isPlaying: true))
+        XCTAssertTrue(CaptionPlayback.isPlaybackAtEnd(currentTimeSec: 59.9, durationSec: 60, isPlaying: false))
+        XCTAssertTrue(CaptionPlayback.isPlaybackAtEnd(currentTimeSec: 60.0, durationSec: 60, isPlaying: false))
+        XCTAssertTrue(CaptionPlayback.isPlaybackAtEnd(currentTimeSec: 55.0, durationSec: 60, isPlaying: false, reachedEndNotification: true))
+    }
 }

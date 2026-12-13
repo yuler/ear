@@ -50,14 +50,14 @@ struct MiniPlayerBarView: View {
                         session.togglePlay()
                         UISelectionFeedbackGenerator().selectionChanged()
                     } label: {
-                        Image(systemName: session.isPlaying ? "pause.fill" : "play.fill")
+                        Image(systemName: session.isPlaying ? "pause.fill" : (session.isPlaybackEnded ? "arrow.counterclockwise" : "play.fill"))
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.primary)
                             .frame(width: 36, height: 36)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(session.isPlaying ? copy.pause : copy.play)
+                    .accessibilityLabel(session.isPlaying ? copy.pause : (session.isPlaybackEnded ? copy.replay : copy.play))
 
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
