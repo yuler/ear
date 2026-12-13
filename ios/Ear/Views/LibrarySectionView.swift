@@ -6,6 +6,7 @@ struct LibrarySectionView: View {
     let items: [MirrorItemView]
     let removedCount: Int
     let selectionMode: Bool
+    let isSearching: Bool
     let selectedIds: Set<String>
     let layout: HomeLayoutMetrics
     let theme: EarTheme
@@ -39,7 +40,7 @@ struct LibrarySectionView: View {
             .padding(.horizontal, 4)
             .animation(.snappy, value: selectionMode)
 
-            if !selectionMode {
+            if !selectionMode && !isSearching {
                 Text(copy.libraryStorageSubtitle(downloaded: formatBytes(downloadedBytes), available: availableText))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -59,7 +60,7 @@ struct LibrarySectionView: View {
                 .animation(.easeOut(duration: 0.2), value: mode)
             }
 
-            if !selectionMode, removedCount > 0 {
+            if !selectionMode && !isSearching, removedCount > 0 {
                 HStack(spacing: 4) {
                     Text(copy.onComputerOnlyFooter(removedCount))
                         .foregroundStyle(.secondary)

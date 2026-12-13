@@ -51,6 +51,7 @@ public struct AppCopy: Sendable {
 
     public var syncingSectionTitle: String { t("syncing_section") }
     public var librarySectionTitle: String { t("library_section") }
+    public var searchLibraryPrompt: String { t("search_library_prompt") }
     public var gridViewLabel: String { t("grid_view") }
     public var listViewLabel: String { t("list_view") }
 

@@ -1,5 +1,6 @@
-// Section grid/list: LibrarySectionView.swift. Toast/selection chrome: LibraryToastBanner.swift. Player overlay: Player/PlayerDismissGestures.swift
+// Section grid/list: LibrarySectionView.swift. Top hero/search chrome: Home/LibraryHomeTopSectionView.swift. Toast/selection chrome: LibraryToastBanner.swift. Player overlay: Player/PlayerDismissGestures.swift
 import SwiftUI
+import UIKit
 
 struct LibraryView: View {
     @Bindable var engine: MirrorEngine
@@ -21,6 +22,8 @@ struct LibraryView: View {
     @State private var selectedIds: Set<String> = []
     @State private var batchDeleteConfirmPresented = false
     @State private var scrolledPastLibraryHeader = false
+    @State private var searchText = ""
+    @State private var isSearchPresented = false
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: colorScheme) }
@@ -33,6 +36,9 @@ struct LibraryView: View {
     private var activeNavigationTitle: String {
         if selectionMode {
             return copy.selectedCountLabel(selectedIds.count)
+        }
+        if isSearchActive {
+            return copy.librarySectionTitle
         }
         if isUnpairedEmpty || (activeItems.isEmpty && removedItems.isEmpty) {
             return copy.recentlyTitle
@@ -53,6 +59,26 @@ struct LibraryView: View {
 
     private var libraryItems: [MirrorItemView] {
         activeItems.filter { $0.status == .ready || $0.status == .away }
+    }
+
+    private var canSearchLibrary: Bool {
+        !isUnpairedEmpty && !libraryItems.isEmpty && !selectionMode
+    }
+
+    private var isSearchActive: Bool {
+        canSearchLibrary && LibrarySearchFilter.hasActiveQuery(searchText)
+    }
+
+    private var trimmedSearchQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredLibraryItems: [MirrorItemView] {
+        isSearchActive ? LibrarySearchFilter.filter(libraryItems, query: searchText) : libraryItems
+    }
+
+    private var showBottomMiniPlayer: Bool {
+        playerSession.showMiniPlayer && !isSearchPresented
     }
 
     private var removedItems: [MirrorItemView] {
@@ -90,12 +116,24 @@ struct LibraryView: View {
                         .refreshable {
                             await engine.pollAllMacs()
                         }
+                    } else if isSearchActive && filteredLibraryItems.isEmpty {
+                        ContentUnavailableView.search(text: trimmedSearchQuery)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(theme.groupedGround)
                     } else {
                         homeScrollView
                     }
                 }
                 .navigationTitle(activeNavigationTitle)
                 .toolbar { libraryToolbar }
+                .modifier(
+                    ConditionalLibrarySearchModifier(
+                        enabled: canSearchLibrary,
+                        text: $searchText,
+                        isPresented: $isSearchPresented,
+                        prompt: copy.searchLibraryPrompt
+                    )
+                )
                 .sheet(isPresented: $settingsPresented) {
                 SettingsSheetView(
                     engine: engine,
@@ -152,7 +190,7 @@ struct LibraryView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
 
-                    if playerSession.showMiniPlayer {
+                    if showBottomMiniPlayer {
                         MiniPlayerPresentationHost(
                             presentation: playerPresentation,
                             session: playerSession,
@@ -177,7 +215,7 @@ struct LibraryView: View {
                 .padding(.bottom, 10)
             }
             .animation(.snappy, value: toast)
-            .animation(.snappy(duration: 0.28), value: playerSession.showMiniPlayer)
+            .animation(.snappy(duration: 0.28), value: showBottomMiniPlayer)
             .onAppear {
                 playerSession.pipController.onRestoreUserInterface = { [weak playerSession] in
                     guard let session = playerSession, let activeId = session.videoId else { return }
@@ -188,6 +226,7 @@ struct LibraryView: View {
                 guard let payload else { return }
                 incomingPairPayload = nil
                 settingsPresented = false
+                isSearchPresented = false
                 exitSelectionMode()
                 pairSheetMode = .deepLink(payload)
             }
@@ -198,8 +237,12 @@ struct LibraryView: View {
             }
             .onChange(of: libraryItems.map(\.videoId)) { _, ids in
                 selectedIds = selectedIds.intersection(Set(ids))
-                if selectionMode && libraryItems.isEmpty {
-                    exitSelectionMode()
+                if libraryItems.isEmpty {
+                    searchText = ""
+                    isSearchPresented = false
+                    if selectionMode {
+                        exitSelectionMode()
+                    }
                 }
             }
             }
@@ -221,62 +264,33 @@ struct LibraryView: View {
 
     @ToolbarContentBuilder
     private var libraryToolbar: some ToolbarContent {
-        if selectionMode {
-            ToolbarItem(placement: .topBarLeading) {
-                Button(allLibrarySelected ? copy.deselectAll : copy.selectAll) {
-                    if allLibrarySelected {
-                        selectedIds.removeAll()
-                    } else {
-                        selectedIds = Set(libraryItems.map(\.videoId))
-                    }
+        LibraryToolbarContent(
+            selectionMode: selectionMode,
+            isUnpairedEmpty: isUnpairedEmpty,
+            hasLibraryItems: !libraryItems.isEmpty,
+            allLibrarySelected: allLibrarySelected,
+            hasSelectedItems: !selectedIds.isEmpty,
+            copy: copy,
+            onToggleSelectAll: {
+                if allLibrarySelected {
+                    selectedIds.removeAll()
+                } else {
+                    selectedIds = Set(libraryItems.map(\.videoId))
                 }
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if !selectedIds.isEmpty {
-                    Button(role: .destructive) {
-                        batchDeleteConfirmPresented = true
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .accessibilityLabel(copy.delete)
+            },
+            onRequestBatchDelete: { batchDeleteConfirmPresented = true },
+            onExitSelectionMode: exitSelectionMode,
+            onOpenScanner: { pairSheetMode = .scanner },
+            onEnterSelectionMode: {
+                withAnimation(.snappy) {
+                    searchText = ""
+                    isSearchPresented = false
+                    selectionMode = true
+                    selectedIds = []
                 }
-                Button(copy.done) {
-                    exitSelectionMode()
-                }
-            }
-        } else {
-            if !isUnpairedEmpty {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        pairSheetMode = .scanner
-                    } label: {
-                        Image(systemName: "qrcode.viewfinder")
-                    }
-                    .accessibilityLabel(copy.scanToPair)
-                }
-            }
-
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if !isUnpairedEmpty && !libraryItems.isEmpty {
-                    Button {
-                        withAnimation(.snappy) {
-                            selectionMode = true
-                            selectedIds = []
-                        }
-                    } label: {
-                        Image(systemName: "checklist")
-                    }
-                    .accessibilityLabel(copy.batchSelectLabel)
-                }
-
-                Button {
-                    settingsPresented = true
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel(copy.settingsTitle)
-            }
-        }
+            },
+            onOpenSettings: { settingsPresented = true }
+        )
     }
 
     private var homeScrollView: some View {
@@ -294,15 +308,33 @@ struct LibraryView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: metrics.sectionSpacing) {
-                    if !selectionMode {
-                        homeTopSection(metrics: metrics, availableWidth: innerWidth)
+                    if !selectionMode && !isSearchActive {
+                        LibraryHomeTopSectionView(
+                            engine: engine,
+                            syncingItems: syncingItems,
+                            hasOfflinePending: hasOfflinePending,
+                            metrics: metrics,
+                            availableWidth: innerWidth,
+                            theme: theme,
+                            copy: copy,
+                            onResume: { item, frame in
+                                playerPresentation.present(
+                                    videoId: item.videoId,
+                                    fromMiniPlayer: false,
+                                    sourceFrame: frame,
+                                    session: playerSession
+                                )
+                            },
+                            onTapSyncing: { handleTap($0, sourceFrame: nil) }
+                        )
                     }
 
                     LibrarySectionView(
                         engine: engine,
-                        items: libraryItems,
+                        items: filteredLibraryItems,
                         removedCount: removedItems.count,
                         selectionMode: selectionMode,
+                        isSearching: isSearchActive,
                         selectedIds: selectedIds,
                         layout: metrics,
                         theme: theme,
@@ -324,7 +356,7 @@ struct LibraryView: View {
                 .frame(maxWidth: metrics.contentMaxWidth ?? .infinity, alignment: .leading)
                 .padding(.horizontal, metrics.horizontalPadding)
                 .padding(.top, metrics.topPadding)
-                .padding(.bottom, playerSession.showMiniPlayer ? 96 : 34)
+                .padding(.bottom, showBottomMiniPlayer ? 96 : 34)
                 .frame(maxWidth: .infinity)
             }
             .coordinateSpace(name: "homeScroll")
@@ -339,102 +371,6 @@ struct LibraryView: View {
                 await engine.pollAllMacs()
             }
         }
-    }
-
-    @ViewBuilder
-    private func homeTopSection(metrics: HomeLayoutMetrics, availableWidth: CGFloat) -> some View {
-        let candidate = engine.continueLearningCandidate
-        let hasSyncing = !syncingItems.isEmpty
-
-        if let candidate,
-           hasSyncing,
-           let heroRatio = metrics.bentoHeroRatio,
-           let bentoHeight = metrics.bentoHeight,
-           availableWidth > 0 {
-            let gap = metrics.bentoSpacing
-            let heroWidth = floor((availableWidth - gap) * heroRatio)
-
-            HStack(alignment: .top, spacing: gap) {
-                ContinueLearningHeroView(
-                    item: candidate.item,
-                    progress: candidate.progress,
-                    engine: engine,
-                    style: metrics.heroStyle,
-                    theme: theme,
-                    copy: copy,
-                    onResume: { frame in
-                        playerPresentation.present(
-                            videoId: candidate.item.videoId,
-                            fromMiniPlayer: false,
-                            sourceFrame: frame,
-                            session: playerSession
-                        )
-                    }
-                )
-                .frame(width: heroWidth)
-
-                SyncingSectionView(
-                    items: syncingItems,
-                    engine: engine,
-                    columns: 1,
-                    bentoHeight: bentoHeight,
-                    theme: theme,
-                    copy: copy,
-                    onTapItem: { handleTap($0, sourceFrame: nil) }
-                )
-                .frame(maxWidth: .infinity)
-            }
-        } else {
-            if let candidate {
-                ContinueLearningHeroView(
-                    item: candidate.item,
-                    progress: candidate.progress,
-                    engine: engine,
-                    style: metrics.heroStyle,
-                    theme: theme,
-                    copy: copy,
-                    onResume: { frame in
-                        playerPresentation.present(
-                            videoId: candidate.item.videoId,
-                            fromMiniPlayer: false,
-                            sourceFrame: frame,
-                            session: playerSession
-                        )
-                    }
-                )
-                .frame(maxWidth: metrics.soloHeroMaxWidth ?? .infinity, alignment: .leading)
-            }
-
-            if hasSyncing {
-                SyncingSectionView(
-                    items: syncingItems,
-                    engine: engine,
-                    columns: metrics.stackedSyncColumns,
-                    bentoHeight: nil,
-                    theme: theme,
-                    copy: copy,
-                    onTapItem: { handleTap($0, sourceFrame: nil) }
-                )
-            } else if engine.pausedInBackground {
-                noticeChip(icon: "pause.circle.fill", color: theme.amber, text: copy.bannerPausedBg)
-            } else if hasOfflinePending {
-                noticeChip(icon: "wifi.exclamationmark", color: theme.amber, text: copy.bannerOfflinePending)
-            }
-        }
-    }
-
-    private func noticeChip(icon: String, color: Color, text: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .foregroundStyle(color)
-            Text(text)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.primary)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func handleLibraryItemTap(_ item: MirrorItemView, sourceFrame: CGRect?) {
@@ -456,6 +392,14 @@ struct LibraryView: View {
 
     private func handleTap(_ item: MirrorItemView, sourceFrame: CGRect? = nil) {
         if item.status == .ready {
+            if isSearchPresented {
+                UIApplication.shared.sendAction(
+                    #selector(UIResponder.resignFirstResponder),
+                    to: nil,
+                    from: nil,
+                    for: nil
+                )
+            }
             let fromMini = playerSession.videoId == item.videoId && playerSession.showMiniPlayer
             playerPresentation.present(
                 videoId: item.videoId,
