@@ -305,6 +305,7 @@ struct VideoStageView: View {
                 // structurally unmounting Liquid Glass + Menu views on every auto-hide cycle.
                 VideoStageTopBar(
                     title: item?.title ?? copy.videoInfo,
+                    isVisible: showOverlay && chromeOpacity > 0.05,
                     topInset: topInset,
                     leadingInset: leadingInset,
                     trailingInset: trailingInset,

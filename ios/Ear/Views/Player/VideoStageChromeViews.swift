@@ -57,6 +57,7 @@ struct VideoStageTopBar: View {
     static let glassButtonSize: CGFloat = 44
 
     let title: String
+    let isVisible: Bool
     let topInset: CGFloat
     let leadingInset: CGFloat
     let trailingInset: CGFloat
@@ -93,12 +94,11 @@ struct VideoStageTopBar: View {
             .modifier(PlayerGlassCircle())
             .accessibilityLabel(isFullscreen ? copy.exitFullscreen : copy.back)
 
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            MarqueeTitleText(
+                text: title,
+                isActive: isVisible
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             trailingNavControls(size: size)
         }
@@ -274,52 +274,9 @@ private struct VideoStageMoreMenuButton: UIViewRepresentable {
     }
 }
 
-private struct PlayerGlassCircle: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .glassEffect(.regular.interactive(), in: Circle())
-                .environment(\.colorScheme, .dark)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 0.75))
-                .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
-                .environment(\.colorScheme, .dark)
-        }
-    }
-}
-
-private struct ConditionalPlayerGlassCircle: ViewModifier {
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        if enabled {
-            content.modifier(PlayerGlassCircle())
-        } else {
-            content
-        }
-    }
-}
-
-private struct PlayerTopGlassCapsule: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .glassEffect(.regular.interactive(), in: Capsule())
-                .environment(\.colorScheme, .dark)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(.white.opacity(0.18), lineWidth: 0.75))
-                .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
-                .environment(\.colorScheme, .dark)
-        }
-    }
-}
-
-private struct PlayerCenterGlassCircle: ViewModifier {
-    let isEnabled: Bool
+private struct PlayerGlassSurface<S: Shape>: ViewModifier {
+    let shape: S
+    var isEnabled: Bool = true
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -328,17 +285,49 @@ private struct PlayerCenterGlassCircle: ViewModifier {
                     isEnabled
                         ? .clear.tint(.black.opacity(0.32)).interactive()
                         : .clear.tint(.black.opacity(0.22)),
-                    in: Circle()
+                    in: shape
                 )
                 .environment(\.colorScheme, .dark)
         } else {
             content
-                .background(.ultraThinMaterial, in: Circle())
-                .background(Color.black.opacity(isEnabled ? 0.32 : 0.22), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.18), lineWidth: 0.75))
+                .background(.ultraThinMaterial, in: shape)
+                .background(Color.black.opacity(isEnabled ? 0.32 : 0.22), in: shape)
+                .overlay(shape.stroke(.white.opacity(0.18), lineWidth: 0.75))
                 .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
                 .environment(\.colorScheme, .dark)
         }
+    }
+}
+
+private struct PlayerGlassCircle: ViewModifier {
+    func body(content: Content) -> some View {
+        content.modifier(PlayerGlassSurface(shape: Circle()))
+    }
+}
+
+private struct ConditionalPlayerGlassCircle: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.modifier(PlayerGlassSurface(shape: Circle()))
+        } else {
+            content
+        }
+    }
+}
+
+private struct PlayerTopGlassCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        content.modifier(PlayerGlassSurface(shape: Capsule()))
+    }
+}
+
+private struct PlayerCenterGlassCircle: ViewModifier {
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        content.modifier(PlayerGlassSurface(shape: Circle(), isEnabled: isEnabled))
     }
 }
 
