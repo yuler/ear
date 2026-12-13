@@ -125,6 +125,7 @@
 "scan_to_pair" = "Scan QR to Pair";
 "scanner_hint" = "Open Settings -> Mobile Mirror on Ear Desktop";
 "scanner_title" = "Scan Desktop QR Code";
+"search_library_prompt" = "Search Library";
 "select_all" = "Select All";
 "selected_count" = "%lld Selected";
 "selected_word" = "Selected Word";

@@ -123,6 +123,7 @@
 "reveal_sentence" = "显示字幕";
 "save" = "保存";
 "scan_to_pair" = "扫码配对";
+"search_library_prompt" = "搜索媒体库";
 "scanner_hint" = "在桌面端 Ear「设置 → 手机镜像」中打开二维码";
 "scanner_title" = "扫描电脑端二维码";
 "select_all" = "全选";
