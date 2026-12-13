@@ -45,8 +45,17 @@ struct CaptionsWrapper {
     cues: Vec<RawCue>,
 }
 
+const DEFAULT_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+
 impl CastMediaServer {
     pub fn start(host: String) -> Result<Self, String> {
+        Self::start_with_write_timeout(host, DEFAULT_WRITE_TIMEOUT)
+    }
+
+    pub(crate) fn start_with_write_timeout(
+        host: String,
+        write_timeout: Duration,
+    ) -> Result<Self, String> {
         let listener = TcpListener::bind("0.0.0.0:0")
             .map_err(|e| format!("Failed to bind cast media server: {e}"))?;
         let port = listener
@@ -67,8 +76,15 @@ impl CastMediaServer {
                 match listener.accept() {
                     Ok((stream, _)) => {
                         let slot_conn = Arc::clone(&slot_bg);
+                        let running_conn = Arc::clone(&running_bg);
                         thread::spawn(move || {
-                            let _ = handle_client(stream, &slot_conn);
+                            if let Err(err) =
+                                handle_client(stream, &slot_conn, &running_conn, write_timeout)
+                            {
+                                if !is_benign_disconnect(&err) {
+                                    eprintln!("ear cast media server error: {err}");
+                                }
+                            }
                         });
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -160,12 +176,77 @@ pub fn load_captions_as_srt(path: &Path) -> Option<Vec<u8>> {
     Some(cues_to_srt(&cues).into_bytes())
 }
 
+fn is_benign_disconnect(err: &std::io::Error) -> bool {
+    matches!(
+        err.kind(),
+        std::io::ErrorKind::BrokenPipe
+            | std::io::ErrorKind::ConnectionReset
+            | std::io::ErrorKind::ConnectionAborted
+            | std::io::ErrorKind::UnexpectedEof
+    )
+}
+
+fn is_session_active(
+    slot_lock: &Arc<Mutex<Option<CastMediaSlot>>>,
+    running: &Arc<AtomicBool>,
+    token: &str,
+) -> bool {
+    if !running.load(Ordering::Acquire) {
+        return false;
+    }
+    slot_lock
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.token == token))
+        .unwrap_or(false)
+}
+
+fn write_all_while_active(
+    stream: &mut TcpStream,
+    mut data: &[u8],
+    slot_lock: &Arc<Mutex<Option<CastMediaSlot>>>,
+    running: &Arc<AtomicBool>,
+    token: &str,
+) -> std::io::Result<bool> {
+    while !data.is_empty() {
+        match stream.write(data) {
+            Ok(0) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::WriteZero,
+                    "failed to write whole buffer",
+                ));
+            }
+            Ok(n) => {
+                data = &data[n..];
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut =>
+            {
+                if !is_session_active(slot_lock, running, token) {
+                    return Ok(false);
+                }
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(true)
+}
+
 fn handle_client(
     mut stream: TcpStream,
     slot_lock: &Arc<Mutex<Option<CastMediaSlot>>>,
+    running: &Arc<AtomicBool>,
+    write_timeout: Duration,
 ) -> std::io::Result<()> {
+    // macOS/BSD accepted sockets inherit O_NONBLOCK from the non-blocking listener.
+    // Switch back to blocking so streaming waits on TCP backpressure instead of
+    // aborting with WouldBlock as soon as the kernel send buffer fills up.
+    stream.set_nonblocking(false)?;
+    let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_write_timeout(Some(write_timeout));
 
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut request_line = String::new();
@@ -204,7 +285,16 @@ fn handle_client(
     let srt_route = format!("/cast/{}/subtitles.srt", slot.token);
 
     if path == video_route {
-        serve_video(&mut stream, &slot.video_path, slot.video_size, range_header.as_deref(), method == "HEAD")
+        serve_video(
+            &mut stream,
+            &slot.video_path,
+            slot.video_size,
+            range_header.as_deref(),
+            method == "HEAD",
+            slot_lock,
+            running,
+            &slot.token,
+        )
     } else if path == srt_route {
         if let Some(srt) = &slot.srt_bytes {
             serve_srt(&mut stream, srt, method == "HEAD")
@@ -228,12 +318,16 @@ fn serve_srt(stream: &mut TcpStream, srt: &[u8], head_only: bool) -> std::io::Re
     stream.flush()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn serve_video(
     stream: &mut TcpStream,
     path: &Path,
     total_size: u64,
     range_header: Option<&str>,
     head_only: bool,
+    slot_lock: &Arc<Mutex<Option<CastMediaSlot>>>,
+    running: &Arc<AtomicBool>,
+    token: &str,
 ) -> std::io::Result<()> {
     let mut file = File::open(path)?;
     let (status, start, end) = if let Some(rh) = range_header {
@@ -259,7 +353,9 @@ fn serve_video(
         header.push_str(&format!("Content-Range: bytes {start}-{end}/{total_size}\r\n"));
     }
     header.push_str("\r\n");
-    stream.write_all(header.as_bytes())?;
+    if !write_all_while_active(stream, header.as_bytes(), slot_lock, running, token)? {
+        return Ok(());
+    }
 
     if head_only || content_len == 0 {
         return stream.flush();
@@ -269,12 +365,17 @@ fn serve_video(
     let mut remaining = content_len;
     let mut buf = [0u8; 64 * 1024];
     while remaining > 0 {
+        if !is_session_active(slot_lock, running, token) {
+            return Ok(());
+        }
         let to_read = (remaining as usize).min(buf.len());
         let n = file.read(&mut buf[..to_read])?;
         if n == 0 {
             break;
         }
-        stream.write_all(&buf[..n])?;
+        if !write_all_while_active(stream, &buf[..n], slot_lock, running, token)? {
+            return Ok(());
+        }
         remaining -= n as u64;
     }
     stream.flush()
