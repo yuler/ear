@@ -1,5 +1,7 @@
 [tools]
 "github:longbridge/nsh" = "0.9.0"
+# Interactive CLI prompts used by scripts/prototypes.sh
+gum = "0.17.0"
 xcodegen = { version = "2.48.0", os = ["macos"] }
 
 [env]
@@ -144,6 +146,10 @@ run = "cli/target/debug/ear doctor"
 [tasks.setup]
 description = "Install tools, Ear CLI (release), and Linux host deps (WebKitGTK 6)"
 run = "bash scripts/setup.sh"
+
+[tasks.prototypes]
+description = "Select a prototype under prototypes/ and open it in the browser (accepts optional name)"
+run = "./scripts/prototypes.sh"
 
 [tasks."prod:install"]
 description = "Download and install Production Ear desktop app & CLI from GitHub Releases"
