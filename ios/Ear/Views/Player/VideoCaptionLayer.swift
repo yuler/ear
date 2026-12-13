@@ -22,13 +22,19 @@ struct VideoCaptionLayer: View {
     let onTap: () -> Void
     let onClose: () -> Void
 
+    private enum LongPressDragPhase: Equatable {
+        case idle
+        case pressing
+        case active
+    }
+
     @State private var position: CaptionPosition
     @State private var fontScale: Double
     @State private var captionSize: CGSize = CGSize(width: 220, height: 40)
     @State private var dragStartCenter: CGPoint?
     @State private var dragCenter: CGPoint?
     @State private var snappedCenterX = false
-    @GestureState private var isLongPressing = false
+    @GestureState private var longPressPhase: LongPressDragPhase = .idle
 
     private static let stageCoordinateSpace = "videoCaptionStage"
     private static let toolbarHeight: CGFloat = 30
@@ -118,7 +124,8 @@ struct VideoCaptionLayer: View {
             toolbarHeight: Self.toolbarHeight
         )
         let activePosition = CaptionPositionMath.position(forCenter: currentCenter, stageSize: stageSize)
-        let bubbleScale: CGFloat = isDragging ? 1.03 : (isLongPressing ? 0.97 : 1.0)
+        let isPressing = longPressPhase == .pressing
+        let bubbleScale: CGFloat = isDragging ? 1.03 : (isPressing ? 0.97 : 1.0)
 
         ZStack {
             if isFocused {
@@ -146,7 +153,7 @@ struct VideoCaptionLayer: View {
                 fontSize: CaptionFontScale.fontSize(scale: fontScale, isRegularWidth: isRegularWidth),
                 maxWidth: maxBubbleWidth,
                 isFocused: isFocused,
-                isPressing: isLongPressing,
+                isPressing: isPressing,
                 isDragging: isDragging,
                 isNearTop: chrome.isNearTop,
                 toolbarFlushRight: chrome.toolbarFlushRight,
@@ -165,11 +172,11 @@ struct VideoCaptionLayer: View {
             }
             .gesture(
                 focusedDragGesture(baseCenter: baseCenter),
-                including: isFocused ? .all : .none
+                including: (isFocused && longPressPhase == .idle) ? .all : .none
             )
             .simultaneousGesture(
                 longPressActivateAndDragGesture(baseCenter: baseCenter),
-                including: isFocused ? .none : .all
+                including: (!isFocused || longPressPhase != .idle) ? .all : .none
             )
             .position(x: currentCenter.x, y: currentCenter.y)
             .animation(isDragging ? nil : .easeOut(duration: 0.16), value: currentCenter)
@@ -225,6 +232,13 @@ struct VideoCaptionLayer: View {
         .animation(.easeOut(duration: 0.16), value: isFocused)
         .animation(.easeOut(duration: 0.12), value: isDragging)
         .animation(.easeOut(duration: 0.12), value: snappedCenterX)
+        .onChange(of: longPressPhase) { oldPhase, newPhase in
+            if oldPhase == .active && newPhase == .idle && dragCenter != nil {
+                if let dragCenter {
+                    commitDrop(dragCenter)
+                }
+            }
+        }
     }
 
     private func focusedDragGesture(baseCenter: CGPoint) -> some Gesture {
@@ -253,11 +267,14 @@ struct VideoCaptionLayer: View {
     private func longPressActivateAndDragGesture(baseCenter: CGPoint) -> some Gesture {
         LongPressGesture(minimumDuration: 0.35)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.stageCoordinateSpace)))
-            .updating($isLongPressing) { value, state, _ in
-                if case .first(true) = value {
-                    state = true
-                } else {
-                    state = false
+            .updating($longPressPhase) { value, state, _ in
+                switch value {
+                case .first(true):
+                    state = .pressing
+                case .second(true, _):
+                    state = .active
+                default:
+                    state = .idle
                 }
             }
             .onChanged { value in
@@ -269,18 +286,16 @@ struct VideoCaptionLayer: View {
                         isFocused = true
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
+                    if dragStartCenter == nil {
+                        dragStartCenter = baseCenter
+                        dragCenter = baseCenter
+                    }
                     if let drag {
-                        let moved = abs(drag.translation.width) > 2 || abs(drag.translation.height) > 2
-                        if moved || dragStartCenter != nil {
-                            if dragStartCenter == nil {
-                                dragStartCenter = baseCenter
-                            }
-                            let start = dragStartCenter ?? baseCenter
-                            applyDrag(CGPoint(
-                                x: start.x + drag.translation.width,
-                                y: start.y + drag.translation.height
-                            ))
-                        }
+                        let start = dragStartCenter ?? baseCenter
+                        applyDrag(CGPoint(
+                            x: start.x + drag.translation.width,
+                            y: start.y + drag.translation.height
+                        ))
                     }
                 case .second(false, _):
                     break
