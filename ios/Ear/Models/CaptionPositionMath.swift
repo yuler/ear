@@ -24,7 +24,47 @@ public enum CaptionPositionMath {
     /// Gap kept between the caption and the stage safe edges.
     public static let margin: CGFloat = 8
 
+    /// Distance (in points) within which horizontal dragging magnetically snaps to stage center.
+    public static let centerSnapThreshold: CGFloat = 10
+
     public static let defaultXFraction: Double = 0.5
+
+    /// Result of clamping and optionally snapping a dragged caption center to the horizontal midline.
+    public struct DragSnapResult: Equatable, Sendable {
+        public let center: CGPoint
+        public let snappedCenterX: Bool
+
+        public init(center: CGPoint, snappedCenterX: Bool) {
+            self.center = center
+            self.snappedCenterX = snappedCenterX
+        }
+    }
+
+    /// Geometry for the edit-mode toolbar, idle drag-hint pill, and active coordinate pill.
+    public struct EditChromeLayout: Equatable, Sendable {
+        public let isNearTop: Bool
+        public let toolbarWidth: CGFloat
+        public let toolbarCenter: CGPoint
+        public let toolbarFlushRight: Bool
+        public let hintCenter: CGPoint
+        public let coordCenter: CGPoint
+
+        public init(
+            isNearTop: Bool,
+            toolbarWidth: CGFloat,
+            toolbarCenter: CGPoint,
+            toolbarFlushRight: Bool,
+            hintCenter: CGPoint,
+            coordCenter: CGPoint
+        ) {
+            self.isNearTop = isNearTop
+            self.toolbarWidth = toolbarWidth
+            self.toolbarCenter = toolbarCenter
+            self.toolbarFlushRight = toolbarFlushRight
+            self.hintCenter = hintCenter
+            self.coordCenter = coordCenter
+        }
+    }
 
     public static func defaultFraction(for surface: CaptionPositionSurface) -> Double {
         switch surface {
@@ -128,6 +168,109 @@ public enum CaptionPositionMath {
         let xFrac = stageSize.width > 0 ? Double(min(max(center.x / stageSize.width, 0), 1)) : defaultXFraction
         let yFrac = stageSize.height > 0 ? Double(min(max(center.y / stageSize.height, 0), 1)) : 0.5
         return CaptionPosition(xFraction: xFrac, yFraction: yFrac)
+    }
+
+    /// Clamps a dragged caption center to the safe band and magnetically snaps X to the stage's
+    /// horizontal center when within `snapThreshold`.
+    public static func snappedDragCenter(
+        _ point: CGPoint,
+        stageSize: CGSize,
+        captionSize: CGSize,
+        topInset: CGFloat,
+        bottomInset: CGFloat,
+        leadingInset: CGFloat,
+        trailingInset: CGFloat,
+        snapThreshold: CGFloat = centerSnapThreshold
+    ) -> DragSnapResult {
+        let clamped = clampedCenter(
+            point,
+            stageSize: stageSize,
+            captionSize: captionSize,
+            topInset: topInset,
+            bottomInset: bottomInset,
+            leadingInset: leadingInset,
+            trailingInset: trailingInset
+        )
+        let snappedX = clampedCenterX(
+            stageSize.width / 2,
+            stageWidth: stageSize.width,
+            captionWidth: captionSize.width,
+            leadingInset: leadingInset,
+            trailingInset: trailingInset
+        )
+        if abs(clamped.x - snappedX) <= max(0, snapThreshold) {
+            return DragSnapResult(
+                center: CGPoint(x: snappedX, y: clamped.y),
+                snappedCenterX: true
+            )
+        }
+        return DragSnapResult(center: clamped, snappedCenterX: false)
+    }
+
+    /// Computes positions for the edit-mode toolbar, idle drag-hint pill, and active coord pill.
+    /// Narrow bubbles center the toolbar horizontally instead of hanging off to the left;
+    /// when near the bottom edge, the idle drag-hint pill avoids clipping by moving above the toolbar.
+    public static func editChromeLayout(
+        boxCenter: CGPoint,
+        boxSize: CGSize,
+        stageSize: CGSize,
+        topInset: CGFloat,
+        bottomInset: CGFloat,
+        toolbarPreferredWidth: CGFloat = 178,
+        toolbarHeight: CGFloat = 30,
+        nearTopThreshold: CGFloat = 42,
+        hintPillHeight: CGFloat = 22,
+        hintGap: CGFloat = 8
+    ) -> EditChromeLayout {
+        let stageW = max(1, stageSize.width)
+        let stageH = max(1, stageSize.height)
+        let boxW = max(40, boxSize.width)
+        let boxH = max(24, boxSize.height)
+        let boxRight = boxCenter.x + boxW / 2
+        let boxTop = boxCenter.y - boxH / 2
+        let boxBottom = boxCenter.y + boxH / 2
+
+        let isNearTop = boxTop < max(nearTopThreshold, max(0, topInset) + toolbarHeight + 6)
+        let toolbarW = min(toolbarPreferredWidth, max(148, stageW - 8))
+        let desiredToolbarLeft = boxW < toolbarW
+            ? boxCenter.x - toolbarW / 2
+            : boxRight - toolbarW
+        let toolbarLeft = min(max(4, desiredToolbarLeft), max(4, stageW - toolbarW - 4))
+        let toolbarCenterX = toolbarLeft + toolbarW / 2
+        let toolbarFlushRight = boxW >= toolbarW && abs((toolbarLeft + toolbarW) - boxRight) < 6
+
+        let toolbarGap: CGFloat = toolbarFlushRight ? -0.5 : 4
+        let toolbarCenterY: CGFloat = isNearTop
+            ? min(stageH - toolbarHeight / 2 - 2, boxBottom + toolbarHeight / 2 + toolbarGap)
+            : max(toolbarHeight / 2 + 2, boxTop - toolbarHeight / 2 - toolbarGap)
+
+        let pillX = min(max(64, boxCenter.x), max(64, stageW - 64))
+        let maxHintBottomY = stageH - max(0, bottomInset) - 4 - hintPillHeight / 2
+        let hintCenterY: CGFloat = {
+            if isNearTop {
+                let toolbarBottom = toolbarCenterY + toolbarHeight / 2
+                return min(maxHintBottomY, toolbarBottom + hintGap + hintPillHeight / 2)
+            }
+            let belowBoxY = boxBottom + hintGap + hintPillHeight / 2
+            if belowBoxY <= maxHintBottomY {
+                return belowBoxY
+            }
+            let toolbarTop = toolbarCenterY - toolbarHeight / 2
+            return max(hintPillHeight / 2 + 4, toolbarTop - hintGap - hintPillHeight / 2)
+        }()
+
+        let coordCenterY: CGFloat = isNearTop
+            ? min(stageH - 18, boxBottom + 18)
+            : max(18, boxTop - 18)
+
+        return EditChromeLayout(
+            isNearTop: isNearTop,
+            toolbarWidth: toolbarW,
+            toolbarCenter: CGPoint(x: toolbarCenterX, y: toolbarCenterY),
+            toolbarFlushRight: toolbarFlushRight,
+            hintCenter: CGPoint(x: pillX, y: hintCenterY),
+            coordCenter: CGPoint(x: pillX, y: coordCenterY)
+        )
     }
 
     private static func yStorageKey(_ surface: CaptionPositionSurface) -> String {

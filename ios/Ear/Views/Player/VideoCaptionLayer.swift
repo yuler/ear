@@ -1,3 +1,4 @@
+// Attached tab toolbar: ios/Ear/Views/Player/VideoCaptionToolbar.swift
 import SwiftUI
 import UIKit
 
@@ -26,11 +27,11 @@ struct VideoCaptionLayer: View {
     @State private var captionSize: CGSize = CGSize(width: 220, height: 40)
     @State private var dragStartCenter: CGPoint?
     @State private var dragCenter: CGPoint?
+    @State private var snappedCenterX = false
+    @GestureState private var isLongPressing = false
 
     private static let stageCoordinateSpace = "videoCaptionStage"
-    private static let toolbarWidth: CGFloat = 178
     private static let toolbarHeight: CGFloat = 30
-    private static let nearTopThreshold: CGFloat = 42
 
     init(
         playbackTime: PlaybackTimeState,
@@ -74,8 +75,8 @@ struct VideoCaptionLayer: View {
         return min(cap, max(160, available))
     }
 
-    private func clamp(_ point: CGPoint) -> CGPoint {
-        CaptionPositionMath.clampedCenter(
+    private func snapped(_ point: CGPoint) -> CaptionPositionMath.DragSnapResult {
+        CaptionPositionMath.snappedDragCenter(
             point,
             stageSize: stageSize,
             captionSize: captionSize,
@@ -84,6 +85,15 @@ struct VideoCaptionLayer: View {
             leadingInset: leadingInset,
             trailingInset: trailingInset
         )
+    }
+
+    private func applyDrag(_ raw: CGPoint) {
+        let result = snapped(raw)
+        if result.snappedCenterX && !snappedCenterX {
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
+        snappedCenterX = result.snappedCenterX
+        dragCenter = result.center
     }
 
     var body: some View {
@@ -99,23 +109,16 @@ struct VideoCaptionLayer: View {
             trailingInset: trailingInset
         )
         let currentCenter = dragCenter ?? baseCenter
-
-        let boxW = max(40, captionSize.width)
-        let boxH = max(24, captionSize.height)
-        let boxRight = currentCenter.x + boxW / 2
-        let boxTop = currentCenter.y - boxH / 2
-        let boxBottom = currentCenter.y + boxH / 2
-
-        let isNearTop = boxTop < Self.nearTopThreshold
-        let toolbarW = min(Self.toolbarWidth, max(148, stageW - 8))
-        let toolbarLeft = min(max(4, boxRight - toolbarW), max(4, stageW - toolbarW - 4))
-        let toolbarCenterX = toolbarLeft + toolbarW / 2
-        let toolbarCenterY: CGFloat = isNearTop
-            ? min(stageH - Self.toolbarHeight / 2 - 2, boxBottom + Self.toolbarHeight / 2 - 0.5)
-            : max(Self.toolbarHeight / 2 + 2, boxTop - Self.toolbarHeight / 2 + 0.5)
-        let toolbarFlushRight = abs((toolbarLeft + toolbarW) - boxRight) < 6 && boxW >= toolbarW - 8
-
+        let chrome = CaptionPositionMath.editChromeLayout(
+            boxCenter: currentCenter,
+            boxSize: captionSize,
+            stageSize: stageSize,
+            topInset: topInset,
+            bottomInset: bottomInset,
+            toolbarHeight: Self.toolbarHeight
+        )
         let activePosition = CaptionPositionMath.position(forCenter: currentCenter, stageSize: stageSize)
+        let bubbleScale: CGFloat = isDragging ? 1.03 : (isLongPressing ? 0.97 : 1.0)
 
         ZStack {
             if isFocused {
@@ -126,6 +129,16 @@ struct VideoCaptionLayer: View {
                     }
             }
 
+            if isDragging && snappedCenterX {
+                Path { path in
+                    path.move(to: CGPoint(x: currentCenter.x, y: max(0, topInset)))
+                    path.addLine(to: CGPoint(x: currentCenter.x, y: stageH - max(0, bottomInset)))
+                }
+                .stroke(brandColor.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+
             VideoCaptionBubble(
                 playbackTime: playbackTime,
                 sentences: sentences,
@@ -133,10 +146,13 @@ struct VideoCaptionLayer: View {
                 fontSize: CaptionFontScale.fontSize(scale: fontScale, isRegularWidth: isRegularWidth),
                 maxWidth: maxBubbleWidth,
                 isFocused: isFocused,
-                isNearTop: isNearTop,
-                toolbarFlushRight: toolbarFlushRight,
+                isPressing: isLongPressing,
+                isDragging: isDragging,
+                isNearTop: chrome.isNearTop,
+                toolbarFlushRight: chrome.toolbarFlushRight,
                 brandColor: brandColor
             )
+            .scaleEffect(bubbleScale)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                 if size.width > 0 && size.height > 0 {
                     captionSize = size
@@ -157,24 +173,27 @@ struct VideoCaptionLayer: View {
             )
             .position(x: currentCenter.x, y: currentCenter.y)
             .animation(isDragging ? nil : .easeOut(duration: 0.16), value: currentCenter)
+            .animation(.easeOut(duration: 0.14), value: bubbleScale)
 
             if isFocused {
                 if isDragging {
-                    let pillY: CGFloat = isNearTop
-                        ? min(stageH - 18, boxBottom + 18)
-                        : max(18, boxTop - 18)
-                    let pillX = min(max(64, currentCenter.x), max(64, stageW - 64))
                     activeCoordPill(for: activePosition)
-                        .position(x: pillX, y: pillY)
+                        .position(x: chrome.coordCenter.x, y: chrome.coordCenter.y)
+                        .allowsHitTesting(false)
+                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                } else {
+                    idleDragHintPill
+                        .position(x: chrome.hintCenter.x, y: chrome.hintCenter.y)
                         .allowsHitTesting(false)
                         .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
 
                 VideoCaptionToolbar(
                     fontScale: fontScale,
-                    width: toolbarW,
+                    width: chrome.toolbarWidth,
                     height: Self.toolbarHeight,
-                    isNearTop: isNearTop,
+                    isNearTop: chrome.isNearTop,
+                    isFlush: chrome.toolbarFlushRight,
                     brandColor: brandColor,
                     copy: copy,
                     onDecreaseFont: {
@@ -196,7 +215,7 @@ struct VideoCaptionLayer: View {
                         onClose()
                     }
                 )
-                .position(x: toolbarCenterX, y: toolbarCenterY)
+                .position(x: chrome.toolbarCenter.x, y: chrome.toolbarCenter.y)
                 .opacity(isDragging ? 0 : 1)
                 .allowsHitTesting(!isDragging)
             }
@@ -205,6 +224,7 @@ struct VideoCaptionLayer: View {
         .coordinateSpace(name: Self.stageCoordinateSpace)
         .animation(.easeOut(duration: 0.16), value: isFocused)
         .animation(.easeOut(duration: 0.12), value: isDragging)
+        .animation(.easeOut(duration: 0.12), value: snappedCenterX)
     }
 
     private func focusedDragGesture(baseCenter: CGPoint) -> some Gesture {
@@ -215,24 +235,31 @@ struct VideoCaptionLayer: View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
                 let start = dragStartCenter ?? baseCenter
-                dragCenter = clamp(CGPoint(
+                applyDrag(CGPoint(
                     x: start.x + value.translation.width,
                     y: start.y + value.translation.height
                 ))
             }
             .onEnded { value in
                 let start = dragStartCenter ?? baseCenter
-                let dropped = clamp(CGPoint(
+                let dropped = snapped(CGPoint(
                     x: start.x + value.translation.width,
                     y: start.y + value.translation.height
                 ))
-                commitDrop(dropped)
+                commitDrop(dropped.center)
             }
     }
 
     private func longPressActivateAndDragGesture(baseCenter: CGPoint) -> some Gesture {
         LongPressGesture(minimumDuration: 0.35)
             .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.stageCoordinateSpace)))
+            .updating($isLongPressing) { value, state, _ in
+                if case .first(true) = value {
+                    state = true
+                } else {
+                    state = false
+                }
+            }
             .onChanged { value in
                 switch value {
                 case .first:
@@ -249,7 +276,7 @@ struct VideoCaptionLayer: View {
                                 dragStartCenter = baseCenter
                             }
                             let start = dragStartCenter ?? baseCenter
-                            dragCenter = clamp(CGPoint(
+                            applyDrag(CGPoint(
                                 x: start.x + drag.translation.width,
                                 y: start.y + drag.translation.height
                             ))
@@ -262,14 +289,15 @@ struct VideoCaptionLayer: View {
             .onEnded { value in
                 if case .second(true, let drag) = value, let drag, dragStartCenter != nil {
                     let start = dragStartCenter ?? baseCenter
-                    let dropped = clamp(CGPoint(
+                    let dropped = snapped(CGPoint(
                         x: start.x + drag.translation.width,
                         y: start.y + drag.translation.height
                     ))
-                    commitDrop(dropped)
+                    commitDrop(dropped.center)
                 } else {
                     dragStartCenter = nil
                     dragCenter = nil
+                    snappedCenterX = false
                 }
             }
     }
@@ -280,13 +308,30 @@ struct VideoCaptionLayer: View {
         CaptionPositionMath.savePosition(next, for: surface)
         dragStartCenter = nil
         dragCenter = nil
+        snappedCenterX = false
     }
 
     private func blurAndCommit() {
         if let dragCenter {
             commitDrop(dragCenter)
         }
+        snappedCenterX = false
         isFocused = false
+    }
+
+    private var idleDragHintPill: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                .font(.system(size: 10, weight: .semibold))
+            Text(copy.holdToDrag)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+        }
+        .foregroundStyle(.white.opacity(0.86))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(.black.opacity(0.72), in: Capsule())
+        .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 0.75))
+        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
     }
 
     private func activeCoordPill(for pos: CaptionPosition) -> some View {
@@ -317,6 +362,8 @@ struct VideoCaptionBubble: View {
     let fontSize: CGFloat
     let maxWidth: CGFloat
     let isFocused: Bool
+    let isPressing: Bool
+    let isDragging: Bool
     let isNearTop: Bool
     let toolbarFlushRight: Bool
     let brandColor: Color
@@ -330,25 +377,33 @@ struct VideoCaptionBubble: View {
 
         Group {
             if let displayText {
-                Text(displayText)
-                    .font(.system(size: fontSize, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: maxWidth)
-                    .background(shape.fill(.black.opacity(0.68)))
-                    .overlay {
-                        if isFocused {
-                            shape
-                                .stroke(brandColor.opacity(0.92), lineWidth: 1.5)
-                                .shadow(color: brandColor.opacity(0.35), radius: 4)
-                        }
+                MaxWidthFittingLayout(maxWidth: maxWidth) {
+                    Text(displayText)
+                        .font(.system(size: fontSize, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                }
+                .background(shape.fill(.black.opacity(0.68)))
+                .overlay {
+                    if isFocused {
+                        shape
+                            .stroke(brandColor.opacity(0.92), lineWidth: 1.5)
+                            .shadow(color: brandColor.opacity(0.35), radius: 4)
+                    } else if isPressing {
+                        shape
+                            .stroke(brandColor.opacity(0.55), lineWidth: 1.25)
                     }
-                    .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
-                    .contentShape(shape)
-                    .transition(.opacity)
+                }
+                .shadow(
+                    color: .black.opacity(isDragging ? 0.55 : 0.35),
+                    radius: isDragging ? 10 : 4,
+                    y: isDragging ? 5 : 1
+                )
+                .contentShape(shape)
+                .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.14), value: displayText)
@@ -380,105 +435,22 @@ struct VideoCaptionBubble: View {
     }
 }
 
-/// Attached tab toolbar for caption edit mode, matching `SubtitleBlockerToolbar`.
-private struct VideoCaptionToolbar: View {
-    let fontScale: Double
-    let width: CGFloat
-    let height: CGFloat
-    let isNearTop: Bool
-    let brandColor: Color
-    let copy: AppCopy
-    let onDecreaseFont: () -> Void
-    let onIncreaseFont: () -> Void
-    let onReset: () -> Void
-    let onClose: () -> Void
+/// Caps proposed width at `maxWidth` while returning the child's tight fitted size instead of expanding.
+private struct MaxWidthFittingLayout: Layout {
+    let maxWidth: CGFloat
 
-    private var canDecrease: Bool { fontScale > CaptionFontScale.minScale + 0.001 }
-    private var canIncrease: Bool { fontScale < CaptionFontScale.maxScale - 0.001 }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let cappedWidth = proposal.width.map { min($0, maxWidth) } ?? maxWidth
+        return subview.sizeThatFits(ProposedViewSize(width: cappedWidth, height: proposal.height))
+    }
 
-    var body: some View {
-        let tabShape = UnevenRoundedRectangle(
-            topLeadingRadius: isNearTop ? 0 : 10,
-            bottomLeadingRadius: isNearTop ? 10 : 0,
-            bottomTrailingRadius: isNearTop ? 10 : 0,
-            topTrailingRadius: isNearTop ? 0 : 10,
-            style: .continuous
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        subview.place(
+            at: CGPoint(x: bounds.midX, y: bounds.midY),
+            anchor: .center,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
         )
-
-        HStack(spacing: 5) {
-            Button {
-                onDecreaseFont()
-                UISelectionFeedbackGenerator().selectionChanged()
-            } label: {
-                toolbarText("A-", enabled: canDecrease)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canDecrease)
-            .accessibilityLabel(copy.decreaseCaptionSize)
-
-            Text("\(Int((fontScale * 100).rounded()))%")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(minWidth: 32, alignment: .center)
-
-            Button {
-                onIncreaseFont()
-                UISelectionFeedbackGenerator().selectionChanged()
-            } label: {
-                toolbarText("A+", enabled: canIncrease)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canIncrease)
-            .accessibilityLabel(copy.increaseCaptionSize)
-
-            Spacer(minLength: 2)
-
-            Button {
-                onReset()
-                UISelectionFeedbackGenerator().selectionChanged()
-            } label: {
-                toolbarIcon("arrow.counterclockwise")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(copy.resetCaption)
-
-            Button {
-                onClose()
-                UISelectionFeedbackGenerator().selectionChanged()
-            } label: {
-                toolbarIcon("xmark")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(copy.hideSubtitles)
-        }
-        .padding(.horizontal, 8)
-        .frame(width: width, height: height)
-        .background(Color.black.opacity(0.86), in: tabShape)
-        .overlay(tabShape.stroke(brandColor.opacity(0.88), lineWidth: 1.25))
-    }
-
-    private func toolbarText(_ title: String, enabled: Bool) -> some View {
-        Text(title)
-            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-            .foregroundStyle(.white.opacity(enabled ? 0.9 : 0.35))
-            .frame(width: 24, height: 22)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .stroke(.white.opacity(0.16), lineWidth: 0.75)
-            )
-    }
-
-    private func toolbarIcon(_ systemName: String) -> some View {
-        Image(systemName: systemName)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.8))
-            .frame(width: 22, height: 22)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .stroke(.white.opacity(0.16), lineWidth: 0.75)
-            )
     }
 }
