@@ -62,12 +62,15 @@ struct VideoStageView: View {
     /// Reports whether the custom controls overlay is on screen (drives status bar / home indicator).
     var onControlsVisibilityChange: (Bool) -> Void = { _ in }
 
+    @Environment(\.scenePhase) private var scenePhase
+
     @State var controlsVisible = true
     @State var hideTask: Task<Void, Never>?
     @State var seekBurst: SeekBurstFeedback?
     @State var seekBurstTask: Task<Void, Never>?
     @State var blockerFocused = false
     @State var captionFocused = false
+    @State var gestureResetToken = 0
     @State private var blockerIntensity = SubtitleBlockerIntensity.load()
     @State private var seekBarFrame: CGRect = .zero
     @State private var topBarFrame: CGRect = .zero
@@ -99,6 +102,7 @@ struct VideoStageView: View {
         !isAudioOnly && !mediaLoadFailed && !isVideoFrameVisible
     }
     var showOverlay: Bool { !blockerFocused && !captionFocused && !isBoosted2x && controlsVisible }
+    private var isChromeInteractive: Bool { showOverlay && chromeOpacity > 0.05 }
     /// CC over the video: in fullscreen, or inline while the transcript pane is off.
     private var showsCaptionLayer: Bool {
         showVideoCaptions && hasSentences && morphProgress <= 0.001 && (isFullscreen || !showSubtitles)
@@ -197,6 +201,7 @@ struct VideoStageView: View {
             VideoStageGestureLayer(
                 enabled: !blockerFocused && !captionFocused && mediaURL != nil,
                 verticalPanEnabled: true,
+                resetToken: gestureResetToken,
                 excludedPanFrame: showOverlay ? seekBarFrame : .zero,
                 excludedTouchFrames: showOverlay ? [topBarFrame, bottomBarFrame] : [],
                 onSingleTap: handleStageTap,
@@ -208,6 +213,7 @@ struct VideoStageView: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
+            .zIndex(2)
 
             if !isAudioOnly && blockerEnabled {
                 SubtitleBlockerOverlay(
@@ -232,7 +238,7 @@ struct VideoStageView: View {
                     }
                 )
                 .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
-                .zIndex(blockerFocused ? 20 : 0)
+                .zIndex(blockerFocused ? 20 : 4)
             }
 
             VideoStageFeedbackOverlay(
@@ -245,6 +251,7 @@ struct VideoStageView: View {
                 brandColor: theme.brand,
                 speedBoostLabel: copy.speedBoost2x
             )
+            .zIndex(6)
 
             if showsCaptionLayer {
                 VideoCaptionLayer(
@@ -267,7 +274,7 @@ struct VideoStageView: View {
                     }
                 )
                 .id(isFullscreen)
-                .zIndex(captionFocused ? 20 : 0)
+                .zIndex(captionFocused ? 20 : 8)
             }
 
             if mediaURL != nil && !isCompactStage {
@@ -278,6 +285,7 @@ struct VideoStageView: View {
                     canGoPrevSentence: canGoPrevSentence,
                     canGoNextSentence: canGoNextSentence,
                     isFullscreen: isFullscreen,
+                    isInteractive: isChromeInteractive,
                     brandColor: theme.brand,
                     copy: copy,
                     onPrevSentence: {
@@ -296,8 +304,26 @@ struct VideoStageView: View {
                 .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
                 .scaleEffect(showOverlay ? 1.0 : 0.92)
                 .opacity(showOverlay ? chromeOpacity : 0)
-                .allowsHitTesting(showOverlay && chromeOpacity > 0.05)
+                .allowsHitTesting(isChromeInteractive)
                 .animation(.easeOut(duration: 0.2), value: showOverlay)
+                .zIndex(10)
+            }
+
+            if !isFullscreen {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    CollapsedProgressHairline(
+                        playbackTime: playbackTime,
+                        durationSec: durationSec,
+                        sentences: sentences,
+                        brandColor: theme.brand
+                    )
+                    .padding(.bottom, bottomInset)
+                    .opacity(showOverlay ? 0 : chromeOpacity)
+                    .animation(.easeOut(duration: 0.2), value: showOverlay)
+                }
+                .allowsHitTesting(false)
+                .zIndex(11)
             }
 
             VStack(spacing: 0) {
@@ -305,7 +331,7 @@ struct VideoStageView: View {
                 // structurally unmounting Liquid Glass + Menu views on every auto-hide cycle.
                 VideoStageTopBar(
                     title: item?.title ?? copy.videoInfo,
-                    isVisible: showOverlay && chromeOpacity > 0.05,
+                    isVisible: isChromeInteractive,
                     topInset: topInset,
                     leadingInset: leadingInset,
                     trailingInset: trailingInset,
@@ -352,100 +378,90 @@ struct VideoStageView: View {
                     }
                 }
                 .opacity(showOverlay ? 1 : 0)
-                .allowsHitTesting(showOverlay && chromeOpacity > 0.05)
+                .allowsHitTesting(isChromeInteractive)
                 .animation(.easeOut(duration: 0.2), value: showOverlay)
 
                 Spacer(minLength: 0)
 
-                ZStack(alignment: .bottom) {
-                    VideoStageBottomBar(
-                        playbackTime: playbackTime,
-                        durationSec: durationSec,
-                        sentences: sentences,
-                        rate: rate,
-                        maskAll: maskAll,
-                        showSubtitles: showSubtitles,
-                        showVideoCaptions: showVideoCaptions,
-                        blockerEnabled: blockerEnabled,
-                        isAudioOnly: isAudioOnly,
-                        hasMedia: mediaURL != nil,
-                        isExternalPlaybackActive: isExternalPlaybackActive,
-                        isFullscreen: isFullscreen,
-                        isCompactStage: isCompactStage,
-                        bottomInset: bottomInset,
-                        leadingInset: leadingInset,
-                        trailingInset: trailingInset,
-                        brandColor: theme.brand,
-                        copy: copy,
-                        seekBarFrame: $seekBarFrame,
-                        onSeek: { sec in
-                            onSeek(sec)
-                            if !isScrubbing {
-                                bumpAutoHide()
-                            }
-                        },
-                        onScrubbingChanged: { scrubbing in
-                            isScrubbing = scrubbing
-                            if scrubbing {
-                                hideTask?.cancel()
-                                controlsVisible = true
-                            } else {
-                                bumpAutoHide()
-                            }
-                        },
-                        onBarInteraction: { bumpAutoHide() },
-                        onCycleRate: {
-                            onCycleRate()
+                VideoStageBottomBar(
+                    playbackTime: playbackTime,
+                    durationSec: durationSec,
+                    sentences: sentences,
+                    rate: rate,
+                    maskAll: maskAll,
+                    showSubtitles: showSubtitles,
+                    showVideoCaptions: showVideoCaptions,
+                    blockerEnabled: blockerEnabled,
+                    isAudioOnly: isAudioOnly,
+                    hasMedia: mediaURL != nil,
+                    isExternalPlaybackActive: isExternalPlaybackActive,
+                    isFullscreen: isFullscreen,
+                    isCompactStage: isCompactStage,
+                    isInteractive: isChromeInteractive,
+                    bottomInset: bottomInset,
+                    leadingInset: leadingInset,
+                    trailingInset: trailingInset,
+                    brandColor: theme.brand,
+                    copy: copy,
+                    seekBarFrame: $seekBarFrame,
+                    onSeek: { sec in
+                        onSeek(sec)
+                        if !isScrubbing {
                             bumpAutoHide()
-                        },
-                        onToggleSubtitles: {
-                            onToggleSubtitles()
-                            bumpAutoHide()
-                        },
-                        onToggleVideoCaptions: {
-                            onToggleVideoCaptions()
-                            bumpAutoHide()
-                        },
-                        onToggleBlockerTap: {
-                            if blockerEnabled {
-                                blockerFocused = false
-                                onToggleBlocker(false)
-                                bumpAutoHide()
-                            } else {
-                                onToggleBlocker(true)
-                                blockerFocused = true
-                                hideTask?.cancel()
-                            }
-                            UISelectionFeedbackGenerator().selectionChanged()
-                        },
-                        onToggleFullscreen: onToggleFullscreen
-                    )
-                    .background {
-                        GeometryReader { geo in
-                            let frame = geo.frame(in: .named("videoStageLocal"))
-                            Color.clear
-                                .onAppear { bottomBarFrame = frame }
-                                .onChange(of: frame) { _, newFrame in bottomBarFrame = newFrame }
-                                .onDisappear { bottomBarFrame = .zero }
                         }
-                    }
-                    .opacity(showOverlay ? 1 : 0)
-                    .allowsHitTesting(showOverlay && chromeOpacity > 0.05)
-
-                    if !isFullscreen {
-                        CollapsedProgressHairline(
-                            playbackTime: playbackTime,
-                            durationSec: durationSec,
-                            sentences: sentences,
-                            brandColor: theme.brand
-                        )
-                        .padding(.bottom, bottomInset)
-                        .opacity(showOverlay ? 0 : 1)
+                    },
+                    onScrubbingChanged: { scrubbing in
+                        isScrubbing = scrubbing
+                        if scrubbing {
+                            hideTask?.cancel()
+                            controlsVisible = true
+                        } else {
+                            bumpAutoHide()
+                        }
+                    },
+                    onBarInteraction: { bumpAutoHide() },
+                    onCycleRate: {
+                        onCycleRate()
+                        bumpAutoHide()
+                    },
+                    onToggleSubtitles: {
+                        onToggleSubtitles()
+                        bumpAutoHide()
+                    },
+                    onToggleVideoCaptions: {
+                        onToggleVideoCaptions()
+                        bumpAutoHide()
+                    },
+                    onToggleBlockerTap: {
+                        if blockerEnabled {
+                            blockerFocused = false
+                            onToggleBlocker(false)
+                            bumpAutoHide()
+                        } else {
+                            onToggleBlocker(true)
+                            blockerFocused = true
+                            hideTask?.cancel()
+                        }
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    },
+                    onToggleFullscreen: onToggleFullscreen
+                )
+                .background {
+                    GeometryReader { geo in
+                        let frame = geo.frame(in: .named("videoStageLocal"))
+                        Color.clear
+                            .onAppear { bottomBarFrame = frame }
+                            .onChange(of: frame) { _, newFrame in bottomBarFrame = newFrame }
+                            .onDisappear { bottomBarFrame = .zero }
                     }
                 }
+                .opacity(showOverlay ? 1 : 0)
+                .allowsHitTesting(isChromeInteractive)
                 .animation(.easeOut(duration: 0.2), value: showOverlay)
             }
             .opacity(chromeOpacity)
+            .allowsHitTesting(isChromeInteractive)
+            .zIndex(12)
         }
         .frame(width: width, height: height)
         .clipped()
@@ -466,6 +482,11 @@ struct VideoStageView: View {
                 blockerFocused = false
             }
         }
+        .onChange(of: isAudioOnly) { _, audioOnly in
+            if audioOnly && blockerFocused {
+                blockerFocused = false
+            }
+        }
         .onChange(of: blockerFocused) { _, focused in
             if focused {
                 captionFocused = false
@@ -477,25 +498,25 @@ struct VideoStageView: View {
                 hideTask?.cancel()
             }
         }
-        .onChange(of: showVideoCaptions) { _, enabled in
-            if !enabled {
+        .onChange(of: showsCaptionLayer) { _, visible in
+            if !visible && captionFocused {
                 captionFocused = false
             }
         }
         .onChange(of: isFullscreen) { _, entering in
-            hudFeedback = nil
-            blockerFocused = false
-            captionFocused = false
-            isScrubbing = false
-            isMoreMenuOpen = false
-            if isBoosted2x {
-                onSetSpeedBoost(false)
-            }
+            resetTransientInteractionState(revealControls: false, reason: entering ? "enter-fullscreen" : "exit-fullscreen")
             if entering && isPlaying {
                 scheduleAutoHide()
             }
         }
+        .onChange(of: stageSize.width > stageSize.height) { _, _ in
+            gestureResetToken &+= 1
+        }
+        .onChange(of: scenePhase) { _, phase in
+            handleScenePhaseChange(phase)
+        }
         .onChange(of: item?.videoId) { _, _ in
+            resetTransientInteractionState(revealControls: false, reason: "switch-video")
             if mediaURL == nil || !isReadyForVideoPresentation {
                 playerLayerReady = false
             }

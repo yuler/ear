@@ -186,4 +186,122 @@ final class PlayerGestureMathTests: XCTestCase {
             PlayerStageHeightMath.maxVideoHeight(for: 760, containerWidth: 393, mediaAspect: 9.0 / 16.0)
         )
     }
+
+    func testMultiTouchTapFallbackTriggersOnlyForCleanSecondaryTap() {
+        XCTAssertTrue(
+            PlayerGestureMath.shouldTriggerMultiTouchTapFallback(
+                enabled: true,
+                hadOtherTouch: true,
+                duration: 0.14,
+                maxTravel: 5,
+                inExcludedFrame: false,
+                secondsSinceRecognizerAction: 0.5
+            )
+        )
+        // Normal single-finger tap is handled by UITapGestureRecognizer, never the fallback.
+        XCTAssertFalse(
+            PlayerGestureMath.shouldTriggerMultiTouchTapFallback(
+                enabled: true,
+                hadOtherTouch: false,
+                duration: 0.14,
+                maxTravel: 5,
+                inExcludedFrame: false,
+                secondsSinceRecognizerAction: 0.5
+            )
+        )
+        // Disabled stage, excluded control bar, long hold, drag, or recent recognizer fire are rejected.
+        XCTAssertFalse(
+            PlayerGestureMath.shouldTriggerMultiTouchTapFallback(
+                enabled: false,
+                hadOtherTouch: true,
+                duration: 0.14,
+                maxTravel: 5,
+                inExcludedFrame: false,
+                secondsSinceRecognizerAction: 0.5
+            )
+        )
+        XCTAssertFalse(
+            PlayerGestureMath.shouldTriggerMultiTouchTapFallback(
+                enabled: true,
+                hadOtherTouch: true,
+                duration: 0.14,
+                maxTravel: 5,
+                inExcludedFrame: true,
+                secondsSinceRecognizerAction: 0.5
+            )
+        )
+        XCTAssertFalse(
+            PlayerGestureMath.shouldTriggerMultiTouchTapFallback(
+                enabled: true,
+                hadOtherTouch: true,
+                duration: 0.5,
+                maxTravel: 5,
+                inExcludedFrame: false,
+                secondsSinceRecognizerAction: 0.5
+            )
+        )
+        XCTAssertFalse(
+            PlayerGestureMath.shouldTriggerMultiTouchTapFallback(
+                enabled: true,
+                hadOtherTouch: true,
+                duration: 0.14,
+                maxTravel: 22,
+                inExcludedFrame: false,
+                secondsSinceRecognizerAction: 0.5
+            )
+        )
+        XCTAssertFalse(
+            PlayerGestureMath.shouldTriggerMultiTouchTapFallback(
+                enabled: true,
+                hadOtherTouch: true,
+                duration: 0.14,
+                maxTravel: 5,
+                inExcludedFrame: false,
+                secondsSinceRecognizerAction: 0.02
+            )
+        )
+    }
+
+    func testFullscreenEscapeLeftEdgeAccountsForLeadingSafeArea() {
+        XCTAssertEqual(FullscreenEscapeMath.leftEdgeWidth(leadingSafeArea: 0), 36)
+        XCTAssertEqual(FullscreenEscapeMath.leftEdgeWidth(leadingSafeArea: 59), 83)
+        XCTAssertTrue(FullscreenEscapeMath.isFullscreenLeftEdgeStart(locationX: 70, leadingSafeArea: 59))
+        XCTAssertFalse(FullscreenEscapeMath.isFullscreenLeftEdgeStart(locationX: 90, leadingSafeArea: 59))
+        XCTAssertFalse(FullscreenEscapeMath.isFullscreenLeftEdgeStart(locationX: -2, leadingSafeArea: 59))
+    }
+
+    func testFullscreenEscapePinchThresholdAndVisualScale() {
+        XCTAssertFalse(FullscreenEscapeMath.shouldExitForPinch(scale: 1.0))
+        XCTAssertFalse(FullscreenEscapeMath.shouldExitForPinch(scale: 0.9))
+        XCTAssertTrue(FullscreenEscapeMath.shouldExitForPinch(scale: 0.82))
+        XCTAssertTrue(FullscreenEscapeMath.shouldExitForPinch(scale: 0.65))
+        XCTAssertFalse(FullscreenEscapeMath.shouldExitForPinch(scale: 0))
+
+        XCTAssertEqual(FullscreenEscapeMath.visualScale(forPinchScale: 1.3), 1.0, accuracy: 0.001)
+        XCTAssertEqual(FullscreenEscapeMath.visualScale(forPinchScale: 1.0), 1.0, accuracy: 0.001)
+        let mid = FullscreenEscapeMath.visualScale(forPinchScale: 0.91)
+        XCTAssertLessThan(mid, 1.0)
+        XCTAssertGreaterThan(mid, FullscreenEscapeMath.minVisualPinchScale)
+        XCTAssertEqual(
+            FullscreenEscapeMath.visualScale(forPinchScale: 0.5),
+            FullscreenEscapeMath.minVisualPinchScale,
+            accuracy: 0.001
+        )
+    }
+
+    func testFullscreenEscapeEdgeSwipeFeedbackStaysBounded() {
+        let idle = FullscreenEscapeMath.visualEdgeSwipeFeedback(translationX: -10)
+        XCTAssertEqual(idle.scale, 1.0, accuracy: 0.001)
+        XCTAssertEqual(idle.offsetX, 0, accuracy: 0.001)
+
+        let mid = FullscreenEscapeMath.visualEdgeSwipeFeedback(translationX: 80)
+        XCTAssertLessThan(mid.scale, 1.0)
+        XCTAssertGreaterThan(mid.scale, FullscreenEscapeMath.minVisualEdgeScale)
+        XCTAssertGreaterThan(mid.offsetX, 0)
+        XCTAssertLessThan(mid.offsetX, FullscreenEscapeMath.maxVisualEdgeOffsetX)
+
+        let maxFeedback = FullscreenEscapeMath.visualEdgeSwipeFeedback(translationX: 400)
+        XCTAssertEqual(maxFeedback.scale, FullscreenEscapeMath.minVisualEdgeScale, accuracy: 0.001)
+        XCTAssertEqual(maxFeedback.offsetX, FullscreenEscapeMath.maxVisualEdgeOffsetX, accuracy: 0.001)
+    }
 }

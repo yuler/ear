@@ -10,6 +10,7 @@ struct VideoSeekBar: View {
     let onSeek: (Double) -> Void
     var onScrubbingChanged: (Bool) -> Void = { _ in }
 
+    @GestureState private var isDragGestureActive = false
     @State private var isDragging = false
     @State private var dragRatio: Double = 0
     @State private var lastSentenceIndex: Int?
@@ -53,6 +54,9 @@ struct VideoSeekBar: View {
             .contentShape(Rectangle())
             .highPriorityGesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($isDragGestureActive) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { value in
                         let started = !isDragging
                         isDragging = true
@@ -82,6 +86,13 @@ struct VideoSeekBar: View {
             )
         }
         .frame(height: 22)
+        .onChange(of: isDragGestureActive) { _, active in
+            if !active && isDragging {
+                isDragging = false
+                lastSentenceIndex = nil
+                onScrubbingChanged(false)
+            }
+        }
     }
 
     @ViewBuilder

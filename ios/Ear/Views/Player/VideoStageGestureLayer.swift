@@ -13,6 +13,7 @@ enum PlayerGestureLog {
 struct VideoStageGestureLayer: UIViewRepresentable {
     var enabled: Bool = true
     var verticalPanEnabled: Bool = false
+    var resetToken: Int = 0
     var excludedPanFrame: CGRect = .zero
     var excludedTouchFrames: [CGRect] = []
     let onSingleTap: () -> Void
@@ -84,11 +85,14 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         context.coordinator.verticalPan = verticalPan
         context.coordinator.excludedPanFrame = excludedPanFrame
         context.coordinator.excludedTouchFrames = excludedTouchFrames
+        context.coordinator.lastResetToken = resetToken
+        view.coordinator = context.coordinator
         context.coordinator.setEnabled(enabled, verticalPanEnabled: verticalPanEnabled)
         return view
     }
 
     func updateUIView(_ uiView: StageGestureHostView, context: Context) {
+        uiView.coordinator = context.coordinator
         context.coordinator.onSingleTap = onSingleTap
         context.coordinator.onDoubleTap = onDoubleTap
         context.coordinator.onLongPressChanged = onLongPressChanged
@@ -97,7 +101,12 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         context.coordinator.onVerticalPanEnded = onVerticalPanEnded
         context.coordinator.excludedPanFrame = excludedPanFrame
         context.coordinator.excludedTouchFrames = excludedTouchFrames
-        context.coordinator.setEnabled(enabled, verticalPanEnabled: verticalPanEnabled)
+        if context.coordinator.lastResetToken != resetToken {
+            context.coordinator.lastResetToken = resetToken
+            context.coordinator.resetRecognizers(in: uiView, enabled: enabled, verticalPanEnabled: verticalPanEnabled)
+        } else {
+            context.coordinator.setEnabled(enabled, verticalPanEnabled: verticalPanEnabled)
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: StageGestureHostView, context: Context) -> CGSize? {
@@ -108,14 +117,94 @@ struct VideoStageGestureLayer: UIViewRepresentable {
     }
 
     final class StageGestureHostView: UIView {
+        private struct TrackedTouch {
+            let startTime: TimeInterval
+            let startLocation: CGPoint
+            var maxDistance: CGFloat
+            let startedWithOtherTouches: Bool
+        }
+
+        weak var coordinator: Coordinator?
+        private var trackedTouches: [ObjectIdentifier: TrackedTouch] = [:]
+
+        func resetTrackedTouches() {
+            trackedTouches.removeAll()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil {
+                trackedTouches.removeAll()
+            }
+        }
+
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            let hadOther = !trackedTouches.isEmpty
+            for touch in touches {
+                let loc = touch.location(in: self)
+                trackedTouches[ObjectIdentifier(touch)] = TrackedTouch(
+                    startTime: touch.timestamp,
+                    startLocation: loc,
+                    maxDistance: 0,
+                    startedWithOtherTouches: hadOther
+                )
+            }
             if let touch = touches.first {
                 let loc = touch.location(in: self)
                 PlayerGestureLog.logger.debug(
-                    "stage touch began at (\(Double(loc.x)), \(Double(loc.y))) in \(Double(self.bounds.width))x\(Double(self.bounds.height))"
+                    "stage touch began at (\(Double(loc.x)), \(Double(loc.y))) in \(Double(self.bounds.width))x\(Double(self.bounds.height)) activeTouches=\(self.trackedTouches.count)"
                 )
             }
             super.touchesBegan(touches, with: event)
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches {
+                let id = ObjectIdentifier(touch)
+                guard var entry = trackedTouches[id] else { continue }
+                let loc = touch.location(in: self)
+                let dist = hypot(loc.x - entry.startLocation.x, loc.y - entry.startLocation.y)
+                if dist > entry.maxDistance {
+                    entry.maxDistance = dist
+                    trackedTouches[id] = entry
+                }
+            }
+            super.touchesMoved(touches, with: event)
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            var endedEntries: [(UITouch, TrackedTouch)] = []
+            for touch in touches {
+                if let entry = trackedTouches.removeValue(forKey: ObjectIdentifier(touch)) {
+                    endedEntries.append((touch, entry))
+                }
+            }
+            super.touchesEnded(touches, with: event)
+
+            guard let coordinator, endedEntries.count == 1, let (touch, entry) = endedEntries.first else {
+                return
+            }
+            let location = touch.location(in: self)
+            let duration = max(0, touch.timestamp - entry.startTime)
+            // Treat remaining touches as a resting palm/thumb only if at least one landed before
+            // this tap (avoiding false taps during simultaneous two-finger pinch gestures).
+            let hasRestingOtherTouch = trackedTouches.values.contains { other in
+                (entry.startTime - other.startTime) >= 0.12 || other.maxDistance <= 24
+            } && entry.startedWithOtherTouches
+            coordinator.handleTouchEndedFallback(
+                location: location,
+                duration: duration,
+                maxTravel: entry.maxDistance,
+                hadOtherTouch: hasRestingOtherTouch,
+                remainingTouches: trackedTouches.count
+            )
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            for touch in touches {
+                trackedTouches.removeValue(forKey: ObjectIdentifier(touch))
+            }
+            super.touchesCancelled(touches, with: event)
         }
     }
 
@@ -128,14 +217,17 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         var onVerticalPanEnded: () -> Void
         var excludedPanFrame: CGRect = .zero
         var excludedTouchFrames: [CGRect] = []
+        var lastResetToken: Int = 0
 
         weak var singleTap: UITapGestureRecognizer?
         weak var doubleTap: UITapGestureRecognizer?
         weak var longPress: UILongPressGestureRecognizer?
         weak var verticalPan: UIPanGestureRecognizer?
 
+        private var isEnabled = true
         private var isLongPressing = false
         private var activeVerticalSide: FullscreenVerticalControlSide?
+        private var lastRecognizerActionTime: TimeInterval = 0
 
         init(
             onSingleTap: @escaping () -> Void,
@@ -154,18 +246,71 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         }
 
         func setEnabled(_ enabled: Bool, verticalPanEnabled: Bool) {
-            singleTap?.isEnabled = enabled
-            doubleTap?.isEnabled = enabled
-            longPress?.isEnabled = enabled
-            verticalPan?.isEnabled = enabled && verticalPanEnabled
+            isEnabled = enabled
+            let panEnabled = enabled && verticalPanEnabled
+            if singleTap?.isEnabled != enabled { singleTap?.isEnabled = enabled }
+            if doubleTap?.isEnabled != enabled { doubleTap?.isEnabled = enabled }
+            if longPress?.isEnabled != enabled { longPress?.isEnabled = enabled }
+            if verticalPan?.isEnabled != panEnabled { verticalPan?.isEnabled = panEnabled }
             if !enabled && isLongPressing {
                 isLongPressing = false
                 onLongPressChanged(false)
             }
-            if !(enabled && verticalPanEnabled), activeVerticalSide != nil {
+            if !panEnabled, activeVerticalSide != nil {
                 activeVerticalSide = nil
                 onVerticalPanEnded()
             }
+        }
+
+        /// Cycles all recognizers off and back on so no UIKit recognizer stays wedged in
+        /// `.began`/`.changed`/`.failed` across orientation changes or system interruptions.
+        func resetRecognizers(in view: StageGestureHostView, enabled: Bool, verticalPanEnabled: Bool) {
+            PlayerGestureLog.logger.debug("resetting stage gesture recognizers (enabled=\(enabled))")
+            view.resetTrackedTouches()
+            singleTap?.isEnabled = false
+            doubleTap?.isEnabled = false
+            longPress?.isEnabled = false
+            verticalPan?.isEnabled = false
+            if isLongPressing {
+                isLongPressing = false
+                onLongPressChanged(false)
+            }
+            if activeVerticalSide != nil {
+                activeVerticalSide = nil
+                onVerticalPanEnded()
+            }
+            isEnabled = enabled
+            let panEnabled = enabled && verticalPanEnabled
+            singleTap?.isEnabled = enabled
+            doubleTap?.isEnabled = enabled
+            longPress?.isEnabled = enabled
+            verticalPan?.isEnabled = panEnabled
+        }
+
+        func handleTouchEndedFallback(
+            location: CGPoint,
+            duration: TimeInterval,
+            maxTravel: CGFloat,
+            hadOtherTouch: Bool,
+            remainingTouches: Int
+        ) {
+            let inExcluded = excludedTouchFrames.contains { !$0.isEmpty && $0.contains(location) }
+            let sinceAction = CACurrentMediaTime() - lastRecognizerActionTime
+            guard PlayerGestureMath.shouldTriggerMultiTouchTapFallback(
+                enabled: isEnabled,
+                hadOtherTouch: hadOtherTouch,
+                duration: duration,
+                maxTravel: maxTravel,
+                inExcludedFrame: inExcluded,
+                secondsSinceRecognizerAction: sinceAction
+            ) else {
+                return
+            }
+            lastRecognizerActionTime = CACurrentMediaTime()
+            PlayerGestureLog.logger.debug(
+                "multi-touch tap fallback fired at (\(Double(location.x)), \(Double(location.y))) remainingTouches=\(remainingTouches)"
+            )
+            onSingleTap()
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -221,6 +366,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
 
         @objc func handleSingleTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended else { return }
+            lastRecognizerActionTime = CACurrentMediaTime()
             PlayerGestureLog.logger.debug("single tap recognized")
             onSingleTap()
         }
@@ -235,6 +381,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
 
         @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended, let view = recognizer.view else { return }
+            lastRecognizerActionTime = CACurrentMediaTime()
             let loc = recognizer.location(in: view)
             let zone = PlayerGestureMath.doubleTapZone(locationX: loc.x, width: view.bounds.width)
             onDoubleTap(zone, loc)
@@ -243,10 +390,12 @@ struct VideoStageGestureLayer: UIViewRepresentable {
         @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
             switch recognizer.state {
             case .began:
+                lastRecognizerActionTime = CACurrentMediaTime()
                 isLongPressing = true
                 onLongPressChanged(true)
             case .ended, .cancelled, .failed:
                 if isLongPressing {
+                    lastRecognizerActionTime = CACurrentMediaTime()
                     isLongPressing = false
                     onLongPressChanged(false)
                 }
@@ -259,6 +408,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
             guard let view = recognizer.view else { return }
             switch recognizer.state {
             case .began:
+                lastRecognizerActionTime = CACurrentMediaTime()
                 let loc = recognizer.location(in: view)
                 let side = PlayerGestureMath.fullscreenVerticalSide(locationX: loc.x, width: max(1, view.bounds.width))
                 activeVerticalSide = side
@@ -269,6 +419,7 @@ struct VideoStageGestureLayer: UIViewRepresentable {
                 onVerticalPanChanged(side, translationY)
             case .ended, .cancelled, .failed:
                 if activeVerticalSide != nil {
+                    lastRecognizerActionTime = CACurrentMediaTime()
                     activeVerticalSide = nil
                     onVerticalPanEnded()
                 }

@@ -6,18 +6,23 @@ import UIKit
 struct AirPlayRoutePickerButton: UIViewRepresentable {
     let brandColor: Color
     let active: Bool
+    var isInteractive: Bool = true
 
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.prioritizesVideoDevices = true
         picker.tintColor = UIColor.white.withAlphaComponent(0.92)
         picker.activeTintColor = UIColor(brandColor)
+        picker.isUserInteractionEnabled = isInteractive
         return picker
     }
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
         uiView.tintColor = active ? UIColor(brandColor) : UIColor.white.withAlphaComponent(0.92)
         uiView.activeTintColor = UIColor(brandColor)
+        if uiView.isUserInteractionEnabled != isInteractive {
+            uiView.isUserInteractionEnabled = isInteractive
+        }
     }
 }
 

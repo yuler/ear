@@ -16,6 +16,7 @@ struct InlineAVPlayerLayerView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PlayerContainerView {
         let view = PlayerContainerView()
+        view.isUserInteractionEnabled = false
         view.playerLayer.player = player
         view.playerLayer.videoGravity = videoGravity
         context.coordinator.pipController = pipController
@@ -72,6 +73,10 @@ struct InlineAVPlayerLayerView: UIViewRepresentable {
     final class PlayerContainerView: UIView {
         override static var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            nil
+        }
     }
 }
 

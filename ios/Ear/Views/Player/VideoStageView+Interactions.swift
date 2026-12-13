@@ -42,13 +42,17 @@ extension VideoStageView {
     /// can never flip the overlay back to the state the user just left.
     func handleStageTap() {
         PlayerGestureLog.logger.debug(
-            "stage tap: controlsVisible=\(self.controlsVisible) showOverlay=\(self.showOverlay) menuOpen=\(self.isMoreMenuOpen) boosted=\(self.isBoosted2x) blockerFocused=\(self.blockerFocused) morph=\(Double(self.morphProgress)) chromeOpacity=\(self.chromeOpacity) playing=\(self.isPlaying) fullscreen=\(self.isFullscreen)"
+            "stage tap: controlsVisible=\(self.controlsVisible) showOverlay=\(self.showOverlay) menuOpen=\(self.isMoreMenuOpen) boosted=\(self.isBoosted2x) blockerFocused=\(self.blockerFocused) captionFocused=\(self.captionFocused) morph=\(Double(self.morphProgress)) chromeOpacity=\(self.chromeOpacity) playing=\(self.isPlaying) fullscreen=\(self.isFullscreen)"
         )
         if isMoreMenuOpen {
             // The tap that dismisses the menu may leak through, so swallow it. But a missed
             // `willEndFor` must not leave the flag stuck and block every later tap and auto-hide.
             isMoreMenuOpen = false
             return
+        }
+        // Self-heal if a cancelled long-press left 2x boost hiding the overlay.
+        if isBoosted2x {
+            onSetSpeedBoost(false)
         }
         let wasVisible = controlsVisible
         if wasVisible {
@@ -135,6 +139,49 @@ extension VideoStageView {
                     controlsVisible = false
                 }
             }
+        }
+    }
+
+    /// Clears transient overlay/gesture locks and flushes UIKit recognizers so an interrupted
+    /// rotation, focus-layer unmount, or background switch can never leave fullscreen stuck.
+    func resetTransientInteractionState(revealControls: Bool = false, reason: String) {
+        PlayerGestureLog.logger.debug(
+            "reset stage state (\(reason, privacy: .public)): fullscreen=\(self.isFullscreen) reveal=\(revealControls) controlsVisible=\(self.controlsVisible) blockerFocused=\(self.blockerFocused) captionFocused=\(self.captionFocused) menuOpen=\(self.isMoreMenuOpen) scrubbing=\(self.isScrubbing) boosted=\(self.isBoosted2x)"
+        )
+        hudHideTask?.cancel()
+        hudFeedback = nil
+        blockerFocused = false
+        captionFocused = false
+        isScrubbing = false
+        isMoreMenuOpen = false
+        gestureResetToken &+= 1
+        if isBoosted2x {
+            onSetSpeedBoost(false)
+        }
+        if revealControls {
+            controlsVisible = true
+            if isPlaying {
+                scheduleAutoHide()
+            } else {
+                hideTask?.cancel()
+            }
+        }
+    }
+
+    func handleScenePhaseChange(_ phase: ScenePhase) {
+        switch phase {
+        case .inactive, .background:
+            resetTransientInteractionState(revealControls: false, reason: "scene-\(String(describing: phase))")
+        case .active:
+            if isFullscreen {
+                // Zero-clutter system escape: returning to foreground in fullscreen always
+                // flushes stuck gesture/focus states and reveals controls.
+                resetTransientInteractionState(revealControls: true, reason: "scene-active-fullscreen")
+            } else {
+                gestureResetToken &+= 1
+            }
+        @unknown default:
+            break
         }
     }
 }
