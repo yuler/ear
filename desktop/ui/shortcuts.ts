@@ -122,6 +122,8 @@ const CATEGORIES_BY_LOCALE: Record<EarLocale, ShortcutCategory[]> = {
           keys: ["?", "F1"],
         },
         { id: "global-escape", keystroke: "escape", label: "Back / Close", keys: ["Esc"] },
+        { id: "window-close", keystroke: "mod+w", label: "Close window", keys: ["mod+w"] },
+        { id: "app-quit", keystroke: "mod+q", label: "Quit app", keys: ["mod+q"] },
       ],
     },
     {
@@ -190,6 +192,8 @@ const CATEGORIES_BY_LOCALE: Record<EarLocale, ShortcutCategory[]> = {
           keys: ["?", "F1"],
         },
         { id: "global-escape", keystroke: "escape", label: "返回 / 关闭", keys: ["Esc"] },
+        { id: "window-close", keystroke: "mod+w", label: "关闭窗口", keys: ["mod+w"] },
+        { id: "app-quit", keystroke: "mod+q", label: "退出应用", keys: ["mod+q"] },
       ],
     },
     {

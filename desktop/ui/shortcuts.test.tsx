@@ -12,6 +12,8 @@ test("SHORTCUT_CATEGORIES covers the global, player and list domains in both loc
   const global = SHORTCUT_CATEGORIES[0].shortcuts.map((s) => s.keystroke);
   expect(global).toContain("mod+1");
   expect(global).toContain("mod+2");
+  expect(global).toContain("mod+w");
+  expect(global).toContain("mod+q");
   expect(global).not.toContain("mod+3");
 
   for (const locale of ["en", "zh"] as const) {
@@ -34,6 +36,8 @@ test("formatKeystroke adapts to macOS vs Linux / Windows automatically", () => {
   expect(formatKeystroke("mod+1", "macos")).toBe("⌘1");
   expect(formatKeystroke("mod+l", "macos")).toBe("⌘L");
   expect(formatKeystroke("mod+,", "macos")).toBe("⌘,");
+  expect(formatKeystroke("mod+w", "macos")).toBe("⌘W");
+  expect(formatKeystroke("mod+q", "macos")).toBe("⌘Q");
   expect(formatKeystroke("alt+1", "macos")).toBe("⌥1");
   expect(formatKeystroke("Backspace", "macos")).toBe("⌫");
   expect(formatKeystroke("Delete", "macos")).toBe("⌦");
@@ -41,6 +45,8 @@ test("formatKeystroke adapts to macOS vs Linux / Windows automatically", () => {
   expect(formatKeystroke("mod+1", "linux")).toBe("Ctrl+1");
   expect(formatKeystroke("mod+l", "linux")).toBe("Ctrl+L");
   expect(formatKeystroke("mod+,", "linux")).toBe("Ctrl+,");
+  expect(formatKeystroke("mod+w", "linux")).toBe("Ctrl+W");
+  expect(formatKeystroke("mod+q", "linux")).toBe("Ctrl+Q");
   expect(formatKeystroke("alt+1", "linux")).toBe("Alt+1");
   expect(formatKeystroke("Backspace", "linux")).toBe("Backspace");
   expect(formatKeystroke("Delete", "linux")).toBe("Del");
