@@ -185,3 +185,5 @@
 "increase_caption_size" = "Larger captions";
 "reset_caption" = "Reset captions";
 "caption_placeholder" = "Caption preview";
+"airplay" = "AirPlay to TV";
+"airplaying_to" = "Playing on %@ via AirPlay";

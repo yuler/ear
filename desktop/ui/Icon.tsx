@@ -1,5 +1,6 @@
 import { Image, token, type Tokens } from "nsh";
 import bookmark from "./icons/bookmark.svg";
+import cast from "./icons/cast.svg";
 import check from "./icons/check.svg";
 import checkSquare from "./icons/check-square.svg";
 import chevronLeft from "./icons/chevron-left.svg";
@@ -42,6 +43,7 @@ import x from "./icons/x.svg";
 
 const ICONS = {
   bookmark,
+  cast,
   check,
   "check-square": checkSquare,
   "chevron-left": chevronLeft,

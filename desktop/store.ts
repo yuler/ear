@@ -18,6 +18,16 @@ export const DEFAULT_BLOCKER_RECT: SubtitleBlockerRect = {
   height: 12,
 };
 
+export interface CastDeviceRecord {
+  id: string;
+  name: string;
+  host: string;
+  location: string;
+  avTransportUrl: string;
+  renderingControlUrl?: string | null;
+  manual?: boolean;
+}
+
 export type EarSettings = {
   lastUrl: string;
   appearance: Appearance;
@@ -41,6 +51,8 @@ export type EarSettings = {
   mirrorEnabled: boolean;
   /** The user chose "Don't remind me" on the install-CLI prompt. */
   cliReminderDismissed: boolean;
+  /** Last connected DLNA TV for one-click reconnect. */
+  lastCastDevice: CastDeviceRecord | null;
 };
 
 const KEY = "ear.settings";
@@ -58,6 +70,7 @@ export const DEFAULT_SETTINGS: EarSettings = {
   showSubtitles: true,
   mirrorEnabled: false,
   cliReminderDismissed: false,
+  lastCastDevice: null,
 };
 
 let cachedSettings: EarSettings = { ...DEFAULT_SETTINGS };
@@ -116,7 +129,24 @@ export function normalizeSettings(parsed: Partial<EarSettings>): EarSettings {
         : d.showSubtitles,
     mirrorEnabled: parsed.mirrorEnabled === true,
     cliReminderDismissed: parsed.cliReminderDismissed === true,
+    lastCastDevice: isValidCastDevice(parsed.lastCastDevice)
+      ? { ...parsed.lastCastDevice }
+      : null,
   };
+}
+
+function isValidCastDevice(v: unknown): v is CastDeviceRecord {
+  if (!v || typeof v !== "object") return false;
+  const d = v as Record<string, unknown>;
+  return (
+    typeof d.id === "string" &&
+    d.id.length > 0 &&
+    typeof d.name === "string" &&
+    typeof d.host === "string" &&
+    typeof d.location === "string" &&
+    typeof d.avTransportUrl === "string" &&
+    d.avTransportUrl.length > 0
+  );
 }
 
 function isValidRect(r: unknown): r is SubtitleBlockerRect {

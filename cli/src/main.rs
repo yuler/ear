@@ -15,6 +15,7 @@ fn main() {
         Commands::Download(args) => commands::download::run(&args, as_json),
         Commands::Discover(args) => commands::discover::run(&args, as_json),
         Commands::Serve(args) => commands::serve::run(&args, as_json),
+        Commands::Cast(args) => commands::cast::run(&args, as_json),
         Commands::Doctor(args) => commands::doctor::run(&args, as_json),
         Commands::Extension { command } => {
             commands::extension::run(command.unwrap_or(ExtensionCommands::Status), as_json)
