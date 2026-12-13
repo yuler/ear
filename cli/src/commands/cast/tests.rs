@@ -158,3 +158,105 @@ fn test_ephemeral_media_server_range_srt_and_revocation() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_media_server_streams_large_file_under_backpressure() {
+    let dir = std::env::temp_dir().join(format!("ear-cast-large-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let video_file = dir.join("large.mp4");
+
+    // 4 MiB exceeds kernel TCP send+recv buffers on macOS/Linux, exercising
+    // blocking backpressure and write-timeout retries while the session stays active.
+    let payload: Vec<u8> = (0..(4 * 1024 * 1024)).map(|i| (i % 251) as u8).collect();
+    std::fs::write(&video_file, &payload).unwrap();
+
+    let server =
+        CastMediaServer::start_with_write_timeout("127.0.0.1".to_string(), Duration::from_millis(100))
+            .expect("server starts");
+    let (media_url, _, size) = server.set_media(&video_file, None).expect("set media");
+    assert_eq!(size as usize, payload.len());
+
+    let parsed = ParsedUrl::parse(&media_url).unwrap();
+    let mut stream = TcpStream::connect((parsed.host.as_str(), parsed.port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+
+    // Delay sending the request line to verify accepted sockets are blocking on read too.
+    std::thread::sleep(Duration::from_millis(50));
+    let req = format!(
+        "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        parsed.path,
+        parsed.authority()
+    );
+    stream.write_all(req.as_bytes()).unwrap();
+
+    // Simulate a paused TV that stops draining for longer than the server write timeout.
+    let mut initial = [0u8; 4096];
+    let first_n = stream.read(&mut initial).unwrap();
+    assert!(first_n > 0);
+    std::thread::sleep(Duration::from_millis(250));
+
+    let mut raw = Vec::with_capacity(payload.len() + 512);
+    raw.extend_from_slice(&initial[..first_n]);
+    stream.read_to_end(&mut raw).unwrap();
+
+    let header_end = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("HTTP header separator");
+    let headers = String::from_utf8_lossy(&raw[..header_end]);
+    assert!(headers.starts_with("HTTP/1.1 200 OK"));
+    let body = &raw[header_end + 4..];
+    assert_eq!(body.len(), payload.len());
+    assert_eq!(body, payload.as_slice());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_media_server_aborts_stalled_stream_when_cleared() {
+    let dir = std::env::temp_dir().join(format!("ear-cast-abort-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let video_file = dir.join("stalled.mp4");
+
+    // 24 MiB exceeds loopback auto-tuned TCP buffers so the server is guaranteed to
+    // remain mid-stream when `server.clear()` is called.
+    let payload = vec![0xABu8; 24 * 1024 * 1024];
+    std::fs::write(&video_file, &payload).unwrap();
+
+    let server =
+        CastMediaServer::start_with_write_timeout("127.0.0.1".to_string(), Duration::from_millis(100))
+            .expect("server starts");
+    let (media_url, _, _) = server.set_media(&video_file, None).expect("set media");
+
+    let parsed = ParsedUrl::parse(&media_url).unwrap();
+    let mut stream = TcpStream::connect((parsed.host.as_str(), parsed.port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let req = format!(
+        "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        parsed.path,
+        parsed.authority()
+    );
+    stream.write_all(req.as_bytes()).unwrap();
+
+    // Read just enough to confirm the response started, then pause until server.clear().
+    let mut head = [0u8; 256];
+    let n = stream.read(&mut head).unwrap();
+    assert!(n > 0);
+    std::thread::sleep(Duration::from_millis(150));
+    server.clear();
+
+    // Server should wake up on write timeout, see the cleared slot, and close the stream early.
+    let mut rest = Vec::new();
+    stream.read_to_end(&mut rest).unwrap();
+    assert!(
+        n + rest.len() < payload.len(),
+        "expected stream to abort before sending full payload, got {} bytes",
+        n + rest.len()
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
