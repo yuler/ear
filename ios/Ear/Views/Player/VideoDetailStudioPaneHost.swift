@@ -11,7 +11,6 @@ struct VideoDetailStudioPaneHost: View {
     let layout: PlayerLayout
     let safeAreaInsets: EdgeInsets
     let containerSize: CGSize
-    @Binding var inspectorCollapsed: Bool
     let theme: EarTheme
     let copy: AppCopy
 
@@ -47,7 +46,6 @@ struct VideoDetailStudioPaneHost: View {
             selectedWord: session.selectedWord,
             studyState: session.studyState,
             showTranscript: showTranscript,
-            inspectorCollapsed: $inspectorCollapsed,
             theme: theme,
             copy: copy,
             onWordPress: { cur, tokenIdx, raw, isMasked in

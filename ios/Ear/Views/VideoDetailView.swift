@@ -25,7 +25,6 @@ struct VideoDetailView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    @State private var inspectorCollapsed = false
     @State private var layoutOverride: PlayerLayoutMode?
     @State private var customVideoHeight: CGFloat?
     @State private var isEditingInlineNote = false
@@ -160,7 +159,6 @@ struct VideoDetailView: View {
                         layout: layout,
                         safeAreaInsets: safeAreaInsets,
                         containerSize: CGSize(width: safeW, height: fullH),
-                        inspectorCollapsed: $inspectorCollapsed,
                         theme: theme,
                         copy: copy,
                         onCopySentence: { copySentence($0) },
