@@ -1,7 +1,7 @@
-use crate::commands::captions::parse_json3_cues;
+use crate::commands::captions::fetch_cues_with_tlang_fallback;
 use crate::commands::download::library_sync::match_preferred_caption_track;
 use crate::types::CaptionTrackInfo;
-use crate::youtube::{build_translated_caption_url, http_get_text, read_caption_tracks, WATCH_UA};
+use crate::youtube::{build_translated_caption_url, read_caption_tracks};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -125,16 +125,7 @@ pub fn fetch_and_save_secondary_captions(
     let tracks = read_caption_tracks(player);
     let chosen = resolve_secondary_track_spec(&tracks, spec)?;
 
-    let track_url = if chosen.fetch_url.contains("fmt=json3") {
-        chosen.fetch_url.clone()
-    } else if chosen.fetch_url.contains('?') {
-        format!("{}&fmt=json3", chosen.fetch_url)
-    } else {
-        format!("{}?fmt=json3", chosen.fetch_url)
-    };
-
-    let raw_json = http_get_text(&track_url, WATCH_UA).ok()?;
-    let cues = parse_json3_cues(&raw_json).ok()?;
+    let (cues, _) = fetch_cues_with_tlang_fallback(&chosen.fetch_url).ok()?;
     if cues.is_empty() {
         return None;
     }

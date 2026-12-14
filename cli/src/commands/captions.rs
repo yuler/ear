@@ -1,5 +1,6 @@
 use crate::cli::{CaptionFormat, CaptionsArgs};
 use crate::emit::emit_json;
+use crate::translate::{extract_tlang_from_url, strip_tlang_from_url, translate_cues};
 use crate::types::CaptionCue;
 use crate::youtube::{
     build_translated_caption_url, extract_video_id, http_get_text, PlayerBundle, WATCH_UA,
@@ -112,6 +113,48 @@ pub fn cues_to_text(cues: &[CaptionCue]) -> String {
     out
 }
 
+fn ensure_json3_url(url: &str) -> String {
+    if url.contains("fmt=json3") {
+        url.to_string()
+    } else if url.contains('?') {
+        format!("{url}&fmt=json3")
+    } else {
+        format!("{url}?fmt=json3")
+    }
+}
+
+/// Fetch caption cues from a YouTube timedtext URL.
+/// When the URL includes `tlang=<lang>` and YouTube rejects it (e.g. HTTP 429),
+/// falls back to fetching the primary timedtext track and batch-translating it.
+pub fn fetch_cues_with_tlang_fallback(url: &str) -> Result<(Vec<CaptionCue>, Option<String>), String> {
+    let json3_url = ensure_json3_url(url);
+    match http_get_text(&json3_url, WATCH_UA) {
+        Ok(raw) if !raw.trim().is_empty() => {
+            let cues = parse_json3_cues(&raw)?;
+            Ok((cues, Some(raw)))
+        }
+        primary_err => {
+            let err_msg = match primary_err {
+                Ok(_) => "Captions response is empty".to_string(),
+                Err(e) => e,
+            };
+            let Some(tlang) = extract_tlang_from_url(&json3_url) else {
+                return Err(err_msg);
+            };
+            let base_url = strip_tlang_from_url(&json3_url);
+            let base_raw = http_get_text(&base_url, WATCH_UA)
+                .map_err(|base_e| format!("{err_msg}; fallback primary fetch failed: {base_e}"))?;
+            if base_raw.trim().is_empty() {
+                return Err(format!("{err_msg}; fallback primary captions response is empty"));
+            }
+            let base_cues = parse_json3_cues(&base_raw)?;
+            let translated = translate_cues(&base_cues, &tlang)
+                .map_err(|tr_e| format!("{err_msg}; fallback translation failed: {tr_e}"))?;
+            Ok((translated, None))
+        }
+    }
+}
+
 pub fn run(args: &CaptionsArgs, as_json: bool) -> Result<(), String> {
     let target_input = args.target.trim().to_string();
     let lang = args.lang.as_deref().map(str::trim).filter(|s| !s.is_empty());
@@ -157,21 +200,12 @@ pub fn run(args: &CaptionsArgs, as_json: bool) -> Result<(), String> {
         caption_url
     };
 
-    let url = if translated_url.contains("fmt=json3") {
-        translated_url
-    } else if translated_url.contains('?') {
-        format!("{translated_url}&fmt=json3")
-    } else {
-        format!("{translated_url}?fmt=json3")
-    };
-
-    let text = http_get_text(&url, WATCH_UA)?;
-    if text.trim().is_empty() {
+    let (cues, raw_text) = fetch_cues_with_tlang_fallback(&translated_url)?;
+    if cues.is_empty() && raw_text.as_deref().map(str::trim).unwrap_or("").is_empty() {
         return Err("Captions response is empty".to_string());
     }
 
     if as_json {
-        let cues = parse_json3_cues(&text)?;
         emit_json(json!({
             "v": 1,
             "type": "captions",
@@ -182,24 +216,32 @@ pub fn run(args: &CaptionsArgs, as_json: bool) -> Result<(), String> {
 
     match args.format {
         CaptionFormat::Raw => {
-            print!("{text}");
+            if let Some(text) = raw_text {
+                print!("{text}");
+            } else {
+                let fallback_json = json!({
+                    "events": cues.iter().map(|c| json!({
+                        "tStartMs": c.start_ms,
+                        "dDurationMs": c.end_ms.saturating_sub(c.start_ms),
+                        "segs": [{ "utf8": c.text }]
+                    })).collect::<Vec<_>>()
+                });
+                print!("{fallback_json}");
+            }
             let _ = io::stdout().flush();
             Ok(())
         }
         CaptionFormat::Srt => {
-            let cues = parse_json3_cues(&text)?;
             print!("{}", cues_to_srt(&cues));
             let _ = io::stdout().flush();
             Ok(())
         }
         CaptionFormat::Vtt => {
-            let cues = parse_json3_cues(&text)?;
             print!("{}", cues_to_vtt(&cues));
             let _ = io::stdout().flush();
             Ok(())
         }
         CaptionFormat::Text => {
-            let cues = parse_json3_cues(&text)?;
             print!("{}", cues_to_text(&cues));
             let _ = io::stdout().flush();
             Ok(())

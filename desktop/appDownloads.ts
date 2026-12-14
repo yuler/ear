@@ -21,7 +21,7 @@ import {
   loadLessonFromParsed,
   parseYouTubeWithRust,
 } from "./youtube/parse";
-import type { LoadedLesson, ParsedVideo } from "./youtube/types";
+import type { LoadedLesson, ParsedVideo, SecondaryCaptionWarning } from "./youtube/types";
 
 /** What to download: a link, with what is known of it for the card. */
 export type DownloadRequest = {
@@ -78,6 +78,7 @@ function entryAsTask(e: LibraryEntry): DownloadTaskProgress {
 export function createDownloadController(deps: {
   savedEntries: Signal<LibraryEntry[]>;
   onError: (message: string) => void;
+  onSecondaryWarning?: (warning: SecondaryCaptionWarning) => void;
   onBeforeCommitMerge?: (
     videoId: string,
     thumbnailUrl: string,
@@ -259,6 +260,9 @@ export function createDownloadController(deps: {
       });
       const lesson = await resolveLesson(req);
       if (cancelled.has(req.videoId) || ctrl.signal.aborted) return;
+      if (lesson.secondaryWarning) {
+        deps.onSecondaryWarning?.(lesson.secondaryWarning);
+      }
       await runDownload(lesson, req.qualityId, ctrl, Boolean(req.force));
     });
   };

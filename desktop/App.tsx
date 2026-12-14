@@ -135,6 +135,9 @@ function App() {
       noteDownloadError(message);
       showToast(message || shellT().downloadFailed, "error");
     },
+    onSecondaryWarning: () => {
+      showToast(shellT().secondaryCaptionFailed, "error");
+    },
     onBeforeCommitMerge: (videoId, thumbnailUrl) =>
       beforeCommitMerge?.(videoId, thumbnailUrl),
   });
