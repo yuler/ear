@@ -7,6 +7,7 @@ import {
   readSystemClipboard,
   type ClipboardVideoPreview,
 } from "./clipboard";
+import { resolveDefaultSecondaryLang } from "./store";
 import { settings } from "./ui/settings";
 import { hostFetch } from "./youtube/host";
 import {
@@ -15,6 +16,10 @@ import {
   isAutoCaptionTrack,
   preferBestCaptionTrack,
 } from "./youtube/parse";
+import {
+  pickDefaultSecondaryTrack,
+  SECONDARY_TRACK_NONE,
+} from "./youtube/secondaryTracks";
 import type { CaptionTrack } from "./youtube/types";
 
 /** The download choices the link card offers, in order. */
@@ -79,6 +84,7 @@ export function createPreviewController(
   const parseMessageMap = signal<Record<string, string>>({});
   const qualityMap = signal<Record<string, string>>({});
   const trackMap = signal<Record<string, string>>({});
+  const secondaryTrackMap = signal<Record<string, string>>({});
   const dismissedVideoId = signal<string | null>(null);
   const fetching = new Set<string>();
 
@@ -181,6 +187,20 @@ export function createPreviewController(
     return track ? captionTrackId(track) : null;
   };
 
+  const secondaryTrackId = (): string => {
+    const cur = active();
+    if (!cur) return SECONDARY_TRACK_NONE;
+    const chosen = secondaryTrackMap()[cur.videoId];
+    if (chosen) return chosen;
+    const tracks = cur.captionTracks ?? [];
+    const primaryId = trackId();
+    const primary = primaryId
+      ? (tracks.find((t) => captionTrackId(t) === primaryId) ?? null)
+      : null;
+    const preferredLang = resolveDefaultSecondaryLang(settings());
+    return pickDefaultSecondaryTrack(tracks, primary, preferredLang).trackId;
+  };
+
   const checkClipboard = async (forceShow = false) => {
     if (!forceShow && !settings().clipboardAuto) return;
     const preview = buildVideoPreview(await readSystemClipboard(), "clipboard");
@@ -228,6 +248,7 @@ export function createPreviewController(
     retryParse,
     qualityId,
     trackId,
+    secondaryTrackId,
     checkClipboard,
     selectFromDiscover,
     selectQuality: (id: string) => {
@@ -237,6 +258,10 @@ export function createPreviewController(
     selectTrack: (id: string) => {
       const cur = active();
       if (cur) setKey(trackMap, cur.videoId, id);
+    },
+    selectSecondaryTrack: (id: string) => {
+      const cur = active();
+      if (cur) setKey(secondaryTrackMap, cur.videoId, id);
     },
     /**
      * Escape, the card's X, the field's X and a press outside: closes the card

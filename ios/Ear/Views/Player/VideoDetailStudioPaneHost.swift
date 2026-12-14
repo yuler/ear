@@ -7,6 +7,7 @@ struct VideoDetailStudioPaneHost: View {
     let videoId: String
     let session: PlayerSession
     let showTranscript: Bool
+    let showBilingual: Bool
     let engine: MirrorEngine
     let layout: PlayerLayout
     let safeAreaInsets: EdgeInsets
@@ -15,6 +16,7 @@ struct VideoDetailStudioPaneHost: View {
     let copy: AppCopy
 
     let onCopySentence: (Sentence) -> Void
+    let onToggleBilingual: () -> Void
     let onOpenNote: (Sentence) -> Void
     let onNoteFocusChange: (Bool) -> Void
     let onOpenRawSubtitles: () -> Void
@@ -41,6 +43,8 @@ struct VideoDetailStudioPaneHost: View {
             playbackTime: session.playbackTime,
             isPlaying: session.isPlaying,
             maskAll: session.maskAll,
+            showBilingual: showBilingual,
+            hasSecondaryCaptions: session.hasSecondaryCaptions,
             revealedIndices: session.revealedIndices,
             revealedWords: session.revealedWords,
             selectedWord: session.selectedWord,
@@ -56,6 +60,7 @@ struct VideoDetailStudioPaneHost: View {
             onToggleBookmark: { session.toggleBookmark($0) },
             onToggleReveal: { session.toggleRevealSentence($0) },
             onToggleMask: { session.toggleMaskAll() },
+            onToggleBilingual: onToggleBilingual,
             onRepeatSentence: { session.repeatCurrent() },
             onCopySentence: onCopySentence,
             onPlaySentence: { session.playSentence($0) },

@@ -476,6 +476,10 @@ pub fn read_caption_tracks(player: &Value) -> Vec<CaptionTrackInfo> {
                 .map(|v| v.starts_with("a."))
                 .unwrap_or(false)
             || name.to_lowercase().contains("auto-generated");
+        let is_translatable = t
+            .get("isTranslatable")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
 
         let track_id = vss_id.clone().unwrap_or_else(|| {
             format!(
@@ -493,6 +497,7 @@ pub fn read_caption_tracks(player: &Value) -> Vec<CaptionTrackInfo> {
             kind,
             vss_id,
             is_auto,
+            is_translatable,
         });
     }
 
@@ -508,6 +513,29 @@ pub fn read_caption_tracks(player: &Value) -> Vec<CaptionTrackInfo> {
     });
 
     out
+}
+
+/// Build a YouTube timedtext URL with `tlang=<lang>` for native machine translation.
+/// Replaces any existing `tlang` parameter cleanly.
+pub fn build_translated_caption_url(base_url: &str, tlang: &str) -> String {
+    let target = tlang.trim();
+    if target.is_empty() {
+        return base_url.to_string();
+    }
+    let (prefix, query) = match base_url.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (base_url, None),
+    };
+    let mut params: Vec<&str> = query
+        .map(|q| {
+            q.split('&')
+                .filter(|part| !part.is_empty() && !part.starts_with("tlang="))
+                .collect()
+        })
+        .unwrap_or_default();
+    let tlang_param = format!("tlang={target}");
+    params.push(&tlang_param);
+    format!("{prefix}?{}", params.join("&"))
 }
 
 

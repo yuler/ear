@@ -397,6 +397,9 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         onToggleSentencePause={ctl.toggleSentencePause}
         maskAll={ctl.maskAll}
         onToggleMask={ctl.toggleMask}
+        showBilingual={ctl.showBilingual}
+        hasSecondaryCaptions={ctl.hasSecondaryCaptions}
+        onToggleBilingual={ctl.toggleBilingual}
         blockerEnabled={audioOnly() ? undefined : ctl.blockerEnabled}
         onToggleBlocker={audioOnly() ? undefined : ctl.toggleBlocker}
         canCast={cast.canCast}
@@ -459,6 +462,9 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         paused={cast.paused}
         maskAll={ctl.maskAll}
         isRevealed={(idx) => Boolean(ctl.revealedMap()[idx])}
+        showBilingual={ctl.showBilingual}
+        hasSecondaryCaptions={ctl.hasSecondaryCaptions}
+        onToggleBilingual={ctl.toggleBilingual}
         onToggleReveal={ctl.toggleReveal}
         onListen={cast.playSentence}
         onRepeatSentence={ctl.repeatCurrent}

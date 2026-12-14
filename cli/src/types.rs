@@ -29,6 +29,8 @@ pub struct CaptionTrackInfo {
     pub kind: Option<String>,
     pub vss_id: Option<String>,
     pub is_auto: bool,
+    #[serde(default)]
+    pub is_translatable: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -188,3 +188,6 @@
 "caption_placeholder" = "字幕预览";
 "airplay" = "隔空播放到电视";
 "airplaying_to" = "正在通过隔空播放投屏到 %@";
+"bilingual_mode" = "双语";
+"primary_only_mode" = "仅主语";
+"toggle_bilingual" = "切换双语 / 仅主语";

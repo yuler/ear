@@ -1,5 +1,5 @@
 import { cleanup, effect, Scroll, signal, Text, View, type JSX } from "nsh";
-import { Button, Input, Switch } from "nsh/base";
+import { Button, Input, Select, Switch } from "nsh/base";
 import {
   CURRENT_APP_VERSION,
   globalUpdateAvailable,
@@ -16,7 +16,12 @@ import {
   mediaRoot,
   openDirectoryOrToast,
 } from "../library/paths";
-import type { Appearance, DefaultQuality, EarLocale } from "../store";
+import type {
+  Appearance,
+  DefaultQuality,
+  EarLocale,
+  SecondarySubtitleLang,
+} from "../store";
 import { t, type I18nMessages } from "../ui/i18n";
 import { Icon } from "../ui/Icon";
 import { settings, updateSettings } from "../ui/settings";
@@ -129,6 +134,18 @@ function qualityOptions(m: I18nMessages): Option<DefaultQuality>[] {
     { value: "720p", label: "720p" },
     { value: "1080p", label: "1080p" },
     { value: "audio", label: m.settingsQualityAudio },
+  ];
+}
+
+function secondarySubtitleItems(m: I18nMessages): Array<{ value: SecondarySubtitleLang; title: string }> {
+  return [
+    { value: "auto", title: m.settingsSecondaryAuto },
+    { value: "off", title: m.settingsSecondaryOff },
+    { value: "zh-Hans", title: "简体中文" },
+    { value: "zh-Hant", title: "繁體中文" },
+    { value: "en", title: "English" },
+    { value: "ja", title: "日本語" },
+    { value: "ko", title: "한국어" },
   ];
 }
 
@@ -264,6 +281,34 @@ export function SettingsView(props?: {
           options={() => qualityOptions(m())}
           value={() => settings().defaultQuality}
           onChange={(v) => updateSettings({ defaultQuality: v })}
+        />
+      </Row>
+
+      <Row label={m().settingsSecondarySubtitle}>
+        <Select
+          items={secondarySubtitleItems(m())}
+          value={settings().defaultSecondarySubtitle}
+          onChange={(e) => {
+            if (e.value) {
+              updateSettings({
+                defaultSecondarySubtitle: e.value as SecondarySubtitleLang,
+              });
+            }
+          }}
+          accessibilityLabel={m().settingsSecondarySubtitle}
+          popupClass="w-[200px] rounded-xl border border-line bg-popover p-1 shadow-2xl"
+          listClass="max-h-[240px]"
+          itemClass="rounded-md px-2.5 py-1.5 text-xs text-foreground focus:bg-well selected:bg-brand-soft selected:font-semibold selected:text-brand"
+          trigger={
+            <View class="min-w-[144px] flex-row items-center justify-between gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 transition hover:bg-accent">
+              <Text class="text-xs font-medium text-foreground">
+                {secondarySubtitleItems(m()).find(
+                  (it) => it.value === settings().defaultSecondarySubtitle,
+                )?.title ?? m().settingsSecondaryAuto}
+              </Text>
+              <Icon name="chevron-right" size={12} tone="muted-foreground" />
+            </View>
+          }
         />
       </Row>
 

@@ -70,6 +70,7 @@ extension MirrorEngine {
                     videoId: videoId,
                     localFileName: existing.localFileName,
                     captionsFileName: existing.captionsFileName,
+                    secondaryCaptionsFileName: existing.secondaryCaptionsFileName,
                     thumbnailFileName: existing.thumbnailFileName,
                     preserveStudyState: true
                 )
@@ -140,6 +141,12 @@ extension MirrorEngine {
                 captionsFileName = try await files.writeCaptions(videoId: videoId, title: remote.title, data: capData)
             }
 
+            var secondaryCaptionsFileName: String?
+            if remote.hasSecondaryCaptions,
+               let secData = try await api.fetchSecondaryCaptions(mac: mac, token: token, videoId: videoId) {
+                secondaryCaptionsFileName = try? await files.writeSecondaryCaptions(videoId: videoId, title: remote.title, data: secData)
+            }
+
             var thumbnailFileName = localItems[videoId]?.thumbnailFileName
             if thumbnailFileName == nil {
                 var posterData: Data?
@@ -167,14 +174,18 @@ extension MirrorEngine {
                 quality: remote.quality,
                 subtitleLabel: remote.subtitleLabel,
                 subtitleIsAuto: remote.subtitleIsAuto,
+                secondarySubtitleLabel: remote.secondarySubtitleLabel,
+                secondarySubtitleIsAuto: remote.secondarySubtitleIsAuto,
                 sizeBytes: remote.sizeBytes,
                 contentSha256: remote.contentSha256,
                 downloadedBytes: remote.sizeBytes,
                 mediaExt: remote.mediaExt,
                 mimeType: remote.mimeType,
                 hasCaptions: captionsFileName != nil || remote.hasCaptions,
+                hasSecondaryCaptions: secondaryCaptionsFileName != nil || remote.hasSecondaryCaptions,
                 localFileName: finalFileName,
                 captionsFileName: captionsFileName,
+                secondaryCaptionsFileName: secondaryCaptionsFileName,
                 thumbnailFileName: thumbnailFileName,
                 sourceMacId: mac.id,
                 sourceShortName: mac.shortName,
@@ -205,6 +216,7 @@ extension MirrorEngine {
                 videoId: videoId,
                 localFileName: existing?.localFileName,
                 captionsFileName: existing?.captionsFileName,
+                secondaryCaptionsFileName: existing?.secondaryCaptionsFileName,
                 thumbnailFileName: existing?.thumbnailFileName,
                 preserveStudyState: true
             )
@@ -230,14 +242,18 @@ extension MirrorEngine {
             quality: remote.quality,
             subtitleLabel: remote.subtitleLabel,
             subtitleIsAuto: remote.subtitleIsAuto,
+            secondarySubtitleLabel: remote.secondarySubtitleLabel,
+            secondarySubtitleIsAuto: remote.secondarySubtitleIsAuto,
             sizeBytes: remote.sizeBytes,
             contentSha256: remote.contentSha256,
             downloadedBytes: downloadedBytes,
             mediaExt: remote.mediaExt,
             mimeType: remote.mimeType,
             hasCaptions: remote.hasCaptions,
+            hasSecondaryCaptions: remote.hasSecondaryCaptions,
             localFileName: nil,
             captionsFileName: nil,
+            secondaryCaptionsFileName: nil,
             thumbnailFileName: localItems[remote.videoId]?.thumbnailFileName,
             sourceMacId: mac.id,
             sourceShortName: mac.shortName,

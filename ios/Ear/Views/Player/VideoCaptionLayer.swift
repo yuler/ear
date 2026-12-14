@@ -8,6 +8,7 @@ import UIKit
 struct VideoCaptionLayer: View {
     let playbackTime: PlaybackTimeState
     let sentences: [Sentence]
+    let showBilingual: Bool
     let surface: CaptionPositionSurface
     let stageSize: CGSize
     let topInset: CGFloat
@@ -42,6 +43,7 @@ struct VideoCaptionLayer: View {
     init(
         playbackTime: PlaybackTimeState,
         sentences: [Sentence],
+        showBilingual: Bool = true,
         surface: CaptionPositionSurface,
         stageSize: CGSize,
         topInset: CGFloat,
@@ -57,6 +59,7 @@ struct VideoCaptionLayer: View {
     ) {
         self.playbackTime = playbackTime
         self.sentences = sentences
+        self.showBilingual = showBilingual
         self.surface = surface
         self.stageSize = stageSize
         self.topInset = topInset
@@ -149,7 +152,9 @@ struct VideoCaptionLayer: View {
             VideoCaptionBubble(
                 playbackTime: playbackTime,
                 sentences: sentences,
+                showBilingual: showBilingual,
                 fallbackText: sentences.first?.text ?? copy.captionPlaceholder,
+                fallbackSecondaryText: sentences.first?.secondaryText,
                 fontSize: CaptionFontScale.fontSize(scale: fontScale, isRegularWidth: isRegularWidth),
                 maxWidth: maxBubbleWidth,
                 isFocused: isFocused,
@@ -373,7 +378,9 @@ struct VideoCaptionLayer: View {
 struct VideoCaptionBubble: View {
     let playbackTime: PlaybackTimeState
     let sentences: [Sentence]
+    let showBilingual: Bool
     let fallbackText: String
+    let fallbackSecondaryText: String?
     let fontSize: CGFloat
     let maxWidth: CGFloat
     let isFocused: Bool
@@ -383,23 +390,40 @@ struct VideoCaptionBubble: View {
     let toolbarFlushRight: Bool
     let brandColor: Color
 
-    @State private var lastNonEmptyText: String?
+    @State private var lastNonEmptyPrimary: String?
+    @State private var lastNonEmptySecondary: String?
 
     var body: some View {
-        let activeText = CaptionPlayback.activeSubtitleText(in: sentences, at: playbackTime.currentTimeSec)
-        let displayText = activeText ?? (isFocused ? (lastNonEmptyText ?? fallbackText) : nil)
+        let active = CaptionPlayback.activeSubtitle(in: sentences, at: playbackTime.currentTimeSec)
+        let displayPrimary = active?.primary ?? (isFocused ? (lastNonEmptyPrimary ?? fallbackText) : nil)
+        let rawSecondary = active != nil
+            ? active?.secondary
+            : (isFocused ? (lastNonEmptySecondary ?? fallbackSecondaryText) : nil)
+        let displaySecondary = showBilingual ? rawSecondary : nil
+        let secondaryFontSize = max(11, (fontSize * 0.8).rounded())
         let shape = bubbleShape
+        let transitionKey = "\(displayPrimary ?? "")|\(displaySecondary ?? "")"
 
         Group {
-            if let displayText {
+            if let displayPrimary {
                 MaxWidthFittingLayout(maxWidth: maxWidth) {
-                    Text(displayText)
-                        .font(.system(size: fontSize, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(3)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
+                    VStack(spacing: 4) {
+                        Text(displayPrimary)
+                            .font(.system(size: fontSize, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(3)
+
+                        if let displaySecondary, !displaySecondary.isEmpty {
+                            Text(displaySecondary)
+                                .font(.system(size: secondaryFontSize, weight: .regular))
+                                .foregroundStyle(.white.opacity(0.76))
+                                .multilineTextAlignment(.center)
+                                .lineSpacing(2)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
                 }
                 .background(shape.fill(.black.opacity(0.68)))
                 .overlay {
@@ -421,10 +445,11 @@ struct VideoCaptionBubble: View {
                 .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.14), value: displayText)
-        .onChange(of: activeText, initial: true) { _, next in
+        .animation(.easeInOut(duration: 0.14), value: transitionKey)
+        .onChange(of: active?.primary, initial: true) { _, next in
             if let next, !next.isEmpty {
-                lastNonEmptyText = next
+                lastNonEmptyPrimary = next
+                lastNonEmptySecondary = active?.secondary
             }
         }
     }

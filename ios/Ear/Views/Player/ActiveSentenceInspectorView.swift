@@ -13,6 +13,7 @@ struct ActiveSentenceInspectorView: View {
     let playbackTime: PlaybackTimeState
     let isPlaying: Bool
     let masked: Bool
+    let showBilingual: Bool
     let selectedWord: SelectedWord?
     let revealedWords: Set<String>
     let isBookmarked: Bool
@@ -150,6 +151,34 @@ struct ActiveSentenceInspectorView: View {
                     copy: copy,
                     onWordPress: onWordPress
                 )
+
+                if showBilingual,
+                   let sec = sentence.secondaryText?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !sec.isEmpty {
+                    ZStack(alignment: .leading) {
+                        Text(sec)
+                            .font(.system(size: isCompactHeight ? 12.5 : 13.5, weight: .regular))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .opacity(masked ? 0 : 1)
+                            .animation(.easeOut(duration: 0.18), value: masked)
+
+                        Capsule()
+                            .fill(theme.well)
+                            .frame(height: 9)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.trailing, 64)
+                            .opacity(masked ? 1 : 0)
+                            .animation(.easeOut(duration: 0.18), value: masked)
+                            .allowsHitTesting(false)
+                    }
+                    .padding(.top, isCompactHeight ? 4 : 6)
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(theme.line.opacity(0.65))
+                            .frame(height: 0.5)
+                    }
+                }
 
                 if inlineNoteEditing {
                     inlineNoteBox

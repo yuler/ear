@@ -188,3 +188,45 @@ fn test_build_quality_options_handles_portrait_videos() {
     let label_60fps = json!({ "width": 1080, "height": 1920, "qualityLabel": "1080p60" });
     assert_eq!(format_quality_tier(&label_60fps), Some(1080));
 }
+
+#[test]
+fn test_read_caption_tracks_parses_is_translatable_and_builds_tlang_url() {
+    let player = json!({
+        "captions": {
+            "playerCaptionsTracklistRenderer": {
+                "captionTracks": [
+                    {
+                        "baseUrl": "https://www.youtube.com/api/timedtext?v=abc12345678&lang=en",
+                        "name": { "simpleText": "English" },
+                        "languageCode": "en",
+                        "vssId": ".en",
+                        "isTranslatable": true
+                    },
+                    {
+                        "baseUrl": "https://www.youtube.com/api/timedtext?v=abc12345678&lang=ja",
+                        "name": { "simpleText": "日本語" },
+                        "languageCode": "ja",
+                        "vssId": ".ja",
+                        "isTranslatable": false
+                    }
+                ]
+            }
+        }
+    });
+    let tracks = read_caption_tracks(&player);
+    assert_eq!(tracks.len(), 2);
+    assert!(tracks[0].is_translatable);
+    assert!(!tracks[1].is_translatable);
+
+    assert_eq!(
+        build_translated_caption_url(&tracks[0].base_url, "zh-Hans"),
+        "https://www.youtube.com/api/timedtext?v=abc12345678&lang=en&tlang=zh-Hans"
+    );
+    assert_eq!(
+        build_translated_caption_url(
+            "https://www.youtube.com/api/timedtext?v=abc&lang=en&tlang=ja&fmt=json3",
+            "zh-Hans"
+        ),
+        "https://www.youtube.com/api/timedtext?v=abc&lang=en&fmt=json3&tlang=zh-Hans"
+    );
+}

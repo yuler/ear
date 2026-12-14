@@ -28,6 +28,10 @@ export type VideoPlayerControlsProps = {
   onToggleSentencePause: () => void;
   maskAll: () => boolean;
   onToggleMask: () => void;
+  /** Shown when the video has secondary (bilingual) captions. */
+  showBilingual?: () => boolean;
+  hasSecondaryCaptions?: () => boolean;
+  onToggleBilingual?: () => void;
   /** Omitted for audio-only entries (nothing to block). */
   blockerEnabled?: () => boolean;
   onToggleBlocker?: () => void;
@@ -307,6 +311,26 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                 </Text>
               </If>
             </Button>
+
+            <If when={Boolean(props.hasSecondaryCaptions?.() && props.onToggleBilingual)}>
+              <Button
+                onPress={() => props.onToggleBilingual?.()}
+                style={GLASS_INTERACTIVE_STYLE}
+                class={GLASS_PILL_CLASS}
+                accessibilityLabel={m().toggleBilingualSubtitles}
+                tooltip={<AppTooltip label={m().toggleBilingualSubtitles} />}
+              >
+                <Text
+                  class={`text-xs font-semibold ${glassControlTextClass(
+                    props.showBilingual?.() !== false,
+                  )}`}
+                >
+                  {props.showBilingual?.() !== false
+                    ? m().bilingualMode
+                    : m().primaryOnlyMode}
+                </Text>
+              </Button>
+            </If>
 
             <Button
               onPress={props.onToggleMask}

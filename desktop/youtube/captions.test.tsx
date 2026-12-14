@@ -1,5 +1,6 @@
 import { expect, test } from "nsh/test";
 import {
+  alignSecondaryCuesToSentences,
   countWords,
   difficultyFromWpm,
   sentencesFromCues,
@@ -50,4 +51,33 @@ test("sentencesFromCues maps raw cues 1:1 without merging, splitting, or padding
   expect(sentences[1]!.endMs).toBe(4200);
   expect(sentences[1]!.text).toBe("going to school today.");
   expect(countWords(sentences[1]!.text)).toBe(4);
+});
+
+test("alignSecondaryCuesToSentences aligns by primary-anchored time overlap", () => {
+  const primary = [
+    { startMs: 0, endMs: 4000, text: "How do you explain it?" },
+    { startMs: 4000, endMs: 8000, text: "Year after year they innovate." },
+    { startMs: 8000, endMs: 11000, text: "Short one." },
+    { startMs: 11000, endMs: 14000, text: "Short two." },
+  ];
+  const secondary = [
+    // Two short CJK cues inside primary[0] + tiny 100ms bleed into primary[1]
+    { startMs: 0, endMs: 1800, text: "你怎么解释" },
+    { startMs: 1800, endMs: 4100, text: "这件事？" },
+    // Clean match for primary[1]
+    { startMs: 4200, endMs: 7900, text: "年复一年他们都在创新。" },
+    // One long secondary cue spanning both primary[2] and primary[3]
+    { startMs: 8000, endMs: 14000, text: "跨越两句的长译文" },
+  ];
+
+  const aligned = sentencesFromCues(primary, secondary);
+  expect(aligned.length).toBe(4);
+  expect(aligned[0]!.secondaryText).toBe("你怎么解释这件事？");
+  expect(aligned[1]!.secondaryText).toBe("年复一年他们都在创新。");
+  expect(aligned[2]!.secondaryText).toBe("跨越两句的长译文");
+  expect(aligned[3]!.secondaryText).toBe("跨越两句的长译文");
+
+  // Empty secondary cues keep sentences untouched
+  const untouched = alignSecondaryCuesToSentences(sentencesFromCues(primary), []);
+  expect(untouched[0]!.secondaryText).toBeUndefined();
 });

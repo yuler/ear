@@ -16,6 +16,8 @@ export type Sentence = {
   /** Playback window end (cue end + 150ms). */
   endMs: number;
   text: string;
+  /** Optional secondary (native-language) translation aligned to this primary sentence. */
+  secondaryText?: string | null;
   wordCount: number;
   /** Words per minute over the unpadded cue span. */
   wpm: number;
@@ -49,6 +51,10 @@ export type CaptionTrack = {
   vssId?: string;
   /** True when CC auto-generated / machine-translated (kind === "asr" or vssId starts with "a."). */
   isAuto?: boolean;
+  /** True when YouTube allows native `tlang` machine translation from this track. */
+  isTranslatable?: boolean;
+  /** True when synthesized via YouTube `tlang` machine translation. */
+  isTranslated?: boolean;
 };
 
 export type ParsedVideo = {
@@ -73,7 +79,9 @@ export type ParsedVideo = {
 export type LoadedLesson = {
   video: ParsedVideo;
   track: CaptionTrack | null;
+  secondaryTrack?: CaptionTrack | null;
   selectedQuality?: VideoQualityOption | null;
   cues: CaptionCue[];
+  secondaryCues?: CaptionCue[];
   sentences: Sentence[];
 };

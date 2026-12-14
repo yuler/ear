@@ -24,6 +24,12 @@ final class AppCopyLocalizationTests: XCTestCase {
 
         XCTAssertEqual(zh.searchLibraryPrompt, "搜索媒体库")
         XCTAssertEqual(en.searchLibraryPrompt, "Search Library")
+
+        XCTAssertEqual(zh.bilingualMode, "双语")
+        XCTAssertEqual(en.bilingualMode, "Bilingual")
+        XCTAssertEqual(zh.primaryOnlyMode, "仅主语")
+        XCTAssertEqual(en.primaryOnlyMode, "Primary")
+        XCTAssertNotEqual(zh.toggleBilingual, en.toggleBilingual)
     }
 
     func testFormattedStringsInterpolate() {

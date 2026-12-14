@@ -1,4 +1,5 @@
 import { sentencesFromCues } from "./captions";
+import { resolveSecondaryTrackById } from "./secondaryTracks";
 import {
   earBinaryCandidates,
   earCaptions,
@@ -299,6 +300,7 @@ export async function loadLessonFromParsed(
   video: ParsedVideo,
   options: {
     trackId?: string | null;
+    secondaryTrackId?: string | null;
     qualityId?: string | null;
     fetchImpl?: typeof fetch;
   } = {},
@@ -345,12 +347,23 @@ export async function loadLessonFromParsed(
   }
 
   const cues = await earCaptions(track.baseUrl);
-  const sentences = sentencesFromCues(cues);
+  const secondaryTrack = resolveSecondaryTrackById(
+    updatedVideo.captionTracks,
+    track,
+    options.secondaryTrackId,
+  );
+  let secondaryCues: CaptionTrack extends never ? never : typeof cues = [];
+  if (secondaryTrack?.baseUrl) {
+    secondaryCues = await earCaptions(secondaryTrack.baseUrl).catch(() => []);
+  }
+  const sentences = sentencesFromCues(cues, secondaryCues);
   return {
     video: updatedVideo,
     track,
+    secondaryTrack: secondaryCues.length > 0 ? secondaryTrack : null,
     selectedQuality,
     cues,
+    secondaryCues,
     sentences,
   };
 }

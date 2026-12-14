@@ -14,6 +14,7 @@ export type SentenceListProps = {
   paused: () => boolean;
   maskAll: () => boolean;
   isRevealed: (index: number) => boolean;
+  showBilingual?: () => boolean;
   isBookmarked?: (index: number) => boolean;
   compact?: () => boolean;
   onToggleReveal: (index: number) => void;
@@ -84,6 +85,7 @@ export function SentenceList(props: SentenceListProps) {
                   isPlaying={() => !props.paused()}
                   isMaskAll={props.maskAll}
                   isRevealed={() => props.isRevealed(item().index)}
+                  showBilingual={props.showBilingual}
                   isBookmarked={() => Boolean(props.isBookmarked?.(item().index))}
                   compact={props.compact}
                   onToggleReveal={props.onToggleReveal}

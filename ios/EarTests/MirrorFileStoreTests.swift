@@ -453,4 +453,52 @@ final class MirrorFileStoreTests: XCTestCase {
         XCTAssertEqual(engine.localItems["vid_sync"]?.title, "Preloaded Video")
     }
 
+    func testSecondaryCaptionsWriteReadAlignAndCleanup() async throws {
+        let store = DiskMirrorFileStore(rootURL: tempRoot)
+        let primaryData = Data("""
+        {"videoId":"vid_bi","cues":[{"startMs":0,"endMs":3000,"text":"Hello world."}]}
+        """.utf8)
+        let secondaryData = Data("""
+        {"videoId":"vid_bi","cues":[{"startMs":0,"endMs":3000,"text":"你好世界。"}]}
+        """.utf8)
+
+        let capPath = try await store.writeCaptions(videoId: "vid_bi", title: "Bilingual Talk", data: primaryData)
+        let secPath = try await store.writeSecondaryCaptions(videoId: "vid_bi", title: "Bilingual Talk", data: secondaryData)
+        XCTAssertEqual(secPath, "subtitles/Bilingual Talk [vid_bi].secondary.json")
+
+        let readSec = await store.readSecondaryCaptions(videoId: "vid_bi", fileName: secPath)
+        XCTAssertEqual(readSec, secondaryData)
+
+        let rec = LocalItemRecord(
+            videoId: "vid_bi",
+            state: .ready,
+            title: "Bilingual Talk",
+            sizeBytes: 100,
+            downloadedBytes: 100,
+            hasCaptions: true,
+            hasSecondaryCaptions: true,
+            captionsFileName: capPath,
+            secondaryCaptionsFileName: secPath,
+            updatedAt: 300
+        )
+        await store.saveLocalItem(rec)
+
+        let engine = await MainActor.run { MirrorEngine(files: store) }
+        let loaded = await engine.loadCaptions(for: "vid_bi")
+        XCTAssertEqual(loaded.sentences.count, 1)
+        XCTAssertEqual(loaded.sentences[0].text, "Hello world.")
+        XCTAssertEqual(loaded.sentences[0].secondaryText, "你好世界。")
+
+        await store.removeVideoFiles(
+            videoId: "vid_bi",
+            localFileName: nil,
+            captionsFileName: capPath,
+            secondaryCaptionsFileName: secPath,
+            thumbnailFileName: nil,
+            preserveStudyState: true
+        )
+        let afterDelete = await store.readSecondaryCaptions(videoId: "vid_bi", fileName: secPath)
+        XCTAssertNil(afterDelete)
+    }
+
 }

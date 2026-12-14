@@ -25,6 +25,7 @@ public struct Sentence: Codable, Equatable, Sendable, Identifiable {
     public let startMs: Int
     public let endMs: Int
     public let text: String
+    public let secondaryText: String?
     public let wordCount: Int
     public let wpm: Int
     public let difficulty: SentenceDifficulty
@@ -36,6 +37,7 @@ public struct Sentence: Codable, Equatable, Sendable, Identifiable {
         startMs: Int,
         endMs: Int,
         text: String,
+        secondaryText: String? = nil,
         wordCount: Int,
         wpm: Int,
         difficulty: SentenceDifficulty
@@ -44,6 +46,7 @@ public struct Sentence: Codable, Equatable, Sendable, Identifiable {
         self.startMs = startMs
         self.endMs = endMs
         self.text = text
+        self.secondaryText = secondaryText
         self.wordCount = wordCount
         self.wpm = wpm
         self.difficulty = difficulty
@@ -126,20 +129,26 @@ public struct LoadedLocalCaptions: Equatable, Sendable {
     public let videoId: String?
     public let title: String?
     public let track: CaptionTrackInfo?
+    public let secondaryTrack: CaptionTrackInfo?
     public let cues: [CaptionCue]
+    public let secondaryCues: [CaptionCue]
     public let sentences: [Sentence]
 
     public init(
         videoId: String? = nil,
         title: String? = nil,
         track: CaptionTrackInfo? = nil,
+        secondaryTrack: CaptionTrackInfo? = nil,
         cues: [CaptionCue] = [],
+        secondaryCues: [CaptionCue] = [],
         sentences: [Sentence] = []
     ) {
         self.videoId = videoId
         self.title = title
         self.track = track
+        self.secondaryTrack = secondaryTrack
         self.cues = cues
+        self.secondaryCues = secondaryCues
         self.sentences = sentences
     }
 }
@@ -169,8 +178,94 @@ public enum CaptionPlayback {
         return text.split(whereSeparator: \.isWhitespace).count
     }
 
+    private static func joinSecondaryParts(_ parts: [String]) -> String {
+        var out = ""
+        var prev = ""
+        for raw in parts {
+            let piece = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !piece.isEmpty, piece != prev else { continue }
+            if out.isEmpty {
+                out = piece
+            } else {
+                let lastChar = out.last.map(String.init) ?? ""
+                let firstChar = piece.first.map(String.init) ?? ""
+                let sep = (isCJK(lastChar) && isCJK(firstChar)) ? "" : " "
+                out += sep + piece
+            }
+            prev = piece
+        }
+        return out
+    }
+
+    /// Primary-anchored time-overlap alignment matching Desktop `alignSecondaryCuesToSentences`.
+    public static func alignSecondaryCues(_ secondaryCues: [CaptionCue], to sentences: [Sentence]) -> [Sentence] {
+        guard !sentences.isEmpty, !secondaryCues.isEmpty else { return sentences }
+        var buckets = Array(repeating: [String](), count: sentences.count)
+
+        for cue in secondaryCues {
+            let text = cue.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            let cStart = cue.startMs
+            let cEnd = max(cue.endMs, cue.startMs)
+
+            if cEnd <= cStart {
+                for idx in sentences.indices {
+                    let s = sentences[idx]
+                    if cStart >= s.startMs && cStart <= s.endMs {
+                        buckets[idx].append(text)
+                        break
+                    }
+                }
+                continue
+            }
+
+            var bestIdx = -1
+            var bestOverlap = 0
+            var overlaps = Array(repeating: 0, count: sentences.count)
+
+            for idx in sentences.indices {
+                let s = sentences[idx]
+                let ov = min(s.endMs, cEnd) - max(s.startMs, cStart)
+                if ov > 0 {
+                    overlaps[idx] = ov
+                    if ov > bestOverlap {
+                        bestOverlap = ov
+                        bestIdx = idx
+                    }
+                }
+            }
+
+            guard bestIdx >= 0 else { continue }
+            buckets[bestIdx].append(text)
+
+            for idx in sentences.indices where idx != bestIdx {
+                let ov = overlaps[idx]
+                guard ov > 0 else { continue }
+                let s = sentences[idx]
+                let sDur = max(s.endMs - s.startMs, 1)
+                if Double(ov) >= Double(sDur) * 0.4 && (ov >= 250 || sDur <= 500) {
+                    buckets[idx].append(text)
+                }
+            }
+        }
+
+        return sentences.enumerated().map { idx, s in
+            let joined = joinSecondaryParts(buckets[idx])
+            return Sentence(
+                index: s.index,
+                startMs: s.startMs,
+                endMs: s.endMs,
+                text: s.text,
+                secondaryText: joined.isEmpty ? nil : joined,
+                wordCount: s.wordCount,
+                wpm: s.wpm,
+                difficulty: s.difficulty
+            )
+        }
+    }
+
     /// Map raw caption cues 1:1 into player sentences without merging, splitting, or padding.
-    public static func sentences(from cues: [CaptionCue]) -> [Sentence] {
+    public static func sentences(from cues: [CaptionCue], secondaryCues: [CaptionCue] = []) -> [Sentence] {
         var result: [Sentence] = []
         result.reserveCapacity(cues.count)
         for cue in cues {
@@ -189,7 +284,7 @@ public enum CaptionPlayback {
                 difficulty: difficulty(fromWpm: wpm)
             ))
         }
-        return result
+        return secondaryCues.isEmpty ? result : alignSecondaryCues(secondaryCues, to: result)
     }
 
     public static func parseCaptionsPayload(_ data: Data) -> LoadedLocalCaptions {
@@ -246,18 +341,29 @@ public enum CaptionPlayback {
         return 0
     }
 
-    /// Returns the trimmed sentence text active at `currentTimeSec`, or `nil` during silence gaps
-    /// outside any sentence's `[startMs, endMs]` window.
-    public static func activeSubtitleText(in sentences: [Sentence], at currentTimeSec: Double) -> String? {
+    /// Returns the trimmed primary (and optional secondary) subtitle text active at `currentTimeSec`,
+    /// or `nil` during silence gaps outside any sentence's `[startMs, endMs]` window.
+    public static func activeSubtitle(
+        in sentences: [Sentence],
+        at currentTimeSec: Double
+    ) -> (primary: String, secondary: String?)? {
         guard !sentences.isEmpty, currentTimeSec.isFinite, currentTimeSec >= 0 else { return nil }
         let currentMs = currentTimeSec * 1000.0
         for sentence in sentences.reversed() {
             if currentMs >= Double(sentence.startMs) && currentMs <= Double(sentence.endMs) {
                 let trimmed = sentence.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? nil : trimmed
+                guard !trimmed.isEmpty else { return nil }
+                let sec = sentence.secondaryText?.trimmingCharacters(in: .whitespacesAndNewlines)
+                return (trimmed, (sec?.isEmpty == false) ? sec : nil)
             }
         }
         return nil
+    }
+
+    /// Returns the trimmed sentence text active at `currentTimeSec`, or `nil` during silence gaps
+    /// outside any sentence's `[startMs, endMs]` window.
+    public static func activeSubtitleText(in sentences: [Sentence], at currentTimeSec: Double) -> String? {
+        activeSubtitle(in: sentences, at: currentTimeSec)?.primary
     }
 
     /// Returns whether playback is considered at the end (triggers Replay UI state).

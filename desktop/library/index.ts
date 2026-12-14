@@ -1,5 +1,5 @@
 import { exists, mkdir, readFile, readdir, rmdir, unlink, writeFile } from "fs/promises";
-import { sentencesFromCues } from "../youtube/captions";
+import { alignSecondaryCuesToSentences, sentencesFromCues } from "../youtube/captions";
 import type {
   CaptionCue,
   CaptionTrack,
@@ -15,6 +15,7 @@ import {
   entryMetaFile,
   libraryRoot,
   posterFile,
+  secondaryCaptionsFile,
   videoFile,
 } from "./paths";
 
@@ -30,6 +31,10 @@ export function pruneMissingPaths(
     entry.captionsPath && fileExists(entry.captionsPath)
       ? entry.captionsPath
       : null;
+  const secondaryCaptionsPath =
+    entry.secondaryCaptionsPath && fileExists(entry.secondaryCaptionsPath)
+      ? entry.secondaryCaptionsPath
+      : null;
   const audioPath =
     entry.audioPath && fileExists(entry.audioPath) ? entry.audioPath : null;
   const videoPath =
@@ -38,6 +43,7 @@ export function pruneMissingPaths(
     entry.posterPath && fileExists(entry.posterPath) ? entry.posterPath : null;
   if (
     captionsPath === entry.captionsPath &&
+    secondaryCaptionsPath === (entry.secondaryCaptionsPath ?? null) &&
     audioPath === entry.audioPath &&
     videoPath === entry.videoPath &&
     posterPath === (entry.posterPath ?? null)
@@ -47,6 +53,7 @@ export function pruneMissingPaths(
   return {
     ...entry,
     captionsPath,
+    secondaryCaptionsPath,
     audioPath,
     videoPath,
     posterPath,
@@ -83,6 +90,10 @@ export function normalizeEntry(raw: Partial<LibraryEntry> & { videoId: string })
     site: "YouTube",
     state,
     captionsPath,
+    secondaryCaptionsPath:
+      typeof raw.secondaryCaptionsPath === "string"
+        ? raw.secondaryCaptionsPath
+        : null,
     videoPath: typeof raw.videoPath === "string" ? raw.videoPath : null,
     audioPath: typeof raw.audioPath === "string" ? raw.audioPath : null,
     videoUrl: typeof raw.videoUrl === "string" ? raw.videoUrl : null,
@@ -107,6 +118,14 @@ export function normalizeEntry(raw: Partial<LibraryEntry> & { videoId: string })
       typeof raw.subtitleLabel === "string" ? raw.subtitleLabel : null,
     subtitleIsAuto:
       typeof raw.subtitleIsAuto === "boolean" ? raw.subtitleIsAuto : null,
+    secondarySubtitleLabel:
+      typeof raw.secondarySubtitleLabel === "string"
+        ? raw.secondarySubtitleLabel
+        : null,
+    secondarySubtitleIsAuto:
+      typeof raw.secondarySubtitleIsAuto === "boolean"
+        ? raw.secondarySubtitleIsAuto
+        : null,
     sizeBytes: typeof raw.sizeBytes === "number" ? raw.sizeBytes : null,
     downloadedBytes:
       typeof raw.downloadedBytes === "number" ? raw.downloadedBytes : null,
@@ -324,6 +343,14 @@ export async function refreshEntry(
   const captionsOk = entry.captionsPath
     ? await exists(entry.captionsPath)
     : false;
+  const fallbackSecCaps = secondaryCaptionsFile(videoId);
+  const resolvedSecondaryCapsPath =
+    entry.secondaryCaptionsPath && (await exists(entry.secondaryCaptionsPath))
+      ? entry.secondaryCaptionsPath
+      : (await exists(fallbackSecCaps))
+        ? fallbackSecCaps
+        : null;
+  const secondaryCapsOk = Boolean(resolvedSecondaryCapsPath);
   const audioOk = entry.audioPath ? await exists(entry.audioPath) : false;
   const videoOk = entry.videoPath ? await exists(entry.videoPath) : false;
   const fallbackPoster = posterFile(videoId);
@@ -345,16 +372,22 @@ export async function refreshEntry(
     return null;
   }
 
-  const withPoster =
-    resolvedPosterPath !== (entry.posterPath ?? null)
-      ? { ...entry, posterPath: resolvedPosterPath }
+  const withAssets =
+    resolvedPosterPath !== (entry.posterPath ?? null) ||
+    resolvedSecondaryCapsPath !== (entry.secondaryCaptionsPath ?? null)
+      ? {
+          ...entry,
+          posterPath: resolvedPosterPath,
+          secondaryCaptionsPath: resolvedSecondaryCapsPath,
+        }
       : entry;
 
-  const pruned = pruneMissingPaths(withPoster, (p) => {
-    if (p === withPoster.captionsPath) return captionsOk;
-    if (p === withPoster.audioPath) return audioOk;
-    if (p === withPoster.videoPath) return videoOk;
-    if (p === withPoster.posterPath) return posterOk;
+  const pruned = pruneMissingPaths(withAssets, (p) => {
+    if (p === withAssets.captionsPath) return captionsOk;
+    if (p === withAssets.secondaryCaptionsPath) return secondaryCapsOk;
+    if (p === withAssets.audioPath) return audioOk;
+    if (p === withAssets.videoPath) return videoOk;
+    if (p === withAssets.posterPath) return posterOk;
     return false;
   });
 
@@ -414,8 +447,29 @@ export async function loadLessonFromEntry(
       sentences?: Sentence[];
     };
     const cues = parsed.cues ?? [];
-    const sentences =
+    let secondaryTrack: CaptionTrack | null = null;
+    let secondaryCues: CaptionCue[] = [];
+    const secPath =
+      entry.secondaryCaptionsPath ?? secondaryCaptionsFile(entry.videoId);
+    if (secPath && (await exists(secPath))) {
+      try {
+        const secRaw = await readFile(secPath, "utf8");
+        const secParsed = JSON.parse(secRaw) as {
+          track?: CaptionTrack | null;
+          cues?: CaptionCue[];
+        };
+        secondaryTrack = secParsed.track ?? null;
+        secondaryCues = secParsed.cues ?? [];
+      } catch {
+        // ignore corrupt secondary captions; primary remains intact
+      }
+    }
+    const baseSentences =
       cues.length > 0 ? sentencesFromCues(cues) : (parsed.sentences ?? []);
+    const sentences =
+      secondaryCues.length > 0
+        ? alignSecondaryCuesToSentences(baseSentences, secondaryCues)
+        : baseSentences;
     const lastEnd =
       sentences.length > 0
         ? sentences[sentences.length - 1]!.endMs
@@ -449,7 +503,9 @@ export async function loadLessonFromEntry(
         playerResponse: null,
       },
       track: parsed.track ?? null,
+      secondaryTrack,
       cues: cues,
+      secondaryCues,
       sentences: sentences,
     };
   } catch {

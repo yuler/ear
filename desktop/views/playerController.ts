@@ -58,6 +58,11 @@ export function createPlayerController(opts: {
   const showSubtitles = signal(
     untracked(() => settings().showSubtitles) ?? true,
   );
+  const showBilingual = signal(
+    untracked(() => settings().showBilingualSubtitles) ?? true,
+  );
+  const hasSecondaryCaptions = () =>
+    sentences().some((s) => Boolean(s.secondaryText && s.secondaryText.trim()));
 
   const currentSentence = (): Sentence | null => {
     const list = sentences();
@@ -73,7 +78,7 @@ export function createPlayerController(opts: {
   });
   effect(() => {
     const cur = entry();
-    const key = `${cur.videoId}|${cur.captionsPath ?? ""}|${cur.url ?? ""}`;
+    const key = `${cur.videoId}|${cur.captionsPath ?? ""}|${cur.secondaryCaptionsPath ?? ""}|${cur.url ?? ""}`;
     if (key === loadedCaptionKey) return;
     loadedCaptionKey = key;
     const seq = ++captionLoadSeq;
@@ -196,6 +201,13 @@ export function createPlayerController(opts: {
     updateSettings({ showSubtitles: next });
   };
 
+  const toggleBilingual = () => {
+    if (!hasSecondaryCaptions()) return;
+    const next = !showBilingual();
+    showBilingual.set(next);
+    updateSettings({ showBilingualSubtitles: next });
+  };
+
   const onProgress = (e: { currentTime: number; duration?: number }) => {
     currentTimeSec.set(e.currentTime);
     if (e.duration) durationSec.set(e.duration);
@@ -234,7 +246,8 @@ export function createPlayerController(opts: {
       r: guard(repeatCurrent),
       space: guard(spaceKey),
       m: guard(toggleMask),
-      b: guard(toggleBlocker),
+      b: guard(toggleBilingual),
+      "shift+b": guard(toggleBlocker),
       c: guard(toggleSubtitles),
       "[": guard(() => rate.set(stepRate(rate(), -1))),
       "]": guard(() => rate.set(stepRate(rate(), 1))),
@@ -262,6 +275,8 @@ export function createPlayerController(opts: {
     revealedMap,
     blockerEnabled,
     showSubtitles,
+    showBilingual,
+    hasSecondaryCaptions,
     setVideoNode,
     togglePlay,
     toggleMute,
@@ -276,6 +291,7 @@ export function createPlayerController(opts: {
     toggleMask,
     toggleBlocker,
     toggleSubtitles,
+    toggleBilingual,
     cycleRate: () => rate.set(cycleRate(rate())),
     onProgress,
     onEnd,

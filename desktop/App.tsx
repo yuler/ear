@@ -278,6 +278,7 @@ function App() {
     }
     const qualityId = preview.qualityId();
     const trackId = preview.trackId();
+    const secondaryTrackId = preview.secondaryTrackId();
     preview.reset(p.videoId);
     urlInputRef?.blur();
     void downloads.start({
@@ -287,6 +288,7 @@ function App() {
       thumbnailUrl: p.thumbnailUrl,
       qualityId,
       trackId,
+      secondaryTrackId,
       parsed: p.parsedVideo ?? null,
       language: p.language ?? null,
       force: options.force,
@@ -455,6 +457,8 @@ function App() {
         onSelectQuality={preview.selectQuality}
         selectedTrackId={preview.trackId}
         onSelectTrack={preview.selectTrack}
+        selectedSecondaryTrackId={preview.secondaryTrackId}
+        onSelectSecondaryTrack={preview.selectSecondaryTrack}
         existingEntry={() => {
           const cur = preview.active();
           return cur ? findReadyEntry(cur.videoId) : null;

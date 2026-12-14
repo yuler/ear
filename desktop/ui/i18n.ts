@@ -33,6 +33,9 @@ export interface I18nMessages {
   masked: string;
   captions: string;
   toggleSubtitlesMask: string;
+  bilingualMode: string;
+  primaryOnlyMode: string;
+  toggleBilingualSubtitles: string;
   seekProgress: string;
   subtitleBlocker: string;
   toggleSubtitleBlocker: string;
@@ -110,6 +113,10 @@ export interface I18nMessages {
   settingsAppearanceLight: string;
   settingsAppearanceSystem: string;
   settingsLanguage: string;
+  settingsSecondarySubtitle: string;
+  settingsSecondarySubtitleDesc: string;
+  settingsSecondaryAuto: string;
+  settingsSecondaryOff: string;
   settingsDefaultQuality: string;
   settingsQualityAudio: string;
   settingsClipboard: string;
@@ -183,9 +190,12 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     masked: "Masked",
     captions: "Captions",
     toggleSubtitlesMask: "Toggle subtitles mask",
+    bilingualMode: "Bilingual",
+    primaryOnlyMode: "Primary",
+    toggleBilingualSubtitles: "Toggle bilingual subtitles (B)",
     seekProgress: "Seek video progress",
     subtitleBlocker: "Blocker",
-    toggleSubtitleBlocker: "Toggle subtitle blocker (B)",
+    toggleSubtitleBlocker: "Toggle subtitle blocker (Shift+B)",
     subtitlesPanel: "Subtitles",
     showSubtitlesPanel: "Show subtitles (C)",
     hideSubtitlesPanel: "Hide subtitles (C)",
@@ -255,6 +265,10 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     settingsAppearanceLight: "Light",
     settingsAppearanceSystem: "System",
     settingsLanguage: "Language",
+    settingsSecondarySubtitle: "Secondary subtitle",
+    settingsSecondarySubtitleDesc: "Auto-paired native translation when downloading",
+    settingsSecondaryAuto: "Follow app language",
+    settingsSecondaryOff: "Off",
     settingsDefaultQuality: "Default quality",
     settingsQualityAudio: "Audio only",
     settingsClipboard: "Detect links in clipboard",
@@ -326,9 +340,12 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     masked: "打码中",
     captions: "显示字幕",
     toggleSubtitlesMask: "字幕打码切换",
+    bilingualMode: "双语",
+    primaryOnlyMode: "仅主语",
+    toggleBilingualSubtitles: "切换双语 / 仅主语 (B)",
     seekProgress: "拖动调整进度",
     subtitleBlocker: "拦截字幕条",
-    toggleSubtitleBlocker: "切换拦截字幕条 (B)",
+    toggleSubtitleBlocker: "切换拦截字幕条 (Shift+B)",
     subtitlesPanel: "字幕区",
     showSubtitlesPanel: "显示字幕区 (C)",
     hideSubtitlesPanel: "隐藏字幕区 (C)",
@@ -397,6 +414,10 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     settingsAppearanceLight: "浅色",
     settingsAppearanceSystem: "跟随系统",
     settingsLanguage: "界面语言",
+    settingsSecondarySubtitle: "默认副字幕",
+    settingsSecondarySubtitleDesc: "下载时自动配对的母语翻译轨道",
+    settingsSecondaryAuto: "跟随界面语言",
+    settingsSecondaryOff: "关闭",
     settingsDefaultQuality: "默认清晰度",
     settingsQualityAudio: "仅音频",
     settingsClipboard: "剪贴板自动识别",

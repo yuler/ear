@@ -102,11 +102,13 @@ extension DiskMirrorFileStore {
             let ext = (try? sanitizeExt(rec.mediaExt)) ?? "mp4"
             let mediaName = rec.localFileName ?? Self.publicMediaFileName(title: rec.title, videoId: videoId, ext: ext)
             let capsName = rec.captionsFileName ?? Self.publicCaptionsRelativePath(title: rec.title, videoId: videoId)
+            let secCapsName = rec.secondaryCaptionsFileName ?? Self.publicSecondaryCaptionsRelativePath(title: rec.title, videoId: videoId)
             let posterName = rec.thumbnailFileName ?? Self.publicPosterRelativePath(title: rec.title, videoId: videoId)
             await removeVideoFiles(
                 videoId: videoId,
                 localFileName: mediaName,
                 captionsFileName: capsName,
+                secondaryCaptionsFileName: secCapsName,
                 thumbnailFileName: posterName,
                 preserveStudyState: true
             )

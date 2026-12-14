@@ -32,6 +32,8 @@ export type DownloadRequest = {
   qualityId: string;
   /** The chosen subtitle track; the recommended one when absent. */
   trackId?: string | null;
+  /** Optional secondary subtitle track ID (native ID, `tlang:<lang>`, or `__none__`). */
+  secondaryTrackId?: string | null;
   /** Metadata already parsed (the link card's), to skip parsing again. */
   parsed?: ParsedVideo | null;
   /** The video's language, to pick its subtitle track (Discover's). */
@@ -193,6 +195,7 @@ export function createDownloadController(deps: {
     return loadLessonFromParsed(video, {
       qualityId: req.qualityId,
       trackId: req.trackId ?? (track ? captionTrackId(track) : null),
+      secondaryTrackId: req.secondaryTrackId ?? null,
       fetchImpl: hostFetch,
     });
   };

@@ -145,13 +145,14 @@ test("a clipboard link pops a card with quality, subtitle options and Download, 
   const app = await open("./App.tsx", {
     clipboard: "https://www.youtube.com/watch?v=b-6XR0rflJw",
   });
-  await app.waitUntil(() => app.texts().some((t) => t.toLowerCase().includes("subtitles")));
+  await app.waitUntil(() => app.texts().some((t) => t.toLowerCase().includes("primary")));
+  expect(app.texts().some((t) => t.toLowerCase().includes("secondary"))).toBe(true);
   expect(has(app.texts(), "360p")).toBe(true);
   expect(has(app.texts(), "480p")).toBe(false);
   expect(app.shows("label:Download")).toBe(true);
 
   await app.press("label:Download");
-  await app.waitUntil(() => app.texts().every((t) => !t.toLowerCase().includes("subtitles")));
+  await app.waitUntil(() => app.texts().every((t) => !t.toLowerCase().includes("primary")));
 });
 
 test("Settings opens as a modal over Library, closes when opening Shortcuts, and Escape returns to Library", async () => {

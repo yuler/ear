@@ -1,3 +1,4 @@
+// Secondary subtitle picker row: desktop/ui/SecondarySubtitleRow.tsx
 import { Image, keymap, Text, View } from "nsh";
 import { Button, Select } from "nsh/base";
 import { QUALITY_IDS } from "../appPreview";
@@ -13,6 +14,7 @@ import {
 } from "../youtube/parse";
 import type { CaptionTrack, VideoQualityOption } from "../youtube/types";
 import { Icon } from "./Icon";
+import { SecondarySubtitleRow } from "./SecondarySubtitleRow";
 import { shellT } from "./shellI18n";
 
 const FALLBACK_QUALITIES: readonly VideoQualityOption[] = [
@@ -89,6 +91,8 @@ export function ClipboardCard(props: {
   onSelectQuality: (qualityId: string) => void;
   selectedTrackId: () => string | null;
   onSelectTrack: (trackId: string) => void;
+  selectedSecondaryTrackId?: () => string;
+  onSelectSecondaryTrack?: (trackId: string) => void;
   existingEntry?: () => LibraryEntry | null;
   isDownloading?: () => boolean;
   onOpenExisting?: (entry: LibraryEntry) => void;
@@ -128,6 +132,12 @@ export function ClipboardCard(props: {
       value: captionTrackId(track),
       title: `${cleanCaptionTrackName(track)} · ${captionTrackBadge(track).shortLabel}`,
     }));
+
+  const activePrimaryTrack = (): CaptionTrack | null => {
+    const id = props.selectedTrackId();
+    if (!id) return orderedTracks()[0] ?? null;
+    return rawTracks().find((t) => captionTrackId(t) === id) ?? orderedTracks()[0] ?? null;
+  };
 
   const manualTrackCount = () =>
     rawTracks().filter((t) => !isAutoCaptionTrack(t)).length;
@@ -398,10 +408,10 @@ export function ClipboardCard(props: {
           </If>
         </View>
 
-        {/* Subtitles Row */}
+        {/* Primary Subtitles Row */}
         <View class="flex-row items-start gap-2">
           <Text class="w-[5.5rem] shrink-0 pt-1 font-mono text-[11px] uppercase tracking-wider text-dim">
-            {shellT().subtitles}
+            {props.onSelectSecondaryTrack ? shellT().primarySubtitle : shellT().subtitles}
           </Text>
           <If when={isParsing()}>
             <View class="min-w-0 flex-1 flex-row flex-wrap items-center gap-2 pt-0.5">
@@ -489,6 +499,16 @@ export function ClipboardCard(props: {
             </View>
           </If>
         </View>
+
+        {/* Secondary Subtitles Row (compact native/translation pairing) */}
+        <If when={Boolean(props.onSelectSecondaryTrack) && !isParsing()}>
+          <SecondarySubtitleRow
+            tracks={rawTracks}
+            primaryTrack={activePrimaryTrack}
+            selectedSecondaryTrackId={props.selectedSecondaryTrackId}
+            onSelectSecondaryTrack={(id) => props.onSelectSecondaryTrack?.(id)}
+          />
+        </If>
       </View>
     </View>
   );

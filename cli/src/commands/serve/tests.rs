@@ -440,3 +440,112 @@ fn control_stdin_implies_json_event_output() {
     assert!(should_emit_json_events(false, true));
     assert!(should_emit_json_events(true, true));
 }
+
+#[test]
+fn serves_secondary_captions_and_exposes_catalog_metadata() {
+    let tmp = std::env::temp_dir().join(format!(
+        "ear-serve-bilingual-{}-{}",
+        std::process::id(),
+        state::now_secs()
+    ));
+    let lib_dir = tmp.join("library");
+    let vid_dir = lib_dir.join("bi123456789");
+    fs::create_dir_all(&vid_dir).unwrap();
+    let media_path = tmp.join("bi123456789.mp4");
+    fs::write(&media_path, b"mp4-content").unwrap();
+    let cap_path = vid_dir.join("captions.json");
+    fs::write(&cap_path, r#"{"cues":[{"startMs":0,"endMs":1000,"text":"Hello"}]}"#).unwrap();
+    let sec_cap_path = vid_dir.join("captions.secondary.json");
+    let sec_body = r#"{"cues":[{"startMs":0,"endMs":1000,"text":"你好"}]}"#;
+    fs::write(&sec_cap_path, sec_body).unwrap();
+
+    fs::write(
+        lib_dir.join("bi123456789.json"),
+        serde_json::to_string_pretty(&json!({
+            "videoId": "bi123456789",
+            "title": "Bilingual Demo",
+            "state": "ready",
+            "videoPath": media_path.to_string_lossy(),
+            "captionsPath": cap_path.to_string_lossy(),
+            "secondaryCaptionsPath": sec_cap_path.to_string_lossy(),
+            "subtitleLabel": "English · 人工",
+            "subtitleIsAuto": false,
+            "secondarySubtitleLabel": "简体中文 · 人工",
+            "secondarySubtitleIsAuto": false,
+            "updatedAt": 1700000200000u64
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let catalog = Arc::new(MediaCatalog::new(lib_dir.clone()));
+    let items = catalog.scan();
+    assert_eq!(items.len(), 1);
+    assert!(items[0].has_captions);
+    assert!(items[0].has_secondary_captions);
+    assert_eq!(items[0].secondary_subtitle_label.as_deref(), Some("简体中文 · 人工"));
+    assert_eq!(items[0].secondary_subtitle_is_auto, Some(false));
+
+    let state_path = tmp.join("mirror-state.json");
+    let st = MirrorState::load_or_init(
+        state_path,
+        Some("Bilingual Mac".to_string()),
+        "127.0.0.1".to_string(),
+        0,
+    )
+    .unwrap();
+    let code = st.code.clone();
+    let state = Arc::new(Mutex::new(st));
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let server_state = Arc::clone(&state);
+    let server_catalog = Arc::clone(&catalog);
+    thread::spawn(move || {
+        for incoming in listener.incoming().take(3) {
+            if let Ok(stream) = incoming {
+                http::handle_connection(
+                    stream,
+                    Arc::clone(&server_state),
+                    Arc::clone(&server_catalog),
+                    &|_| {},
+                );
+            }
+        }
+    });
+
+    // 1. Pair
+    let pair_body = format!(r#"{{"code":"{code}","deviceName":"Test iPhone"}}"#);
+    let (pair_status, _, pair_bytes) = send_http(
+        port,
+        &format!(
+            "POST /v1/pair HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            pair_body.len(),
+            pair_body
+        ),
+    );
+    assert_eq!(pair_status, 200);
+    let pair_json: serde_json::Value = serde_json::from_slice(&pair_bytes).unwrap();
+    let token = pair_json["token"].as_str().unwrap();
+
+    // 2. Fetch secondary captions
+    let (sec_status, _, sec_bytes) = send_http(
+        port,
+        &format!(
+            "GET /v1/videos/bi123456789/secondary-captions HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\r\n"
+        ),
+    );
+    assert_eq!(sec_status, 200);
+    assert_eq!(String::from_utf8(sec_bytes).unwrap(), sec_body);
+
+    // 3. Missing secondary captions returns 404
+    let (miss_status, _, _) = send_http(
+        port,
+        &format!(
+            "GET /v1/videos/unknown1234/secondary-captions HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\r\n"
+        ),
+    );
+    assert_eq!(miss_status, 404);
+
+    let _ = fs::remove_dir_all(&tmp);
+}

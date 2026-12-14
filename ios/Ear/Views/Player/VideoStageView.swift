@@ -36,6 +36,8 @@ struct VideoStageView: View {
     let layoutMode: PlayerLayoutMode
     let showSubtitles: Bool
     let showVideoCaptions: Bool
+    let showBilingual: Bool
+    let hasSecondaryCaptions: Bool
     var morphProgress: CGFloat = 0
     var chromeOpacity: Double = 1
     let theme: EarTheme
@@ -55,6 +57,7 @@ struct VideoStageView: View {
     let onToggleLayout: () -> Void
     let onToggleSubtitles: () -> Void
     let onToggleVideoCaptions: () -> Void
+    let onToggleBilingual: () -> Void
     let onToggleBlocker: (Bool) -> Void
     let onCommitBlockerRect: (SubtitleBlockerRect) -> Void
     let onOpenRawSubtitles: () -> Void
@@ -257,6 +260,7 @@ struct VideoStageView: View {
                 VideoCaptionLayer(
                     playbackTime: playbackTime,
                     sentences: sentences,
+                    showBilingual: showBilingual,
                     surface: isFullscreen ? .fullscreen : .inline,
                     stageSize: CGSize(width: width, height: height),
                     topInset: isFullscreen ? topInset : 0,
@@ -391,6 +395,8 @@ struct VideoStageView: View {
                     maskAll: maskAll,
                     showSubtitles: showSubtitles,
                     showVideoCaptions: showVideoCaptions,
+                    showBilingual: showBilingual,
+                    hasSecondaryCaptions: hasSecondaryCaptions,
                     blockerEnabled: blockerEnabled,
                     isAudioOnly: isAudioOnly,
                     hasMedia: mediaURL != nil,
@@ -430,6 +436,10 @@ struct VideoStageView: View {
                     },
                     onToggleVideoCaptions: {
                         onToggleVideoCaptions()
+                        bumpAutoHide()
+                    },
+                    onToggleBilingual: {
+                        onToggleBilingual()
                         bumpAutoHide()
                     },
                     onToggleBlockerTap: {

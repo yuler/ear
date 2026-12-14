@@ -90,6 +90,8 @@ pub struct LibraryEntrySync {
     pub site: String,
     pub state: String, // "downloading" | "paused" | "ready" | "error"
     pub captions_path: Option<String>,
+    #[serde(default)]
+    pub secondary_captions_path: Option<String>,
     pub video_path: Option<String>,
     pub audio_path: Option<String>,
     pub video_url: Option<String>,
@@ -103,6 +105,10 @@ pub struct LibraryEntrySync {
     pub quality: Option<String>,
     pub subtitle_label: Option<String>,
     pub subtitle_is_auto: Option<bool>,
+    #[serde(default)]
+    pub secondary_subtitle_label: Option<String>,
+    #[serde(default)]
+    pub secondary_subtitle_is_auto: Option<bool>,
     pub size_bytes: Option<u64>,
     pub downloaded_bytes: Option<u64>,
     pub percent: Option<f64>,
@@ -146,6 +152,7 @@ impl LibraryEntrySync {
             site: "YouTube".to_string(),
             state: "downloading".to_string(),
             captions_path: None,
+            secondary_captions_path: None,
             video_path: None,
             audio_path: None,
             video_url: None,
@@ -157,6 +164,8 @@ impl LibraryEntrySync {
             quality: Some(quality.to_string()),
             subtitle_label: None,
             subtitle_is_auto: None,
+            secondary_subtitle_label: None,
+            secondary_subtitle_is_auto: None,
             size_bytes: None,
             downloaded_bytes: Some(0),
             percent: Some(0.0),
@@ -306,6 +315,9 @@ pub struct ReadyEntryParams<'a> {
     pub source: Option<&'a str>,
     pub final_media_path: &'a Path,
     pub captions_path: Option<&'a str>,
+    pub secondary_captions_path: Option<&'a str>,
+    pub secondary_subtitle_label: Option<&'a str>,
+    pub secondary_subtitle_is_auto: Option<bool>,
     pub final_size: u64,
     pub is_audio: bool,
     pub video_dimensions: Option<(u32, u32)>,
@@ -343,6 +355,15 @@ pub fn sync_entry_ready(params: ReadyEntryParams<'_>) {
     }
     if let Some(cp) = params.captions_path {
         entry.captions_path = Some(cp.to_string());
+    }
+    if let Some(scp) = params.secondary_captions_path {
+        entry.secondary_captions_path = Some(scp.to_string());
+    }
+    if let Some(label) = params.secondary_subtitle_label {
+        entry.secondary_subtitle_label = Some(label.to_string());
+    }
+    if let Some(is_auto) = params.secondary_subtitle_is_auto {
+        entry.secondary_subtitle_is_auto = Some(is_auto);
     }
     let _ = entry.save(params.library_dir);
 
@@ -400,7 +421,7 @@ pub fn caption_track_id(track: &CaptionTrackInfo) -> String {
 
 /// Returns the track that matches `preferred_track_id`, or `None` when no preferred
 /// track was requested or none of the available tracks matches it.
-fn match_preferred_caption_track(
+pub(crate) fn match_preferred_caption_track(
     tracks: &[CaptionTrackInfo],
     preferred_track_id: Option<&str>,
 ) -> Option<CaptionTrackInfo> {
@@ -520,6 +541,7 @@ mod tests {
                 base_url: "http://auto".to_string(),
                 vss_id: Some("a.en".to_string()),
                 is_auto: true,
+                is_translatable: true,
             },
             CaptionTrackInfo {
                 track_id: "en:manual".to_string(),
@@ -529,6 +551,7 @@ mod tests {
                 base_url: "http://manual".to_string(),
                 vss_id: Some(".en".to_string()),
                 is_auto: false,
+                is_translatable: true,
             },
         ];
         let chosen = select_best_caption_track(&tracks, "English Video").unwrap();
@@ -547,6 +570,7 @@ mod tests {
                 base_url: "http://en".to_string(),
                 vss_id: None,
                 is_auto: false,
+                is_translatable: true,
             },
             CaptionTrackInfo {
                 track_id: "ja:manual".to_string(),
@@ -556,6 +580,7 @@ mod tests {
                 base_url: "http://ja".to_string(),
                 vss_id: None,
                 is_auto: false,
+                is_translatable: true,
             },
         ];
         // Japanese title
@@ -669,6 +694,9 @@ mod tests {
             source: Some("extension"),
             final_media_path: &media,
             captions_path: None,
+            secondary_captions_path: None,
+            secondary_subtitle_label: None,
+            secondary_subtitle_is_auto: None,
             final_size: 12345,
             is_audio: false,
             video_dimensions: Some((854, 480)),

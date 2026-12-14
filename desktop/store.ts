@@ -3,6 +3,14 @@ import { Storage } from "nsh";
 export type Appearance = "dark" | "light" | "system";
 export type EarLocale = "en" | "zh";
 export type DefaultQuality = "360p" | "720p" | "1080p" | "audio";
+export type SecondarySubtitleLang =
+  | "auto"
+  | "off"
+  | "zh-Hans"
+  | "zh-Hant"
+  | "en"
+  | "ja"
+  | "ko";
 
 export interface SubtitleBlockerRect {
   x: number; // 0..100
@@ -47,6 +55,10 @@ export type EarSettings = {
   subtitleBlockerVideos: Record<string, SubtitleBlockerRect>;
   /** Show or hide the subtitle studio panel on the player page. */
   showSubtitles: boolean;
+  /** Default native / secondary subtitle language ("auto" follows app language, "off" disables). */
+  defaultSecondarySubtitle: SecondarySubtitleLang;
+  /** Show secondary subtitles below primary subtitles when available. */
+  showBilingualSubtitles: boolean;
   /** Start the LAN mirror service again the next time the app opens. */
   mirrorEnabled: boolean;
   /** The user chose "Don't remind me" on the install-CLI prompt. */
@@ -68,6 +80,8 @@ export const DEFAULT_SETTINGS: EarSettings = {
   subtitleBlockerDefault: { ...DEFAULT_BLOCKER_RECT },
   subtitleBlockerVideos: {},
   showSubtitles: true,
+  defaultSecondarySubtitle: "auto",
+  showBilingualSubtitles: true,
   mirrorEnabled: false,
   cliReminderDismissed: false,
   lastCastDevice: null,
@@ -127,12 +141,42 @@ export function normalizeSettings(parsed: Partial<EarSettings>): EarSettings {
       typeof parsed.showSubtitles === "boolean"
         ? parsed.showSubtitles
         : d.showSubtitles,
+    defaultSecondarySubtitle: isValidSecondaryLang(parsed.defaultSecondarySubtitle)
+      ? parsed.defaultSecondarySubtitle
+      : d.defaultSecondarySubtitle,
+    showBilingualSubtitles:
+      typeof parsed.showBilingualSubtitles === "boolean"
+        ? parsed.showBilingualSubtitles
+        : d.showBilingualSubtitles,
     mirrorEnabled: parsed.mirrorEnabled === true,
     cliReminderDismissed: parsed.cliReminderDismissed === true,
     lastCastDevice: isValidCastDevice(parsed.lastCastDevice)
       ? { ...parsed.lastCastDevice }
       : null,
   };
+}
+
+function isValidSecondaryLang(v: unknown): v is SecondarySubtitleLang {
+  return (
+    v === "auto" ||
+    v === "off" ||
+    v === "zh-Hans" ||
+    v === "zh-Hant" ||
+    v === "en" ||
+    v === "ja" ||
+    v === "ko"
+  );
+}
+
+/** Resolve the effective native secondary subtitle language code (or null when off). */
+export function resolveDefaultSecondaryLang(
+  s: Pick<EarSettings, "language" | "defaultSecondarySubtitle">,
+): string | null {
+  if (s.defaultSecondarySubtitle === "off") return null;
+  if (s.defaultSecondarySubtitle === "auto") {
+    return s.language === "zh" ? "zh-Hans" : "en";
+  }
+  return s.defaultSecondarySubtitle;
 }
 
 function isValidCastDevice(v: unknown): v is CastDeviceRecord {

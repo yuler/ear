@@ -29,8 +29,11 @@ export async function fetchLessonCaptions(
     }
 
     const cues = res?.cues ?? [];
+    const secondaryCues = res?.secondaryCues ?? [];
     const sentences =
-      cues.length > 0 ? sentencesFromCues(cues) : (res?.sentences ?? []);
+      cues.length > 0
+        ? sentencesFromCues(cues, secondaryCues)
+        : (res?.sentences ?? []);
     return { cues, sentences };
   } catch {
     return { cues: [], sentences: [] };

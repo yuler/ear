@@ -50,10 +50,17 @@ public protocol MirrorAPIClientProtocol: Sendable {
         options: MediaRangeOptions
     ) async throws -> Data
     func fetchCaptions(mac: PairedMac, token: String, videoId: String) async throws -> Data?
+    func fetchSecondaryCaptions(mac: PairedMac, token: String, videoId: String) async throws -> Data?
     func fetchPoster(mac: PairedMac, token: String, videoId: String) async throws -> Data?
     func fetchThumbnail(urlString: String) async -> Data?
     func reportStatus(mac: PairedMac, token: String, syncedCount: Int, totalCount: Int, background: Bool) async
     func unpair(mac: PairedMac, token: String) async
+}
+
+public extension MirrorAPIClientProtocol {
+    func fetchSecondaryCaptions(mac: PairedMac, token: String, videoId: String) async throws -> Data? {
+        nil
+    }
 }
 
 public final class HTTPMirrorAPIClient: MirrorAPIClientProtocol {
@@ -204,6 +211,22 @@ public final class HTTPMirrorAPIClient: MirrorAPIClientProtocol {
         return data
     }
 
+    public func fetchSecondaryCaptions(mac: PairedMac, token: String, videoId: String) async throws -> Data? {
+        let encodedId = videoId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? videoId
+        let url = try baseURL(host: mac.host, port: mac.port).appendingPathComponent("v1/videos/\(encodedId)/secondary-captions")
+        var req = URLRequest(url: url, timeoutInterval: 8)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, http) = try await execute(req)
+        if http.statusCode == 404 { return nil }
+        if http.statusCode == 401 { throw MirrorAPIError.unpaired }
+        guard (200...299).contains(http.statusCode), data.count <= MirrorConstants.maxCaptionsBytes else {
+            return nil
+        }
+        return data
+    }
+
     public func fetchPoster(mac: PairedMac, token: String, videoId: String) async throws -> Data? {
         let encodedId = videoId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? videoId
         let url = try baseURL(host: mac.host, port: mac.port).appendingPathComponent("v1/videos/\(encodedId)/poster")
@@ -310,6 +333,9 @@ public final class HTTPMirrorAPIClient: MirrorAPIClientProtocol {
             let rawSubLabel = (it["subtitleLabel"] as? String)?.trimmingCharacters(in: .whitespaces)
             let subtitleLabel = rawSubLabel.flatMap { $0.isEmpty ? nil : String($0.prefix(128)) }
             let subtitleIsAuto = it["subtitleIsAuto"] as? Bool
+            let rawSecSubLabel = (it["secondarySubtitleLabel"] as? String)?.trimmingCharacters(in: .whitespaces)
+            let secondarySubtitleLabel = rawSecSubLabel.flatMap { $0.isEmpty ? nil : String($0.prefix(128)) }
+            let secondarySubtitleIsAuto = it["secondarySubtitleIsAuto"] as? Bool
             return RemoteCatalogItem(
                 videoId: videoId,
                 title: title,
@@ -324,9 +350,12 @@ public final class HTTPMirrorAPIClient: MirrorAPIClientProtocol {
                 quality: quality.flatMap { $0.isEmpty ? nil : String($0.prefix(32)) },
                 subtitleLabel: subtitleLabel,
                 subtitleIsAuto: subtitleIsAuto,
+                secondarySubtitleLabel: secondarySubtitleLabel,
+                secondarySubtitleIsAuto: secondarySubtitleIsAuto,
                 mediaExt: rawExt,
                 mimeType: rawMime.contains("/") ? rawMime : "video/mp4",
                 hasCaptions: (it["hasCaptions"] as? Bool) == true,
+                hasSecondaryCaptions: (it["hasSecondaryCaptions"] as? Bool) == true,
                 hasPoster: (it["hasPoster"] as? Bool) == true,
                 createdAt: createdAt,
                 updatedAt: max(0, updatedAt)

@@ -16,6 +16,9 @@ export type ActiveSentenceInspectorProps = {
   currentTimeSec: () => number;
   paused: () => boolean;
   masked: () => boolean;
+  showBilingual?: () => boolean;
+  hasSecondaryCaptions?: () => boolean;
+  onToggleBilingual?: () => void;
   compact: () => boolean;
   large: () => boolean;
   language: () => EarLocale;
@@ -74,6 +77,11 @@ export function ActiveSentenceInspector(props: ActiveSentenceInspectorProps) {
     if (props.compact()) return "text-[17px] leading-snug";
     if (props.large()) return "text-[23px] leading-snug";
     return "text-xl leading-snug";
+  };
+  const secondaryText = () => {
+    if (props.showBilingual && !props.showBilingual()) return null;
+    const txt = cur().secondaryText?.trim();
+    return txt ? txt : null;
   };
 
   return (
@@ -251,6 +259,41 @@ export function ActiveSentenceInspector(props: ActiveSentenceInspectorProps) {
             </Each>
           </View>
 
+          {/* Secondary (native-language) translation below primary word chips */}
+          <If when={Boolean(secondaryText())}>
+            <View class="relative border-t border-dashed border-line pt-2">
+              <Text
+                style={{
+                  opacity: props.masked() ? 0 : 1,
+                  transitionProperty: "opacity",
+                  transitionDuration: "180ms",
+                  transitionTimingFunction: "ease-out",
+                }}
+                class={`select-text font-normal leading-relaxed text-foreground/65 ${
+                  props.compact()
+                    ? "text-[13px]"
+                    : props.large()
+                      ? "text-[15px]"
+                      : "text-sm"
+                }`}
+              >
+                {secondaryText()}
+              </Text>
+              <View
+                style={{
+                  opacity: props.masked() ? 1 : 0,
+                  pointerEvents: "none",
+                  transitionProperty: "opacity",
+                  transitionDuration: "180ms",
+                  transitionTimingFunction: "ease-out",
+                }}
+                class="absolute inset-x-0 top-2.5 justify-center"
+              >
+                <View class="h-2.5 w-3/4 rounded-full bg-well" />
+              </View>
+            </View>
+          </If>
+
           {/* Compact per-sentence note input (hidden on 800x560 compact layout) */}
           <If when={!props.compact()}>
             <View class="rounded-lg border border-line bg-well px-2.5 py-1.5">
@@ -322,6 +365,30 @@ export function ActiveSentenceInspector(props: ActiveSentenceInspectorProps) {
                   tone={props.isBookmarked() ? "brand" : "muted-foreground"}
                 />
               </Button>
+              <If when={Boolean(props.hasSecondaryCaptions?.() && props.onToggleBilingual)}>
+                <Button
+                  onPress={() => props.onToggleBilingual?.()}
+                  class={`h-7 flex-row items-center rounded-lg px-2 transition ${
+                    props.showBilingual?.() !== false
+                      ? "bg-brand-soft"
+                      : "hover:bg-well active:bg-accent"
+                  }`}
+                  accessibilityLabel={m().toggleBilingualSubtitles}
+                  tooltip={<AppTooltip label={m().toggleBilingualSubtitles} />}
+                >
+                  <Text
+                    class={`text-[11px] font-semibold ${
+                      props.showBilingual?.() !== false
+                        ? "text-brand"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {props.showBilingual?.() !== false
+                      ? m().bilingualMode
+                      : m().primaryOnlyMode}
+                  </Text>
+                </Button>
+              </If>
               <If when={Boolean(props.onOpenRawSubtitles)}>
                 <Button
                   onPress={() => props.onOpenRawSubtitles?.()}

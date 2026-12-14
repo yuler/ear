@@ -26,10 +26,17 @@ export interface ShellMessages {
   quality: string;
   audioOnly: string;
   subtitles: string;
+  primarySubtitle: string;
+  secondarySubtitle: string;
   subtitlesLabel: (name: string) => string;
   manual: string;
   auto: string;
+  translated: string;
   noSubtitles: string;
+  secondaryNone: string;
+  secondaryHintManual: string;
+  secondaryHintTlang: string;
+  secondaryHintNone: string;
   moreSubtitles: (n: number) => string;
   fewerSubtitles: string;
   download: string;
@@ -130,10 +137,17 @@ const EN: ShellMessages = {
   quality: "Quality",
   audioOnly: "Audio only",
   subtitles: "Subtitles",
+  primarySubtitle: "Primary",
+  secondarySubtitle: "Secondary",
   subtitlesLabel: (name) => `Subtitles: ${name}`,
   manual: "manual",
   auto: "auto",
+  translated: "CC",
   noSubtitles: "None",
+  secondaryNone: "None",
+  secondaryHintManual: "Auto-matched native manual track",
+  secondaryHintTlang: "Auto-translated via YouTube",
+  secondaryHintNone: "Primary subtitle only",
   moreSubtitles: (n) => `+${n} more`,
   fewerSubtitles: "Less",
   download: "Download",
@@ -231,10 +245,17 @@ const ZH: ShellMessages = {
   quality: "清晰度",
   audioOnly: "仅音频",
   subtitles: "字幕",
+  primarySubtitle: "主字幕",
+  secondarySubtitle: "副字幕",
   subtitlesLabel: (name) => `字幕：${name}`,
   manual: "人工",
   auto: "自动",
+  translated: "机翻",
   noSubtitles: "无",
+  secondaryNone: "不下载",
+  secondaryHintManual: "已按母语偏好自动匹配人工轨道",
+  secondaryHintTlang: "无母语轨道，自动使用 YouTube 机翻补齐",
+  secondaryHintNone: "本次仅下载主字幕（单语模式）",
   moreSubtitles: (n) => `+${n} 更多`,
   fewerSubtitles: "收起",
   download: "下载",
