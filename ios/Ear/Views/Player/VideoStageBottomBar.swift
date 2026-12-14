@@ -10,6 +10,8 @@ struct VideoStageBottomBar: View {
     let maskAll: Bool
     let showSubtitles: Bool
     let showVideoCaptions: Bool
+    let showBilingual: Bool
+    let hasSecondaryCaptions: Bool
     let blockerEnabled: Bool
     let isAudioOnly: Bool
     let hasMedia: Bool
@@ -31,6 +33,7 @@ struct VideoStageBottomBar: View {
     let onCycleRate: () -> Void
     let onToggleSubtitles: () -> Void
     let onToggleVideoCaptions: () -> Void
+    let onToggleBilingual: () -> Void
     let onToggleBlockerTap: () -> Void
     let onToggleFullscreen: () -> Void
 
@@ -73,6 +76,25 @@ struct VideoStageBottomBar: View {
                 rateButton(height: btnHeight, corner: corner)
 
                 if hasSentences && (isFullscreen || !showSubtitles) {
+                    if hasSecondaryCaptions && showVideoCaptions {
+                        Button {
+                            onToggleBilingual()
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        } label: {
+                            Text(showBilingual ? copy.bilingualMode : copy.primaryOnlyMode)
+                                .font(.system(size: isFullscreen ? 12 : 11, weight: .semibold))
+                                .foregroundStyle(showBilingual ? brandColor : .white.opacity(0.92))
+                                .padding(.horizontal, 8)
+                                .frame(minHeight: btnHeight, maxHeight: btnHeight)
+                                .background(
+                                    .white.opacity(showBilingual ? 0.18 : 0.10),
+                                    in: RoundedRectangle(cornerRadius: corner, style: .continuous)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(copy.toggleBilingual)
+                    }
+
                     barButton(
                         icon: showVideoCaptions ? "captions.bubble.fill" : "captions.bubble",
                         active: showVideoCaptions,

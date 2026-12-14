@@ -19,6 +19,8 @@ public protocol MirrorFileStoring: Sendable {
     func finalizeMedia(videoId: String, title: String, ext: String, expectedSha256: String?) async throws -> String
     func writeCaptions(videoId: String, title: String, data: Data) async throws -> String
     func readCaptions(videoId: String, fileName: String?) async -> Data?
+    func writeSecondaryCaptions(videoId: String, title: String, data: Data) async throws -> String
+    func readSecondaryCaptions(videoId: String, fileName: String?) async -> Data?
     func mediaURL(videoId: String, fileName: String) async -> URL?
     func writeThumbnail(videoId: String, title: String, data: Data) async throws -> String
     func thumbnailURL(videoId: String, fileName: String) async -> URL?
@@ -28,6 +30,7 @@ public protocol MirrorFileStoring: Sendable {
         videoId: String,
         localFileName: String?,
         captionsFileName: String?,
+        secondaryCaptionsFileName: String?,
         thumbnailFileName: String?,
         preserveStudyState: Bool
     ) async
@@ -39,6 +42,26 @@ public protocol MirrorFileStoring: Sendable {
 
 public extension MirrorFileStoring {
     func loadStateSync() -> PersistedMobileData? { nil }
+    func writeSecondaryCaptions(videoId: String, title: String, data: Data) async throws -> String {
+        ""
+    }
+    func readSecondaryCaptions(videoId: String, fileName: String?) async -> Data? { nil }
+    func removeVideoFiles(
+        videoId: String,
+        localFileName: String?,
+        captionsFileName: String?,
+        thumbnailFileName: String?,
+        preserveStudyState: Bool
+    ) async {
+        await removeVideoFiles(
+            videoId: videoId,
+            localFileName: localFileName,
+            captionsFileName: captionsFileName,
+            secondaryCaptionsFileName: nil,
+            thumbnailFileName: thumbnailFileName,
+            preserveStudyState: preserveStudyState
+        )
+    }
 }
 
 private struct PersistedAppState: Codable {
@@ -181,6 +204,10 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
 
     public static func publicCaptionsRelativePath(title: String, videoId: String) -> String {
         "subtitles/\(sanitizedPublicStem(title: title, videoId: videoId)).json"
+    }
+
+    public static func publicSecondaryCaptionsRelativePath(title: String, videoId: String) -> String {
+        "subtitles/\(sanitizedPublicStem(title: title, videoId: videoId)).secondary.json"
     }
 
     public static func publicPosterRelativePath(title: String, videoId: String) -> String {
@@ -405,6 +432,31 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         return nil
     }
 
+    public func writeSecondaryCaptions(videoId: String, title: String, data: Data) async throws -> String {
+        guard MirrorValidation.isSafeVideoId(videoId) else { throw MirrorFileStoreError.unsafeIdentifier }
+        try fm.createDirectory(at: subtitlesRootURL, withIntermediateDirectories: true)
+        let relativePath = Self.publicSecondaryCaptionsRelativePath(title: title, videoId: videoId)
+        guard let fileURL = publicCaptionsURL(relativePath: relativePath) else {
+            throw MirrorFileStoreError.unsafeIdentifier
+        }
+        try data.write(to: fileURL, options: .atomic)
+        return relativePath
+    }
+
+    public func readSecondaryCaptions(videoId: String, fileName: String?) async -> Data? {
+        if let fileName, let url = publicCaptionsURL(relativePath: fileName),
+           let data = try? Data(contentsOf: url) {
+            return data
+        }
+        if let dir = try? videoDir(videoId: videoId) {
+            let legacyURL = dir.appendingPathComponent("captions.secondary.json")
+            if let data = try? Data(contentsOf: legacyURL) {
+                return data
+            }
+        }
+        return nil
+    }
+
     public func mediaURL(videoId: String, fileName: String) async -> URL? {
         guard isSafeSingleFileName(fileName) else { return nil }
         let publicURL = documentsDirectoryURL.appendingPathComponent(fileName)
@@ -465,6 +517,7 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         videoId: String,
         localFileName: String?,
         captionsFileName: String?,
+        secondaryCaptionsFileName: String? = nil,
         thumbnailFileName: String? = nil,
         preserveStudyState: Bool
     ) async {
@@ -474,6 +527,10 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         }
         if let captionsFileName, let publicCaps = publicCaptionsURL(relativePath: captionsFileName) {
             try? fm.removeItem(at: publicCaps)
+        }
+        if let secondaryCaptionsFileName,
+           let publicSecCaps = publicCaptionsURL(relativePath: secondaryCaptionsFileName) {
+            try? fm.removeItem(at: publicSecCaps)
         }
         if let thumbnailFileName, let publicPoster = publicPosterURL(relativePath: thumbnailFileName) {
             try? fm.removeItem(at: publicPoster)

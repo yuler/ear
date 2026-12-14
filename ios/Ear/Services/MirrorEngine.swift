@@ -33,7 +33,7 @@ public final class MirrorEngine {
     var activeTransferMacs: [String: String] = [:]
     var posterTasks: [String: Task<Void, Never>] = [:]
     var finishedPosterAttempts: Set<String> = []
-    var pendingDeleteFileRefs: [String: (localFileName: String?, captionsFileName: String?, thumbnailFileName: String?)] = [:]
+    var pendingDeleteFileRefs: [String: (localFileName: String?, captionsFileName: String?, secondaryCaptionsFileName: String?, thumbnailFileName: String?)] = [:]
     private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
     private var isPolling = false
     @ObservationIgnored private var thumbnailURLCache: [String: URL] = [:]
@@ -225,6 +225,12 @@ public final class MirrorEngine {
         persist()
     }
 
+    public func updateShowBilingualSubtitles(_ show: Bool) {
+        guard settings.showBilingualSubtitles != show else { return }
+        settings.showBilingualSubtitles = show
+        persist()
+    }
+
     public func macSyncCounts(for macId: String) -> (done: Int, total: Int) {
         MirrorSelectors.computeMacSyncCounts(macId: macId, catalogs: catalogs, localItems: localItems)
     }
@@ -252,7 +258,23 @@ public final class MirrorEngine {
         guard let data = await files.readCaptions(videoId: videoId, fileName: fileName) else {
             return LoadedLocalCaptions()
         }
-        return CaptionPlayback.parseCaptionsPayload(data)
+        let primary = CaptionPlayback.parseCaptionsPayload(data)
+        let secFileName = localItems[videoId]?.secondaryCaptionsFileName
+        guard let secData = await files.readSecondaryCaptions(videoId: videoId, fileName: secFileName) else {
+            return primary
+        }
+        let secondary = CaptionPlayback.parseCaptionsPayload(secData)
+        guard !secondary.cues.isEmpty else { return primary }
+        let aligned = CaptionPlayback.alignSecondaryCues(secondary.cues, to: primary.sentences)
+        return LoadedLocalCaptions(
+            videoId: primary.videoId,
+            title: primary.title,
+            track: primary.track,
+            secondaryTrack: secondary.track,
+            cues: primary.cues,
+            secondaryCues: secondary.cues,
+            sentences: aligned
+        )
     }
 
     public func loadStudyState(for videoId: String) async -> VideoStudyState {
@@ -352,6 +374,7 @@ public final class MirrorEngine {
                     videoId: vid,
                     localFileName: rec.localFileName,
                     captionsFileName: rec.captionsFileName,
+                    secondaryCaptionsFileName: rec.secondaryCaptionsFileName,
                     thumbnailFileName: rec.thumbnailFileName,
                     preserveStudyState: true
                 )

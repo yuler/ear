@@ -44,6 +44,8 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
     public var showSubtitles: Bool = true
     /// CC captions drawn over the video: in fullscreen, and inline while the transcript pane is off.
     public var showVideoCaptions: Bool = true
+    /// Show secondary (native-language) subtitles below primary subtitles when available.
+    public var showBilingualSubtitles: Bool = true
 
     public init(
         appearance: AppAppearance = .system,
@@ -51,7 +53,8 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
         backgroundSync: Bool = true,
         libraryViewMode: LibraryViewMode = .grid,
         showSubtitles: Bool = true,
-        showVideoCaptions: Bool = true
+        showVideoCaptions: Bool = true,
+        showBilingualSubtitles: Bool = true
     ) {
         self.appearance = appearance
         self.language = language
@@ -59,6 +62,7 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
         self.libraryViewMode = libraryViewMode
         self.showSubtitles = showSubtitles
         self.showVideoCaptions = showVideoCaptions
+        self.showBilingualSubtitles = showBilingualSubtitles
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -69,6 +73,7 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
         case showSubtitles
         /// Stored under the pre-split key so existing users keep their CC preference.
         case showVideoCaptions = "showFullscreenSubtitles"
+        case showBilingualSubtitles
     }
 
     public init(from decoder: Decoder) throws {
@@ -79,6 +84,7 @@ public struct MirrorSettings: Codable, Equatable, Sendable {
         self.libraryViewMode = try c.decodeIfPresent(LibraryViewMode.self, forKey: .libraryViewMode) ?? .grid
         self.showSubtitles = try c.decodeIfPresent(Bool.self, forKey: .showSubtitles) ?? true
         self.showVideoCaptions = try c.decodeIfPresent(Bool.self, forKey: .showVideoCaptions) ?? true
+        self.showBilingualSubtitles = try c.decodeIfPresent(Bool.self, forKey: .showBilingualSubtitles) ?? true
     }
 }
 
@@ -180,9 +186,12 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
     public let quality: String?
     public let subtitleLabel: String?
     public let subtitleIsAuto: Bool?
+    public let secondarySubtitleLabel: String?
+    public let secondarySubtitleIsAuto: Bool?
     public let mediaExt: String
     public let mimeType: String
     public let hasCaptions: Bool
+    public let hasSecondaryCaptions: Bool
     public let hasPoster: Bool
     public let createdAt: Int64?
     public let updatedAt: Int64
@@ -203,9 +212,12 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         quality: String? = nil,
         subtitleLabel: String? = nil,
         subtitleIsAuto: Bool? = nil,
+        secondarySubtitleLabel: String? = nil,
+        secondarySubtitleIsAuto: Bool? = nil,
         mediaExt: String = "mp4",
         mimeType: String = "video/mp4",
         hasCaptions: Bool = false,
+        hasSecondaryCaptions: Bool = false,
         hasPoster: Bool = false,
         createdAt: Int64? = nil,
         updatedAt: Int64 = 0
@@ -223,9 +235,12 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         self.quality = quality
         self.subtitleLabel = subtitleLabel
         self.subtitleIsAuto = subtitleIsAuto
+        self.secondarySubtitleLabel = secondarySubtitleLabel
+        self.secondarySubtitleIsAuto = secondarySubtitleIsAuto
         self.mediaExt = mediaExt
         self.mimeType = mimeType
         self.hasCaptions = hasCaptions
+        self.hasSecondaryCaptions = hasSecondaryCaptions
         self.hasPoster = hasPoster
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -234,8 +249,8 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case videoId, title, thumbnailUrl, url, site, durationMs
         case videoWidth, videoHeight, sizeBytes, contentSha256, quality
-        case subtitleLabel, subtitleIsAuto, mediaExt, mimeType
-        case hasCaptions, hasPoster, createdAt, updatedAt
+        case subtitleLabel, subtitleIsAuto, secondarySubtitleLabel, secondarySubtitleIsAuto
+        case mediaExt, mimeType, hasCaptions, hasSecondaryCaptions, hasPoster, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -253,9 +268,12 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         self.quality = try c.decodeIfPresent(String.self, forKey: .quality)
         self.subtitleLabel = try c.decodeIfPresent(String.self, forKey: .subtitleLabel)
         self.subtitleIsAuto = try c.decodeIfPresent(Bool.self, forKey: .subtitleIsAuto)
+        self.secondarySubtitleLabel = try c.decodeIfPresent(String.self, forKey: .secondarySubtitleLabel)
+        self.secondarySubtitleIsAuto = try c.decodeIfPresent(Bool.self, forKey: .secondarySubtitleIsAuto)
         self.mediaExt = try c.decodeIfPresent(String.self, forKey: .mediaExt) ?? "mp4"
         self.mimeType = try c.decodeIfPresent(String.self, forKey: .mimeType) ?? "video/mp4"
         self.hasCaptions = try c.decodeIfPresent(Bool.self, forKey: .hasCaptions) ?? false
+        self.hasSecondaryCaptions = try c.decodeIfPresent(Bool.self, forKey: .hasSecondaryCaptions) ?? false
         self.hasPoster = try c.decodeIfPresent(Bool.self, forKey: .hasPoster) ?? false
         self.createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt)
         self.updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? 0
@@ -281,14 +299,18 @@ public struct LocalItemRecord: Codable, Equatable, Sendable {
     public var quality: String?
     public var subtitleLabel: String?
     public var subtitleIsAuto: Bool?
+    public var secondarySubtitleLabel: String?
+    public var secondarySubtitleIsAuto: Bool?
     public var sizeBytes: Int64
     public var contentSha256: String?
     public var downloadedBytes: Int64
     public var mediaExt: String
     public var mimeType: String
     public var hasCaptions: Bool
+    public var hasSecondaryCaptions: Bool?
     public var localFileName: String?
     public var captionsFileName: String?
+    public var secondaryCaptionsFileName: String?
     public var thumbnailFileName: String?
     public var sourceMacId: String?
     public var sourceShortName: String?
@@ -308,14 +330,18 @@ public struct LocalItemRecord: Codable, Equatable, Sendable {
         quality: String? = nil,
         subtitleLabel: String? = nil,
         subtitleIsAuto: Bool? = nil,
+        secondarySubtitleLabel: String? = nil,
+        secondarySubtitleIsAuto: Bool? = nil,
         sizeBytes: Int64,
         contentSha256: String? = nil,
         downloadedBytes: Int64 = 0,
         mediaExt: String = "mp4",
         mimeType: String = "video/mp4",
         hasCaptions: Bool = false,
+        hasSecondaryCaptions: Bool? = nil,
         localFileName: String? = nil,
         captionsFileName: String? = nil,
+        secondaryCaptionsFileName: String? = nil,
         thumbnailFileName: String? = nil,
         sourceMacId: String? = nil,
         sourceShortName: String? = nil,
@@ -334,14 +360,18 @@ public struct LocalItemRecord: Codable, Equatable, Sendable {
         self.quality = quality
         self.subtitleLabel = subtitleLabel
         self.subtitleIsAuto = subtitleIsAuto
+        self.secondarySubtitleLabel = secondarySubtitleLabel
+        self.secondarySubtitleIsAuto = secondarySubtitleIsAuto
         self.sizeBytes = sizeBytes
         self.contentSha256 = contentSha256
         self.downloadedBytes = downloadedBytes
         self.mediaExt = mediaExt
         self.mimeType = mimeType
         self.hasCaptions = hasCaptions
+        self.hasSecondaryCaptions = hasSecondaryCaptions
         self.localFileName = localFileName
         self.captionsFileName = captionsFileName
+        self.secondaryCaptionsFileName = secondaryCaptionsFileName
         self.thumbnailFileName = thumbnailFileName
         self.sourceMacId = sourceMacId
         self.sourceShortName = sourceShortName
@@ -377,6 +407,8 @@ public struct MirrorItemView: Equatable, Identifiable, Sendable {
     public let quality: String?
     public let subtitleLabel: String?
     public let subtitleIsAuto: Bool?
+    public let secondarySubtitleLabel: String?
+    public let secondarySubtitleIsAuto: Bool?
     public let sizeBytes: Int64
     public let contentSha256: String?
     public let downloadedBytes: Int64
@@ -384,15 +416,83 @@ public struct MirrorItemView: Equatable, Identifiable, Sendable {
     public let status: MirrorItemStatus
     public let priority: Bool
     public let hasCaptions: Bool
+    public let hasSecondaryCaptions: Bool
     public let mediaExt: String
     public let mimeType: String
     public let localFileName: String?
     public let captionsFileName: String?
+    public let secondaryCaptionsFileName: String?
     public let thumbnailFileName: String?
     public let sources: [MirrorSourceRef]
     public let fallbackSourceShortName: String?
     public let createdAt: Int64?
     public let updatedAt: Int64
+
+    public init(
+        videoId: String,
+        title: String,
+        thumbnailUrl: String,
+        url: String?,
+        site: String?,
+        durationMs: Int?,
+        videoWidth: Int?,
+        videoHeight: Int?,
+        quality: String?,
+        subtitleLabel: String?,
+        subtitleIsAuto: Bool?,
+        secondarySubtitleLabel: String? = nil,
+        secondarySubtitleIsAuto: Bool? = nil,
+        sizeBytes: Int64,
+        contentSha256: String?,
+        downloadedBytes: Int64,
+        progress: Double,
+        status: MirrorItemStatus,
+        priority: Bool,
+        hasCaptions: Bool,
+        hasSecondaryCaptions: Bool = false,
+        mediaExt: String,
+        mimeType: String,
+        localFileName: String?,
+        captionsFileName: String?,
+        secondaryCaptionsFileName: String? = nil,
+        thumbnailFileName: String?,
+        sources: [MirrorSourceRef],
+        fallbackSourceShortName: String?,
+        createdAt: Int64?,
+        updatedAt: Int64
+    ) {
+        self.videoId = videoId
+        self.title = title
+        self.thumbnailUrl = thumbnailUrl
+        self.url = url
+        self.site = site
+        self.durationMs = durationMs
+        self.videoWidth = videoWidth
+        self.videoHeight = videoHeight
+        self.quality = quality
+        self.subtitleLabel = subtitleLabel
+        self.subtitleIsAuto = subtitleIsAuto
+        self.secondarySubtitleLabel = secondarySubtitleLabel
+        self.secondarySubtitleIsAuto = secondarySubtitleIsAuto
+        self.sizeBytes = sizeBytes
+        self.contentSha256 = contentSha256
+        self.downloadedBytes = downloadedBytes
+        self.progress = progress
+        self.status = status
+        self.priority = priority
+        self.hasCaptions = hasCaptions
+        self.hasSecondaryCaptions = hasSecondaryCaptions
+        self.mediaExt = mediaExt
+        self.mimeType = mimeType
+        self.localFileName = localFileName
+        self.captionsFileName = captionsFileName
+        self.secondaryCaptionsFileName = secondaryCaptionsFileName
+        self.thumbnailFileName = thumbnailFileName
+        self.sources = sources
+        self.fallbackSourceShortName = fallbackSourceShortName
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
 
     public var id: String { videoId }
 

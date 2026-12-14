@@ -44,6 +44,7 @@ struct VideoDetailView: View {
     private var theme: EarTheme { EarTheme(colorScheme: appColorScheme) }
     private var showSubtitles: Bool { engine.settings.showSubtitles }
     private var showVideoCaptions: Bool { engine.settings.showVideoCaptions }
+    private var showBilingual: Bool { engine.settings.showBilingualSubtitles }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
     private var isPortraitVideo: Bool { PlayerLayoutMath.isPortraitMedia(item?.mediaAspect) }
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
@@ -155,6 +156,7 @@ struct VideoDetailView: View {
                         videoId: videoId,
                         session: session,
                         showTranscript: showSubtitles,
+                        showBilingual: showBilingual,
                         engine: engine,
                         layout: layout,
                         safeAreaInsets: safeAreaInsets,
@@ -162,6 +164,7 @@ struct VideoDetailView: View {
                         theme: theme,
                         copy: copy,
                         onCopySentence: { copySentence($0) },
+                        onToggleBilingual: { toggleBilingual() },
                         onOpenNote: { noteSheetSentence = $0 },
                         onNoteFocusChange: { isEditingInlineNote = $0 },
                         onOpenRawSubtitles: { rawSubsPresented = true },
@@ -224,6 +227,8 @@ struct VideoDetailView: View {
                     layoutMode: layout.mode,
                     showSubtitles: showSubtitles,
                     showVideoCaptions: showVideoCaptions,
+                    showBilingual: showBilingual,
+                    hasSecondaryCaptions: session.hasSecondaryCaptions,
                     morphProgress: p,
                     chromeOpacity: morph.detailChromeOpacity,
                     theme: theme,
@@ -242,6 +247,7 @@ struct VideoDetailView: View {
                     onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
                     onToggleSubtitles: { toggleSubtitles() },
                     onToggleVideoCaptions: { toggleVideoCaptions() },
+                    onToggleBilingual: { toggleBilingual() },
                     onToggleBlocker: { session.setBlockerEnabled($0) },
                     onCommitBlockerRect: { session.commitBlockerRect($0) },
                     onOpenRawSubtitles: { rawSubsPresented = true },
@@ -296,6 +302,7 @@ struct VideoDetailView: View {
                     onNextSentence: { session.nextSentence() },
                     onRepeatCurrent: { session.repeatCurrent() },
                     onToggleMask: { session.toggleMaskAll() },
+                    onToggleBilingual: { toggleBilingual() },
                     onToggleSentencePause: { session.toggleSentencePause() },
                     onToggleSubtitles: { toggleSubtitles() }
                 )
@@ -427,6 +434,14 @@ struct VideoDetailView: View {
     private func toggleVideoCaptions() {
         withAnimation(.easeInOut(duration: 0.18)) {
             engine.updateShowVideoCaptions(!showVideoCaptions)
+        }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func toggleBilingual() {
+        guard session.hasSecondaryCaptions else { return }
+        withAnimation(.easeInOut(duration: 0.18)) {
+            engine.updateShowBilingualSubtitles(!showBilingual)
         }
         UISelectionFeedbackGenerator().selectionChanged()
     }

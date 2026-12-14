@@ -41,6 +41,8 @@ export function TopBar(props: {
   onSelectQuality: (qualityId: string) => void;
   selectedTrackId: () => string | null;
   onSelectTrack: (trackId: string) => void;
+  selectedSecondaryTrackId?: () => string;
+  onSelectSecondaryTrack?: (trackId: string) => void;
   existingEntry?: () => LibraryEntry | null;
   isDownloading?: () => boolean;
   onOpenExisting?: (entry: LibraryEntry) => void;
@@ -184,6 +186,8 @@ export function TopBar(props: {
                 onSelectQuality={props.onSelectQuality}
                 selectedTrackId={props.selectedTrackId}
                 onSelectTrack={props.onSelectTrack}
+                selectedSecondaryTrackId={props.selectedSecondaryTrackId}
+                onSelectSecondaryTrack={props.onSelectSecondaryTrack}
                 existingEntry={props.existingEntry}
                 isDownloading={props.isDownloading}
                 onOpenExisting={props.onOpenExisting}

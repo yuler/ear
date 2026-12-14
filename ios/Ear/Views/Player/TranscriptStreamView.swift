@@ -4,6 +4,7 @@ struct TranscriptStreamView: View {
     let sentences: [Sentence]
     let activeIndex: Int
     let maskAll: Bool
+    let showBilingual: Bool
     let revealedIndices: Set<Int>
     let bookmarkedIndices: Set<Int>
     let notes: [Int: String]
@@ -33,6 +34,7 @@ struct TranscriptStreamView: View {
                             sentence: sentence,
                             isActive: isActive,
                             isMasked: isMasked,
+                            showBilingual: showBilingual,
                             isBookmarked: isBookmarked,
                             hasNote: hasNote,
                             theme: theme,
@@ -90,6 +92,7 @@ private struct TranscriptSentenceRow: View {
     let sentence: Sentence
     let isActive: Bool
     let isMasked: Bool
+    let showBilingual: Bool
     let isBookmarked: Bool
     let hasNote: Bool
     let theme: EarTheme
@@ -104,7 +107,13 @@ private struct TranscriptSentenceRow: View {
     private let firstLineHeight: CGFloat = 20
 
     var body: some View {
-        let multiLineMask = sentence.wordCount > 7
+        let secondaryText: String? = {
+            guard showBilingual,
+                  let raw = sentence.secondaryText?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !raw.isEmpty else { return nil }
+            return raw
+        }()
+        let multiLineMask = secondaryText != nil || sentence.wordCount > 7
 
         HStack(alignment: .top, spacing: 10) {
             Capsule()
@@ -122,12 +131,21 @@ private struct TranscriptSentenceRow: View {
                 .frame(width: 36, height: firstLineHeight, alignment: .leading)
 
             ZStack(alignment: .topLeading) {
-                Text(sentence.text)
-                    .font(.system(size: 14, weight: isActive ? .semibold : .medium))
-                    .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(0.75))
-                    .frame(maxWidth: .infinity, minHeight: firstLineHeight, alignment: .leading)
-                    .opacity(isMasked ? 0 : 1)
-                    .animation(.easeOut(duration: 0.18), value: isMasked)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(sentence.text)
+                        .font(.system(size: 14, weight: isActive ? .semibold : .medium))
+                        .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(0.78))
+                        .frame(maxWidth: .infinity, minHeight: firstLineHeight, alignment: .leading)
+
+                    if let secondaryText {
+                        Text(secondaryText)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(isActive ? Color.secondary : Color.secondary.opacity(0.75))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .opacity(isMasked ? 0 : 1)
+                .animation(.easeOut(duration: 0.18), value: isMasked)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Capsule()
@@ -139,7 +157,7 @@ private struct TranscriptSentenceRow: View {
                     if multiLineMask {
                         Capsule()
                             .fill(isActive ? theme.brand.opacity(0.18) : Color.primary.opacity(0.10))
-                            .frame(height: 10)
+                            .frame(height: 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.trailing, 84)
                     }

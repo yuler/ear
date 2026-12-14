@@ -10,6 +10,7 @@ export type SentenceRowProps = {
   isPlaying: () => boolean;
   isMaskAll: () => boolean;
   isRevealed: () => boolean;
+  showBilingual?: () => boolean;
   isBookmarked?: () => boolean;
   compact?: () => boolean;
   onToggleReveal: (index: number) => void;
@@ -26,6 +27,12 @@ const TEXT_SIZE_CLASS: Record<SubtitleTextSize, string> = {
   lg: "text-[15px]",
 };
 
+const SECONDARY_SIZE_CLASS: Record<SubtitleTextSize, string> = {
+  sm: "text-[11.5px]",
+  md: "text-[12.5px]",
+  lg: "text-[13.5px]",
+};
+
 /**
  * Clean 2D transcript stream row for the Dual-Zone Studio.
  * Keeps the real text mounted at all times and cross-fades translucent mask bars
@@ -38,6 +45,12 @@ export function SentenceRow(props: SentenceRowProps) {
   const bookmarked = () => Boolean(props.isBookmarked?.());
   const masked = () => isSentenceMasked(props.isMaskAll(), props.isRevealed());
   const sizeClass = () => TEXT_SIZE_CLASS[props.textSize?.() ?? "md"];
+  const secondarySizeClass = () => SECONDARY_SIZE_CLASS[props.textSize?.() ?? "md"];
+  const secondaryText = () => {
+    if (props.showBilingual && !props.showBilingual()) return null;
+    const txt = s().secondaryText?.trim();
+    return txt ? txt : null;
+  };
 
   const handleTextPress = () => {
     if (props.isMaskAll() && active()) props.onToggleReveal(s().index);
@@ -80,21 +93,34 @@ export function SentenceRow(props: SentenceRowProps) {
         selectable
         class="relative min-w-0 flex-1 select-text"
       >
-        <Text
+        <View
           style={{
             opacity: masked() ? 0 : 1,
             transitionProperty: "opacity",
             transitionDuration: "180ms",
             transitionTimingFunction: "ease-out",
           }}
-          class={`select-text leading-snug ${sizeClass()} ${
-            active()
-              ? "font-semibold text-foreground"
-              : "font-medium text-foreground/75"
-          }`}
+          class="gap-[3px]"
         >
-          {s().text}
-        </Text>
+          <Text
+            class={`select-text leading-snug ${sizeClass()} ${
+              active()
+                ? "font-semibold text-foreground"
+                : "font-medium text-foreground/78"
+            }`}
+          >
+            {s().text}
+          </Text>
+          <If when={Boolean(secondaryText())}>
+            <Text
+              class={`select-text leading-[1.4] font-normal ${secondarySizeClass()} ${
+                active() ? "text-foreground/65" : "text-foreground/48"
+              }`}
+            >
+              {secondaryText()}
+            </Text>
+          </If>
+        </View>
         <View
           style={{
             opacity: masked() ? 1 : 0,
@@ -110,9 +136,9 @@ export function SentenceRow(props: SentenceRowProps) {
               active() ? "bg-brand/25" : "bg-foreground/10"
             }`}
           />
-          <If when={s().wordCount > 7}>
+          <If when={Boolean(secondaryText()) || s().wordCount > 7}>
             <View
-              class={`h-2.5 w-3/5 rounded-full ${
+              class={`h-2 w-3/5 rounded-full ${
                 active() ? "bg-brand/18" : "bg-foreground/10"
               }`}
             />

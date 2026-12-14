@@ -73,6 +73,10 @@ final class PlayerSession {
         return sentences[idx]
     }
 
+    var hasSecondaryCaptions: Bool {
+        sentences.contains { !($0.secondaryText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
+    }
+
     var effectivePlaybackRate: Float {
         isBoosted2x ? max(2.0, Float(rate.rawValue)) : Float(rate.rawValue)
     }

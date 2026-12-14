@@ -1,7 +1,9 @@
 use crate::cli::{CaptionFormat, CaptionsArgs};
 use crate::emit::emit_json;
 use crate::types::CaptionCue;
-use crate::youtube::{extract_video_id, http_get_text, PlayerBundle, WATCH_UA};
+use crate::youtube::{
+    build_translated_caption_url, extract_video_id, http_get_text, PlayerBundle, WATCH_UA,
+};
 use serde::Deserialize;
 use serde_json::json;
 use std::io::{self, Write};
@@ -148,12 +150,19 @@ pub fn run(args: &CaptionsArgs, as_json: bool) -> Result<(), String> {
         return Err(format!("Not a valid video ID or caption URL: {target_input}"));
     };
 
-    let url = if caption_url.contains("fmt=json3") {
-        caption_url
-    } else if caption_url.contains('?') {
-        format!("{caption_url}&fmt=json3")
+    let tlang = args.tlang.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let translated_url = if let Some(tl) = tlang {
+        build_translated_caption_url(&caption_url, tl)
     } else {
-        format!("{caption_url}?fmt=json3")
+        caption_url
+    };
+
+    let url = if translated_url.contains("fmt=json3") {
+        translated_url
+    } else if translated_url.contains('?') {
+        format!("{translated_url}&fmt=json3")
+    } else {
+        format!("{translated_url}?fmt=json3")
     };
 
     let text = http_get_text(&url, WATCH_UA)?;

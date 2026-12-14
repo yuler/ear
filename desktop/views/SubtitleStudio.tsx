@@ -32,6 +32,9 @@ export type SubtitleStudioProps = {
   paused: () => boolean;
   maskAll: () => boolean;
   isRevealed: (index: number) => boolean;
+  showBilingual?: () => boolean;
+  hasSecondaryCaptions?: () => boolean;
+  onToggleBilingual?: () => void;
   onToggleReveal: (index: number) => void;
   onListen: (sentence: Sentence) => void;
   onRepeatSentence: () => void;
@@ -149,6 +152,7 @@ export function SubtitleStudio(props: SubtitleStudioProps) {
           paused={props.paused}
           maskAll={props.maskAll}
           isRevealed={props.isRevealed}
+          showBilingual={props.showBilingual}
           isBookmarked={(idx) => bookmarked().has(idx)}
           compact={props.compact}
           onToggleReveal={props.onToggleReveal}
@@ -172,6 +176,9 @@ export function SubtitleStudio(props: SubtitleStudioProps) {
           currentTimeSec={() => props.currentTimeSec?.() ?? 0}
           paused={props.paused}
           masked={() => isSentenceMasked(getCur())}
+          showBilingual={props.showBilingual}
+          hasSecondaryCaptions={props.hasSecondaryCaptions}
+          onToggleBilingual={props.onToggleBilingual}
           compact={props.compact}
           large={() => Boolean(props.large?.())}
           language={props.language}

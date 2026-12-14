@@ -19,6 +19,8 @@ struct VideoDetailStudioPane: View {
     let playbackTime: PlaybackTimeState
     let isPlaying: Bool
     let maskAll: Bool
+    let showBilingual: Bool
+    let hasSecondaryCaptions: Bool
     let revealedIndices: Set<Int>
     let revealedWords: Set<String>
     let selectedWord: SelectedWord?
@@ -34,6 +36,7 @@ struct VideoDetailStudioPane: View {
     let onToggleBookmark: (Int) -> Void
     let onToggleReveal: (Int) -> Void
     let onToggleMask: () -> Void
+    let onToggleBilingual: () -> Void
     let onRepeatSentence: () -> Void
     let onCopySentence: (Sentence) -> Void
     let onPlaySentence: (Sentence) -> Void
@@ -360,6 +363,7 @@ struct VideoDetailStudioPane: View {
             playbackTime: playbackTime,
             isPlaying: isPlaying,
             masked: isMasked,
+            showBilingual: showBilingual,
             selectedWord: selectedWord,
             revealedWords: revealedWords,
             isBookmarked: studyState.bookmarkedIndices.contains(cur.index),
@@ -402,6 +406,25 @@ struct VideoDetailStudioPane: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)
+            if hasSecondaryCaptions {
+                Button {
+                    onToggleBilingual()
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } label: {
+                    Text(showBilingual ? copy.bilingualMode : copy.primaryOnlyMode)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(showBilingual ? theme.brand : .secondary)
+                        .padding(.horizontal, 8)
+                        .frame(height: 24)
+                        .background(
+                            showBilingual ? theme.brandSoft : theme.well,
+                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(copy.toggleBilingual)
+                .accessibilityValue(showBilingual ? Text(verbatim: "bilingual") : Text(verbatim: "primary"))
+            }
             Button {
                 onToggleMask()
                 UISelectionFeedbackGenerator().selectionChanged()
@@ -430,6 +453,7 @@ struct VideoDetailStudioPane: View {
             sentences: sentences,
             activeIndex: activeIndex,
             maskAll: maskAll,
+            showBilingual: showBilingual,
             revealedIndices: revealedIndices,
             bookmarkedIndices: studyState.bookmarkedIndices,
             notes: studyState.notes,
@@ -455,6 +479,7 @@ struct PlayerKeyboardShortcutTriggers: View {
     let onNextSentence: () -> Void
     let onRepeatCurrent: () -> Void
     let onToggleMask: () -> Void
+    let onToggleBilingual: () -> Void
     let onToggleSentencePause: () -> Void
     let onToggleSubtitles: () -> Void
 
@@ -470,6 +495,8 @@ struct PlayerKeyboardShortcutTriggers: View {
                 .keyboardShortcut("r", modifiers: [])
             Button("") { onToggleMask() }
                 .keyboardShortcut("m", modifiers: [])
+            Button("") { onToggleBilingual() }
+                .keyboardShortcut("b", modifiers: [])
             Button("") { onToggleSentencePause() }
                 .keyboardShortcut("p", modifiers: [])
             Button("") { onToggleSubtitles() }

@@ -340,6 +340,27 @@ fn handle_video_asset(
             };
             let _ = write_bytes(stream, 200, "OK", "application/json; charset=utf-8", &bytes);
         }
+        "secondary-captions" => {
+            let Some(p) = catalog.resolve_secondary_captions(video_id) else {
+                let _ = write_json(
+                    stream,
+                    404,
+                    "Not Found",
+                    &json!({ "error": "no_secondary_captions" }),
+                );
+                return;
+            };
+            let Ok(bytes) = std::fs::read(p) else {
+                let _ = write_json(
+                    stream,
+                    500,
+                    "Internal Server Error",
+                    &json!({ "error": "read_failed" }),
+                );
+                return;
+            };
+            let _ = write_bytes(stream, 200, "OK", "application/json; charset=utf-8", &bytes);
+        }
         "poster" => {
             let Some(p) = catalog.resolve_poster(video_id) else {
                 let _ = write_json(stream, 404, "Not Found", &json!({ "error": "no_poster" }));

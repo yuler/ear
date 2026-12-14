@@ -23,9 +23,15 @@ pub struct CatalogItem {
     pub quality: Option<String>,
     pub subtitle_label: Option<String>,
     pub subtitle_is_auto: Option<bool>,
+    #[serde(default)]
+    pub secondary_subtitle_label: Option<String>,
+    #[serde(default)]
+    pub secondary_subtitle_is_auto: Option<bool>,
     pub media_ext: String,
     pub mime_type: String,
     pub has_captions: bool,
+    #[serde(default)]
+    pub has_secondary_captions: bool,
     pub has_poster: bool,
     pub created_at: Option<u64>,
     pub updated_at: u64,
@@ -131,12 +137,22 @@ impl MediaCatalog {
                 .filter(|s| !s.is_empty())
                 .map(ToOwned::to_owned);
             let subtitle_is_auto = val.get("subtitleIsAuto").and_then(|v| v.as_bool());
+            let secondary_subtitle_label = val
+                .get("secondarySubtitleLabel")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned);
+            let secondary_subtitle_is_auto = val
+                .get("secondarySubtitleIsAuto")
+                .and_then(|v| v.as_bool());
             let created_at = val.get("createdAt").and_then(|v| v.as_u64());
             let updated_at = val
                 .get("updatedAt")
                 .and_then(|v| v.as_u64())
                 .unwrap_or_else(|| now_secs() * 1000);
             let has_captions = self.resolve_captions_path(video_id, &val).is_some();
+            let has_secondary_captions =
+                self.resolve_secondary_captions_path(video_id, &val).is_some();
             let has_poster = self.resolve_poster_path(video_id, &val).is_some();
 
             items.push(CatalogItem {
@@ -153,9 +169,12 @@ impl MediaCatalog {
                 quality,
                 subtitle_label,
                 subtitle_is_auto,
+                secondary_subtitle_label,
+                secondary_subtitle_is_auto,
                 media_ext: media.ext,
                 mime_type: media.mime_type,
                 has_captions,
+                has_secondary_captions,
                 has_poster,
                 created_at,
                 updated_at,
@@ -185,6 +204,18 @@ impl MediaCatalog {
             .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
             .unwrap_or(serde_json::Value::Null);
         self.resolve_captions_path(video_id, &val)
+    }
+
+    pub fn resolve_secondary_captions(&self, video_id: &str) -> Option<PathBuf> {
+        if !is_safe_video_id(video_id) {
+            return None;
+        }
+        let meta_path = self.library_dir.join(format!("{video_id}.json"));
+        let val = fs::read_to_string(meta_path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .unwrap_or(serde_json::Value::Null);
+        self.resolve_secondary_captions_path(video_id, &val)
     }
 
     pub fn resolve_poster(&self, video_id: &str) -> Option<PathBuf> {
@@ -242,6 +273,27 @@ impl MediaCatalog {
             }
         }
         let fallback = self.library_dir.join(video_id).join("captions.json");
+        if fallback.is_file() {
+            return Some(fallback);
+        }
+        None
+    }
+
+    fn resolve_secondary_captions_path(
+        &self,
+        video_id: &str,
+        val: &serde_json::Value,
+    ) -> Option<PathBuf> {
+        if let Some(p) = val.get("secondaryCaptionsPath").and_then(|v| v.as_str()) {
+            let pb = PathBuf::from(p);
+            if pb.is_file() {
+                return Some(pb);
+            }
+        }
+        let fallback = self
+            .library_dir
+            .join(video_id)
+            .join("captions.secondary.json");
         if fallback.is_file() {
             return Some(fallback);
         }

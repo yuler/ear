@@ -37,6 +37,10 @@ export function captionsFile(videoId: string): string {
   return join(entryDir(videoId), "captions.json");
 }
 
+export function secondaryCaptionsFile(videoId: string): string {
+  return join(entryDir(videoId), "captions.secondary.json");
+}
+
 export function posterFile(videoId: string): string {
   return join(entryDir(videoId), "poster.jpg");
 }

@@ -138,4 +138,30 @@ final class CaptionPlaybackTests: XCTestCase {
         XCTAssertTrue(CaptionPlayback.isPlaybackAtEnd(currentTimeSec: 60.0, durationSec: 60, isPlaying: false))
         XCTAssertTrue(CaptionPlayback.isPlaybackAtEnd(currentTimeSec: 55.0, durationSec: 60, isPlaying: false, reachedEndNotification: true))
     }
+
+    func testAlignSecondaryCuesMatchesDesktopTimeOverlapAlgorithm() {
+        let primary = [
+            CaptionCue(startMs: 0, endMs: 4000, text: "How do you explain it?"),
+            CaptionCue(startMs: 4000, endMs: 8000, text: "Year after year they innovate."),
+            CaptionCue(startMs: 8000, endMs: 11000, text: "Short one."),
+            CaptionCue(startMs: 11000, endMs: 14000, text: "Short two."),
+        ]
+        let secondary = [
+            CaptionCue(startMs: 0, endMs: 1800, text: "你怎么解释"),
+            CaptionCue(startMs: 1800, endMs: 4100, text: "这件事？"),
+            CaptionCue(startMs: 4200, endMs: 7900, text: "年复一年他们都在创新。"),
+            CaptionCue(startMs: 8000, endMs: 14000, text: "跨越两句的长译文"),
+        ]
+
+        let aligned = CaptionPlayback.sentences(from: primary, secondaryCues: secondary)
+        XCTAssertEqual(aligned.count, 4)
+        XCTAssertEqual(aligned[0].secondaryText, "你怎么解释这件事？")
+        XCTAssertEqual(aligned[1].secondaryText, "年复一年他们都在创新。")
+        XCTAssertEqual(aligned[2].secondaryText, "跨越两句的长译文")
+        XCTAssertEqual(aligned[3].secondaryText, "跨越两句的长译文")
+
+        let active = CaptionPlayback.activeSubtitle(in: aligned, at: 5.0)
+        XCTAssertEqual(active?.primary, "Year after year they innovate.")
+        XCTAssertEqual(active?.secondary, "年复一年他们都在创新。")
+    }
 }

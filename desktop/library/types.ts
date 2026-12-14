@@ -51,6 +51,8 @@ export type LibraryEntry = {
   state: LibraryEntryState;
   /** Absolute path to captions JSON, or null. */
   captionsPath: string | null;
+  /** Absolute path to optional secondary captions JSON, or null. */
+  secondaryCaptionsPath?: string | null;
   /** Absolute path to local video, or null. */
   videoPath: string | null;
   /** Absolute path to local audio, or null. */
@@ -71,6 +73,10 @@ export type LibraryEntry = {
   subtitleLabel?: string | null;
   /** Whether the selected subtitle track is auto-generated CC. */
   subtitleIsAuto?: boolean | null;
+  /** Selected secondary subtitle summary (e.g. "简体中文 · 人工", "简体中文 · CC 机翻"). */
+  secondarySubtitleLabel?: string | null;
+  /** Whether the secondary subtitle track is auto-generated / machine-translated. */
+  secondarySubtitleIsAuto?: boolean | null;
   /** Downloaded media file size in bytes. */
   sizeBytes?: number | null;
   /** Dynamically downloaded bytes so far. */

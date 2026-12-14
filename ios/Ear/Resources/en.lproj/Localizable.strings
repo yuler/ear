@@ -188,3 +188,6 @@
 "caption_placeholder" = "Caption preview";
 "airplay" = "AirPlay to TV";
 "airplaying_to" = "Playing on %@ via AirPlay";
+"bilingual_mode" = "Bilingual";
+"primary_only_mode" = "Primary";
+"toggle_bilingual" = "Toggle bilingual subtitles";

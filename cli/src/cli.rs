@@ -121,6 +121,10 @@ pub struct CaptionsArgs {
     /// Preferred subtitle language code (e.g. en, ja, zh-Hans)
     #[arg(short = 'l', long)]
     pub lang: Option<String>,
+
+    /// Request YouTube native machine translation into target language (e.g. zh-Hans, en)
+    #[arg(long)]
+    pub tlang: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -190,6 +194,10 @@ pub struct DownloadArgs {
     /// Specific caption track ID or language code to download (e.g. en, a.en)
     #[arg(long)]
     pub caption_track: Option<String>,
+
+    /// Optional secondary caption track ID, language code, or `tlang:<lang>` (e.g. zh-Hans, tlang:zh-Hans)
+    #[arg(long)]
+    pub secondary_caption_track: Option<String>,
 
     /// Skip downloading subtitles
     #[arg(long)]

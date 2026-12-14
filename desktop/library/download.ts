@@ -19,6 +19,7 @@ import {
   captionsFile,
   entryDir,
   mediaRoot,
+  secondaryCaptionsFile,
   videoFile,
 } from "./paths";
 import type {
@@ -145,7 +146,7 @@ export async function downloadLesson(
   options: DownloadOptions = {},
 ): Promise<DownloadResult> {
   const folder = mediaRoot(options.downloadFolder);
-  const { video, track, cues } = lesson;
+  const { video, track, secondaryTrack, cues, secondaryCues } = lesson;
   const now = Date.now();
   const existing = await readEntry(video.videoId).catch(() => null);
   if (isActiveExternalDownload(existing, now)) {
@@ -183,6 +184,13 @@ export async function downloadLesson(
   const subtitleLabel = track
     ? `${cleanCaptionTrackName(track)} · ${captionTrackBadge(track).shortLabel}`
     : "No Subtitles";
+  const hasSecondaryCues = Boolean(secondaryTrack && secondaryCues && secondaryCues.length > 0);
+  const secondarySubtitleIsAuto = hasSecondaryCues && secondaryTrack
+    ? isAutoCaptionTrack(secondaryTrack)
+    : null;
+  const secondarySubtitleLabel = hasSecondaryCues && secondaryTrack
+    ? `${cleanCaptionTrackName(secondaryTrack)} · ${captionTrackBadge(secondaryTrack).shortLabel}`
+    : null;
 
   const thumbnailUrl =
     video.thumbnailUrl ||
@@ -281,6 +289,7 @@ export async function downloadLesson(
   });
 
   const captionsPath = captionsFile(video.videoId);
+  let secondaryCaptionsPath: string | null = null;
   try {
     await writeFile(
       captionsPath,
@@ -295,6 +304,23 @@ export async function downloadLesson(
         2,
       ),
     );
+    if (hasSecondaryCues) {
+      const secPath = secondaryCaptionsFile(video.videoId);
+      await writeFile(
+        secPath,
+        JSON.stringify(
+          {
+            videoId: video.videoId,
+            title: video.title,
+            track: secondaryTrack,
+            cues: secondaryCues,
+          },
+          null,
+          2,
+        ),
+      );
+      secondaryCaptionsPath = secPath;
+    }
   } catch (e) {
     const note = e instanceof Error ? e.message : String(e);
     emitProgress({ stage: "error", error: note });
@@ -485,6 +511,7 @@ export async function downloadLesson(
     site: "YouTube",
     state: "ready",
     captionsPath,
+    secondaryCaptionsPath,
     videoPath,
     audioPath,
     videoUrl: video.videoUrl ?? null,
@@ -496,6 +523,8 @@ export async function downloadLesson(
     quality: qualityLabel,
     subtitleLabel,
     subtitleIsAuto,
+    secondarySubtitleLabel,
+    secondarySubtitleIsAuto,
     sizeBytes: finalSizeBytes,
     note: null,
     source: "desktop",

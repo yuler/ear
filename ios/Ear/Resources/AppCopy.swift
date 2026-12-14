@@ -243,6 +243,9 @@ public struct AppCopy: Sendable {
     public var infoLocalFile: String { t("info_local_file") }
     public var airplay: String { t("airplay") }
     public func airplayingTo(_ device: String) -> String { f("airplaying_to", device) }
+    public var bilingualMode: String { t("bilingual_mode") }
+    public var primaryOnlyMode: String { t("primary_only_mode") }
+    public var toggleBilingual: String { t("toggle_bilingual") }
 
     public func wpmLabel(_ wpm: Int) -> String { f("wpm_label", wpm) }
     public func sentenceIndexWpm(index: Int, total: Int, wpm: Int) -> String {

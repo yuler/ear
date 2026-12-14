@@ -1,6 +1,7 @@
 pub mod checkpoint;
 pub mod library_sync;
 pub mod lock;
+pub mod secondary_captions;
 pub mod source;
 pub mod transfer;
 
@@ -12,6 +13,9 @@ use crate::commands::download::library_sync::{
     ReadyEntryParams,
 };
 use crate::commands::download::lock::{DownloadLock, DownloadLockError};
+use crate::commands::download::secondary_captions::{
+    fetch_and_save_secondary_captions, SavedSecondaryCaptions,
+};
 use crate::commands::download::source::{fallback_yt_dlp, refresh_stream_url, resolve_streams};
 use crate::commands::download::transfer::{
     download_stream_parallel, download_stream_sequential, probe_remote_size, StreamDownloadParams,
@@ -73,6 +77,12 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
     let no_captions = args.no_captions;
     let caption_track = args
         .caption_track
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let secondary_caption_track = args
+        .secondary_caption_track
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -547,6 +557,7 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
 
         // Fetch and save captions if not disabled
         let mut saved_captions_path: Option<String> = None;
+        let mut saved_secondary: Option<SavedSecondaryCaptions> = None;
         if !no_captions && !video_id.is_empty() {
             if let Some(ref lib) = library_dir {
                 if let Some(ref p) = player_json {
@@ -559,6 +570,13 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
                     ) {
                         saved_captions_path = Some(cpath.to_string_lossy().to_string());
                     }
+                    saved_secondary = fetch_and_save_secondary_captions(
+                        &video_id,
+                        &video_title,
+                        lib,
+                        p,
+                        secondary_caption_track.as_deref(),
+                    );
                 }
             }
         }
@@ -572,6 +590,9 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
         };
         if let Some(ref lib) = library_dir {
             if !video_id.is_empty() {
+                let sec_path = saved_secondary
+                    .as_ref()
+                    .map(|s| s.path.to_string_lossy().to_string());
                 sync_entry_ready(ReadyEntryParams {
                     library_dir: lib,
                     video_id: &video_id,
@@ -581,6 +602,9 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
                     source: Some(download_source),
                     final_media_path: &output_path,
                     captions_path: saved_captions_path.as_deref(),
+                    secondary_captions_path: sec_path.as_deref(),
+                    secondary_subtitle_label: saved_secondary.as_ref().map(|s| s.label.as_str()),
+                    secondary_subtitle_is_auto: saved_secondary.as_ref().map(|s| s.is_auto),
                     final_size,
                     is_audio: is_audio_only,
                     video_dimensions: final_dims,
@@ -613,6 +637,7 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
     if !video_id.is_empty() {
         let size = fallback_yt_dlp(&video_id, &quality, &output_path)?;
         let mut saved_captions_path: Option<String> = None;
+        let mut saved_secondary: Option<SavedSecondaryCaptions> = None;
         if !no_captions {
             if let Some(ref lib) = library_dir {
                 if let Some(ref p) = player_json {
@@ -625,6 +650,13 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
                     ) {
                         saved_captions_path = Some(cpath.to_string_lossy().to_string());
                     }
+                    saved_secondary = fetch_and_save_secondary_captions(
+                        &video_id,
+                        &video_title,
+                        lib,
+                        p,
+                        secondary_caption_track.as_deref(),
+                    );
                 }
             }
         }
@@ -635,6 +667,9 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
                 .or_else(|| probe_video_dimensions(&output_path).map(|d| (d.width, d.height)))
         };
         if let Some(ref lib) = library_dir {
+            let sec_path = saved_secondary
+                .as_ref()
+                .map(|s| s.path.to_string_lossy().to_string());
             sync_entry_ready(ReadyEntryParams {
                 library_dir: lib,
                 video_id: &video_id,
@@ -644,6 +679,9 @@ pub fn run(args: &DownloadArgs, as_json: bool) -> Result<(), String> {
                 source: Some(download_source),
                 final_media_path: &output_path,
                 captions_path: saved_captions_path.as_deref(),
+                secondary_captions_path: sec_path.as_deref(),
+                secondary_subtitle_label: saved_secondary.as_ref().map(|s| s.label.as_str()),
+                secondary_subtitle_is_auto: saved_secondary.as_ref().map(|s| s.is_auto),
                 final_size: size,
                 is_audio: is_audio_only,
                 video_dimensions: final_dims,
@@ -683,6 +721,7 @@ mod tests {
             output: None,
             concurrency: 4,
             caption_track: None,
+            secondary_caption_track: None,
             no_captions: false,
             force: false,
             library_dir: None,
@@ -779,6 +818,9 @@ mod tests {
             source: Some("cli"),
             final_media_path: &existing_media,
             captions_path: None,
+            secondary_captions_path: None,
+            secondary_subtitle_label: None,
+            secondary_subtitle_is_auto: None,
             final_size: 20,
             is_audio: false,
             video_dimensions: Some((1280, 720)),

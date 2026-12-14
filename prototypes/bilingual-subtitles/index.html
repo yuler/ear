@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ear — 双排字幕排版原型</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="light density-default size-md">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-title">
+        <span class="brand-dot"></span>
+        <strong>Ear 双排字幕排版原型</strong>
+        <span class="subtitle-chip">主语在上 · 母语在下 · 主轴对齐</span>
+      </div>
+
+      <div class="controls" role="toolbar" aria-label="原型控制栏">
+        <div class="seg" data-control="bilingual">
+          <button type="button" class="seg-btn active" data-val="dual">双语</button>
+          <button type="button" class="seg-btn" data-val="primary">仅主语</button>
+        </div>
+
+        <button type="button" class="ctrl-btn" id="btn-mask" title="快捷键 M">
+          <span class="dot-indicator"></span>
+          盲听遮罩 <kbd>M</kbd>
+        </button>
+
+        <div class="seg" data-control="density" title="调整双排间距与副字幕层次">
+          <button type="button" class="seg-btn" data-val="compact">紧凑</button>
+          <button type="button" class="seg-btn active" data-val="default">默认</button>
+          <button type="button" class="seg-btn" data-val="relaxed">舒展</button>
+        </div>
+
+        <div class="seg" data-control="size" title="主字幕字号">
+          <button type="button" class="seg-btn" data-val="sm">S</button>
+          <button type="button" class="seg-btn active" data-val="md">M</button>
+          <button type="button" class="seg-btn" data-val="lg">L</button>
+        </div>
+
+        <button type="button" class="ctrl-btn" id="btn-theme" title="快捷键 T">
+          深色模式 <kbd>T</kbd>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="canvas">
+    <!-- 1. Desktop Download Card -->
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>01 · Desktop 下载卡片（主字幕 + 自动配对副字幕）</h2>
+          <p>设置里预设默认母语（如中文）；下载卡片保留主字幕药丸行，下方新增一行紧凑的副字幕选择，自动优先匹配「母语人工 &gt; YouTube 机翻」，可一键关闭或改选。</p>
+        </div>
+        <span class="badge-tag">ClipboardCard</span>
+      </div>
+
+      <div class="download-card">
+        <div class="dl-top">
+          <div class="dl-poster">
+            <div class="dl-poster-art"></div>
+            <span class="dl-duration">14:28</span>
+          </div>
+          <div class="dl-meta">
+            <div class="dl-title">How Great Leaders Inspire Action — Simon Sinek | TED</div>
+            <div class="dl-sub">YouTube · 1080p · 42.6 MB</div>
+          </div>
+          <button type="button" class="dl-primary-btn">下载</button>
+        </div>
+
+        <div class="dl-rows">
+          <div class="dl-row">
+            <span class="dl-label">画质</span>
+            <div class="pill-group" id="dl-quality">
+              <button type="button" class="pill">360p</button>
+              <button type="button" class="pill active">720p</button>
+              <button type="button" class="pill">1080p</button>
+              <button type="button" class="pill">仅音频</button>
+            </div>
+          </div>
+
+          <div class="dl-row">
+            <span class="dl-label">主字幕</span>
+            <div class="pill-group" id="dl-primary">
+              <button type="button" class="pill active">English · 人工</button>
+              <button type="button" class="pill">English · CC</button>
+              <button type="button" class="pill">日本語 · 人工</button>
+              <button type="button" class="pill pill-more">更多 ▾</button>
+            </div>
+          </div>
+
+          <div class="dl-row">
+            <span class="dl-label">副字幕</span>
+            <div class="pill-group" id="dl-secondary">
+              <button type="button" class="pill pill-sec active" data-sec="zh-manual">
+                <span class="sec-dot"></span>简体中文 · 人工
+              </button>
+              <button type="button" class="pill pill-sec" data-sec="zh-tlang">
+                简体中文 · 机翻
+              </button>
+              <button type="button" class="pill pill-sec" data-sec="none">
+                不下载
+              </button>
+              <span class="dl-hint" id="dl-sec-hint">已按母语偏好自动匹配人工轨道</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Desktop Subtitle Studio -->
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>02 · Desktop 字幕工作台（双排字幕流 + 当前句精学卡）</h2>
+          <p>点击左侧任意句切换当前句；开启「盲听遮罩」后，点击单句可一起揭开主语与母语。右侧精学卡支持点击英文单词查词/星标，下方紧贴母语译文。</p>
+        </div>
+        <span class="badge-tag">SubtitleStudio · macOS</span>
+      </div>
+
+      <div class="desktop-window">
+        <div class="win-titlebar">
+          <div class="traffic-lights">
+            <span class="tl tl-r"></span>
+            <span class="tl tl-y"></span>
+            <span class="tl tl-g"></span>
+          </div>
+          <div class="win-title">How Great Leaders Inspire Action — Simon Sinek</div>
+          <div class="win-actions">
+            <button type="button" class="mini-pill" id="win-bilingual-btn">双语</button>
+            <button type="button" class="mini-pill" id="win-mask-btn">遮罩</button>
+          </div>
+        </div>
+
+        <div class="desktop-body">
+          <!-- Left: Transcript Stream -->
+          <div class="stream-pane" id="desktop-stream"></div>
+
+          <!-- Right: Active Sentence Inspector -->
+          <aside class="inspector-pane" id="desktop-inspector"></aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. iOS Portrait + Landscape Floating CC -->
+    <section class="section">
+      <div class="section-head">
+        <div>
+          <h2>03 · iOS 竖屏字幕工作台 &amp; 横屏悬浮双排 CC</h2>
+          <p>竖屏延续桌面端同一套视觉层级与双语/遮罩开关；横屏全屏时，可拖拽的毛玻璃 CC 气泡自动呈现「主语在上、母语在下」的双排字幕，切到「仅主语」时平滑收窄为单排。</p>
+        </div>
+        <span class="badge-tag">iOS · Portrait &amp; Fullscreen CC</span>
+      </div>
+
+      <div class="ios-grid">
+        <!-- iOS Portrait -->
+        <div class="device-wrap">
+          <div class="device-caption">iPhone 竖屏 · 字幕工作台（TranscriptStreamView + Inspector）</div>
+          <div class="iphone-portrait">
+            <div class="ios-statusbar">
+              <span>9:41</span>
+              <span class="dynamic-island"></span>
+              <span>5G 100%</span>
+            </div>
+
+            <div class="ios-video-stage">
+              <div class="stage-bg"></div>
+              <div class="stage-play-badge">▶ 00:12 / 14:28</div>
+              <div class="stage-toolbar-pills">
+                <button type="button" class="glass-pill" id="ios-bilingual-btn">双语</button>
+                <button type="button" class="glass-pill" id="ios-mask-btn">遮罩</button>
+              </div>
+            </div>
+
+            <div class="ios-stream" id="ios-stream"></div>
+
+            <div class="ios-inspector" id="ios-inspector"></div>
+
+            <div class="home-indicator"></div>
+          </div>
+        </div>
+
+        <!-- iOS Landscape Fullscreen CC -->
+        <div class="device-wrap">
+          <div class="device-caption">iPhone 横屏全屏 · 悬浮双排 CC 气泡（VideoCaptionLayer，支持拖拽）</div>
+          <div class="iphone-landscape">
+            <div class="landscape-stage" id="landscape-stage">
+              <div class="stage-bg landscape-art"></div>
+
+              <div class="landscape-top-bar">
+                <span class="ls-title">How Great Leaders Inspire Action</span>
+                <div class="ls-badges">
+                  <span class="ls-badge" id="ls-mode-badge">CC 双语</span>
+                  <span class="ls-badge">1.0×</span>
+                </div>
+              </div>
+
+              <!-- Draggable Dual Caption Bubble -->
+              <div class="cc-bubble" id="cc-bubble" title="可按住拖拽测试位置">
+                <div class="cc-primary" id="cc-primary"></div>
+                <div class="cc-secondary" id="cc-secondary"></div>
+              </div>
+
+              <div class="landscape-bottom-bar">
+                <span class="ls-time">00:12</span>
+                <div class="ls-progress"><div class="ls-progress-fill"></div></div>
+                <span class="ls-time">14:28</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="spec-card">
+            <h3>排版参数速览（供落地对齐）</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>界面</th>
+                  <th>主语（上排）</th>
+                  <th>母语（下排）</th>
+                  <th>行内距 / 句间距</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Desktop 字幕流</td>
+                  <td>14–15px · Semibold(当前) / Medium</td>
+                  <td>12–13px · Regular · 68% / 50% 透明</td>
+                  <td>主副 3px · 句间 6px</td>
+                </tr>
+                <tr>
+                  <td>Desktop 精学卡</td>
+                  <td>20px · 可点选词块 + 朗读扫光</td>
+                  <td>14px · Regular · muted-foreground</td>
+                  <td>主副 10px</td>
+                </tr>
+                <tr>
+                  <td>iOS 竖屏字幕流</td>
+                  <td>14pt · Semibold / Medium</td>
+                  <td>12pt · Regular · secondaryLabel</td>
+                  <td>主副 3pt · 句间 4pt</td>
+                </tr>
+                <tr>
+                  <td>iOS 悬浮 CC 气泡</td>
+                  <td>17pt · Semibold · #fff</td>
+                  <td>13.5pt · Regular · 76% #fff</td>
+                  <td>主副 4pt · 毛玻璃胶囊</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
