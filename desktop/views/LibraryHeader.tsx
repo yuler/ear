@@ -5,6 +5,7 @@ import {
   formatDiskSize,
   type DiskSpaceInfo,
 } from "../library/storage";
+import type { MirrorDevice } from "../mirror/service";
 import { AppTooltip } from "../ui/AppTooltip";
 import { Icon } from "../ui/Icon";
 import { shellT } from "../ui/shellI18n";
@@ -47,7 +48,13 @@ export function LibraryHeader(props: {
   downloadFolder?: () => string;
   diskSpace?: () => DiskSpaceInfo | null;
   onOpenDownloadFolder?: () => void;
+  devices?: () => MirrorDevice[];
+  activeSourceId?: () => string;
+  onSelectSource?: (sourceId: string) => void;
 }) {
+  const pairedDevices = () => props.devices?.() ?? [];
+  const activeSource = () => props.activeSourceId?.() ?? "local";
+  const isLocalSource = () => activeSource() === "local";
   const downloadPath = () => (props.downloadFolder?.() ?? "").trim();
   const diskSummary = () => {
     const info = props.diskSpace?.();
@@ -71,6 +78,59 @@ export function LibraryHeader(props: {
               : `${props.totalCount()}`}
           </Text>
         </View>
+
+        <If when={pairedDevices().length > 0 && Boolean(props.onSelectSource)}>
+          <View class="flex-row items-center gap-1 rounded-lg border border-line/80 bg-well/60 p-0.5">
+            <Button
+              onPress={() => props.onSelectSource?.("local")}
+              selected={isLocalSource()}
+              class={`rounded-md px-2 py-0.5 transition ${
+                isLocalSource()
+                  ? "bg-background shadow-xs"
+                  : "hover:bg-background/40"
+              }`}
+              accessibilityLabel={shellT().localSource}
+            >
+              <Text
+                class={`text-[11px] font-medium ${
+                  isLocalSource() ? "text-foreground" : "text-muted-foreground"
+                }`}
+              >
+                {shellT().localSource}
+              </Text>
+            </Button>
+            <Each of={pairedDevices()} key={(device) => device.id}>
+              {(device) => {
+                const active = () => activeSource() === device().id;
+                return (
+                  <Button
+                    onPress={() => props.onSelectSource?.(device().id)}
+                    selected={active()}
+                    class={`flex-row items-center gap-1.5 rounded-md px-2 py-0.5 transition ${
+                      active()
+                        ? "bg-background shadow-xs"
+                        : "hover:bg-background/40"
+                    }`}
+                    accessibilityLabel={device().name}
+                  >
+                    <View
+                      class={`h-1.5 w-1.5 rounded-full ${
+                        device().online ? "bg-ready" : "bg-dim/60"
+                      }`}
+                    />
+                    <Text
+                      class={`text-[11px] font-medium ${
+                        active() ? "text-foreground" : "text-muted-foreground"
+                      }`}
+                    >
+                      {device().name}
+                    </Text>
+                  </Button>
+                );
+              }}
+            </Each>
+          </View>
+        </If>
 
         <If when={props.canSelect() || props.selectionMode()}>
           <Button
@@ -128,7 +188,7 @@ export function LibraryHeader(props: {
         </If>
       </View>
 
-      <If when={Boolean(downloadPath())}>
+      <If when={isLocalSource() && Boolean(downloadPath())}>
         <View class="flex-row flex-wrap items-center gap-1.5">
           <Button
             onPress={() => props.onOpenDownloadFolder?.()}

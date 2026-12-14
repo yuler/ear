@@ -11,6 +11,7 @@ import {
   type InputRef,
 } from "nsh";
 import { Application, isAvailable } from "nsh/desktop";
+import { createSubtitleBackfillController } from "./appBackfill";
 import { createDownloadController } from "./appDownloads";
 import {
   localDiscoverEntry,
@@ -51,7 +52,7 @@ import {
   loadDiscover,
 } from "./views/discover/source";
 import type { DiscoverItem } from "./views/discover/types";
-import { startMirrorServer } from "./mirror/service";
+import { mirrorSnapshot, startMirrorServer } from "./mirror/service";
 import { LibraryView } from "./views/LibraryView";
 import { VideoDetailView } from "./views/VideoDetailView";
 import type { ViewTransitionRect } from "./views/viewTransition";
@@ -169,6 +170,9 @@ function App() {
   if (isNativeHost()) void recheckFfmpeg();
   if (isNativeHost()) void refreshCliState();
   void loadDiscover();
+
+  const backfill = createSubtitleBackfillController({ savedEntries });
+  void backfill.refreshStaged();
 
   const entriesLoaded = listEntriesSafe().then((entries) => {
     savedEntries.set(entries);
@@ -504,6 +508,14 @@ function App() {
           onPauseDownload={downloads.pause}
           onResumeDownload={(vid) => void downloads.resume(vid)}
           onCancelDownload={(vid) => void downloads.cancel(vid)}
+          pairedDevices={() => mirrorSnapshot()?.devices ?? []}
+          stagedCaptionMap={backfill.stagedMap}
+          backfillBusyIds={backfill.busyVideoIds}
+          backfillErrors={backfill.errorByVideoId}
+          wantBilingualSubtitles={() =>
+            settings().defaultSecondarySubtitle !== "off"
+          }
+          onRefetchSubtitles={(items) => void backfill.refetchMany(items)}
           registerBeforeMerge={(fn) => {
             beforeCommitMerge = fn;
           }}

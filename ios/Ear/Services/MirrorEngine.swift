@@ -416,12 +416,14 @@ public final class MirrorEngine {
                 if !catalog.shortName.isEmpty { macs[idx].shortName = catalog.shortName }
             }
             let counts = macSyncCounts(for: mac.id)
+            await syncUpdatedCaptionsIfNeeded(for: mac, token: token, catalog: catalog)
             await api.reportStatus(
                 mac: mac,
                 token: token,
                 syncedCount: counts.done,
                 totalCount: counts.total,
-                background: pausedInBackground
+                background: pausedInBackground,
+                items: buildDeviceInventory()
             )
             persist()
         } catch MirrorAPIError.unpaired {

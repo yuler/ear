@@ -36,6 +36,8 @@ export function LibraryBatchBar(props: {
   selectedCount: () => number;
   canDelete: boolean;
   onOpenFolder?: () => void;
+  onRefetchSubtitles?: () => void;
+  refetching?: () => boolean;
   onDeleteSelected: () => void;
   onExit: () => void;
 }) {
@@ -92,6 +94,39 @@ export function LibraryBatchBar(props: {
               {t().openFolder}
             </Text>
             <ToolbarKeycap keys="o" />
+          </Button>
+        </If>
+
+        <If when={Boolean(props.onRefetchSubtitles)}>
+          <Button
+            disabled={!hasSelection() || Boolean(props.refetching?.())}
+            onPress={() => {
+              if (hasSelection() && !props.refetching?.()) {
+                props.onRefetchSubtitles?.();
+              }
+            }}
+            class={`flex-row items-center gap-1.5 rounded-full px-3 py-1.5 transition ${
+              hasSelection() && !props.refetching?.()
+                ? "hover:bg-well active:bg-accent"
+                : "opacity-40"
+            }`}
+            accessibilityLabel={t().refetchSubtitles}
+          >
+            <Icon
+              name={props.refetching?.() ? "loader" : "subtitles"}
+              size={13}
+              tone="muted-foreground"
+              class={props.refetching?.() ? "animate-spin" : ""}
+            />
+            <Text
+              class={`text-xs font-medium ${
+                hasSelection() ? "text-foreground" : "text-muted-foreground"
+              }`}
+            >
+              {props.refetching?.()
+                ? t().refetchingSubtitles
+                : t().refetchSubtitles}
+            </Text>
           </Button>
         </If>
 

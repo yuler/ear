@@ -4,6 +4,23 @@ import { libraryRoot } from "../library/paths";
 import { earBinaryCandidates } from "../youtube/earClient";
 import { isNativeHost } from "../youtube/host";
 
+export interface MirrorDeviceVideo {
+  videoId: string;
+  title: string;
+  thumbnailUrl: string;
+  url?: string | null;
+  durationMs?: number | null;
+  hasCaptions: boolean;
+  hasSecondaryCaptions: boolean;
+  subtitleLabel?: string | null;
+  subtitleIsAuto?: boolean | null;
+  secondarySubtitleLabel?: string | null;
+  secondarySubtitleIsAuto?: boolean | null;
+  captionsSha256?: string | null;
+  secondaryCaptionsSha256?: string | null;
+  updatedAt: number;
+}
+
 export interface MirrorDevice {
   id: string;
   name: string;
@@ -13,6 +30,8 @@ export interface MirrorDevice {
   totalCount: number;
   background: boolean;
   online: boolean;
+  inventory?: MirrorDeviceVideo[];
+  inventoryUpdatedAt?: number | null;
 }
 
 export interface MirrorServerSnapshot {

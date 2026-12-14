@@ -137,14 +137,20 @@ extension MirrorEngine {
             }
 
             var captionsFileName: String?
+            var captionsSha256: String?
             if remote.hasCaptions, let capData = try await api.fetchCaptions(mac: mac, token: token, videoId: videoId) {
                 captionsFileName = try await files.writeCaptions(videoId: videoId, title: remote.title, data: capData)
+                captionsSha256 = remote.captionsSha256 ?? Self.sha256Hex(capData)
             }
 
             var secondaryCaptionsFileName: String?
+            var secondaryCaptionsSha256: String?
             if remote.hasSecondaryCaptions,
                let secData = try await api.fetchSecondaryCaptions(mac: mac, token: token, videoId: videoId) {
                 secondaryCaptionsFileName = try? await files.writeSecondaryCaptions(videoId: videoId, title: remote.title, data: secData)
+                if secondaryCaptionsFileName != nil {
+                    secondaryCaptionsSha256 = remote.secondaryCaptionsSha256 ?? Self.sha256Hex(secData)
+                }
             }
 
             var thumbnailFileName = localItems[videoId]?.thumbnailFileName
@@ -183,6 +189,8 @@ extension MirrorEngine {
                 mimeType: remote.mimeType,
                 hasCaptions: captionsFileName != nil || remote.hasCaptions,
                 hasSecondaryCaptions: secondaryCaptionsFileName != nil || remote.hasSecondaryCaptions,
+                captionsSha256: captionsSha256,
+                secondaryCaptionsSha256: secondaryCaptionsSha256,
                 localFileName: finalFileName,
                 captionsFileName: captionsFileName,
                 secondaryCaptionsFileName: secondaryCaptionsFileName,
@@ -204,7 +212,8 @@ extension MirrorEngine {
                 token: token,
                 syncedCount: counts.done,
                 totalCount: counts.total,
-                background: pausedInBackground
+                background: pausedInBackground,
+                items: buildDeviceInventory()
             )
         } catch is CancellationError {
             persist()

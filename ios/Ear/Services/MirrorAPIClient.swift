@@ -26,6 +26,21 @@ public struct CatalogResponse: Equatable, Sendable {
     public let serverName: String
     public let shortName: String
     public let items: [RemoteCatalogItem]
+    public let captionUpdates: [RemoteCaptionUpdate]
+
+    public init(
+        serverId: String,
+        serverName: String,
+        shortName: String,
+        items: [RemoteCatalogItem],
+        captionUpdates: [RemoteCaptionUpdate] = []
+    ) {
+        self.serverId = serverId
+        self.serverName = serverName
+        self.shortName = shortName
+        self.items = items
+        self.captionUpdates = captionUpdates
+    }
 }
 
 public struct MediaRangeOptions: Sendable {
@@ -53,13 +68,35 @@ public protocol MirrorAPIClientProtocol: Sendable {
     func fetchSecondaryCaptions(mac: PairedMac, token: String, videoId: String) async throws -> Data?
     func fetchPoster(mac: PairedMac, token: String, videoId: String) async throws -> Data?
     func fetchThumbnail(urlString: String) async -> Data?
-    func reportStatus(mac: PairedMac, token: String, syncedCount: Int, totalCount: Int, background: Bool) async
+    func reportStatus(
+        mac: PairedMac,
+        token: String,
+        syncedCount: Int,
+        totalCount: Int,
+        background: Bool,
+        items: [DeviceInventoryItem]?
+    ) async
     func unpair(mac: PairedMac, token: String) async
 }
 
 public extension MirrorAPIClientProtocol {
     func fetchSecondaryCaptions(mac: PairedMac, token: String, videoId: String) async throws -> Data? {
         nil
+    }
+
+    func reportStatus(mac: PairedMac, token: String, syncedCount: Int, totalCount: Int, background: Bool) async {
+        await reportStatus(mac: mac, token: token, syncedCount: syncedCount, totalCount: totalCount, background: background, items: nil)
+    }
+
+    func reportStatus(
+        mac: PairedMac,
+        token: String,
+        syncedCount: Int,
+        totalCount: Int,
+        background: Bool,
+        items: [DeviceInventoryItem]?
+    ) async {
+        await reportStatus(mac: mac, token: token, syncedCount: syncedCount, totalCount: totalCount, background: background)
     }
 }
 
@@ -259,13 +296,41 @@ public final class HTTPMirrorAPIClient: MirrorAPIClientProtocol {
         return data
     }
 
-    public func reportStatus(mac: PairedMac, token: String, syncedCount: Int, totalCount: Int, background: Bool) async {
+    public func reportStatus(
+        mac: PairedMac,
+        token: String,
+        syncedCount: Int,
+        totalCount: Int,
+        background: Bool,
+        items: [DeviceInventoryItem]? = nil
+    ) async {
         guard let base = try? baseURL(host: mac.host, port: mac.port) else { return }
-        var req = URLRequest(url: base.appendingPathComponent("v1/device/status"), timeoutInterval: 3)
+        var req = URLRequest(url: base.appendingPathComponent("v1/device/status"), timeoutInterval: 5)
         req.httpMethod = "POST"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = ["syncedCount": syncedCount, "totalCount": totalCount, "background": background]
+        var body: [String: Any] = ["syncedCount": syncedCount, "totalCount": totalCount, "background": background]
+        if let items {
+            body["items"] = items.map { item -> [String: Any] in
+                var dict: [String: Any] = [
+                    "videoId": item.videoId,
+                    "title": item.title,
+                    "thumbnailUrl": item.thumbnailUrl,
+                    "hasCaptions": item.hasCaptions,
+                    "hasSecondaryCaptions": item.hasSecondaryCaptions,
+                    "updatedAt": item.updatedAt
+                ]
+                if let url = item.url { dict["url"] = url }
+                if let durationMs = item.durationMs { dict["durationMs"] = durationMs }
+                if let label = item.subtitleLabel { dict["subtitleLabel"] = label }
+                if let isAuto = item.subtitleIsAuto { dict["subtitleIsAuto"] = isAuto }
+                if let secLabel = item.secondarySubtitleLabel { dict["secondarySubtitleLabel"] = secLabel }
+                if let secAuto = item.secondarySubtitleIsAuto { dict["secondarySubtitleIsAuto"] = secAuto }
+                if let sha = item.captionsSha256 { dict["captionsSha256"] = sha }
+                if let secSha = item.secondaryCaptionsSha256 { dict["secondaryCaptionsSha256"] = secSha }
+                return dict
+            }
+        }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         _ = try? await session.data(for: req)
     }
@@ -336,6 +401,10 @@ public final class HTTPMirrorAPIClient: MirrorAPIClientProtocol {
             let rawSecSubLabel = (it["secondarySubtitleLabel"] as? String)?.trimmingCharacters(in: .whitespaces)
             let secondarySubtitleLabel = rawSecSubLabel.flatMap { $0.isEmpty ? nil : String($0.prefix(128)) }
             let secondarySubtitleIsAuto = it["secondarySubtitleIsAuto"] as? Bool
+            let rawCapSha = it["captionsSha256"] as? String
+            let captionsSha256 = rawCapSha.flatMap { MirrorValidation.isSha256Hex($0) ? $0.lowercased() : nil }
+            let rawSecCapSha = it["secondaryCaptionsSha256"] as? String
+            let secondaryCaptionsSha256 = rawSecCapSha.flatMap { MirrorValidation.isSha256Hex($0) ? $0.lowercased() : nil }
             return RemoteCatalogItem(
                 videoId: videoId,
                 title: title,
@@ -356,11 +425,48 @@ public final class HTTPMirrorAPIClient: MirrorAPIClientProtocol {
                 mimeType: rawMime.contains("/") ? rawMime : "video/mp4",
                 hasCaptions: (it["hasCaptions"] as? Bool) == true,
                 hasSecondaryCaptions: (it["hasSecondaryCaptions"] as? Bool) == true,
+                captionsSha256: captionsSha256,
+                secondaryCaptionsSha256: secondaryCaptionsSha256,
                 hasPoster: (it["hasPoster"] as? Bool) == true,
                 createdAt: createdAt,
                 updatedAt: max(0, updatedAt)
             )
         }
-        return CatalogResponse(serverId: serverId, serverName: serverName, shortName: shortName, items: items)
+        let rawUpdates = (obj["captionUpdates"] as? [[String: Any]]) ?? []
+        let captionUpdates: [RemoteCaptionUpdate] = rawUpdates.compactMap { it in
+            guard let videoId = it["videoId"] as? String, MirrorValidation.isSafeVideoId(videoId) else {
+                return nil
+            }
+            let rawSubLabel = (it["subtitleLabel"] as? String)?.trimmingCharacters(in: .whitespaces)
+            let subtitleLabel = rawSubLabel.flatMap { $0.isEmpty ? nil : String($0.prefix(128)) }
+            let subtitleIsAuto = it["subtitleIsAuto"] as? Bool
+            let rawSecSubLabel = (it["secondarySubtitleLabel"] as? String)?.trimmingCharacters(in: .whitespaces)
+            let secondarySubtitleLabel = rawSecSubLabel.flatMap { $0.isEmpty ? nil : String($0.prefix(128)) }
+            let secondarySubtitleIsAuto = it["secondarySubtitleIsAuto"] as? Bool
+            let rawCapSha = it["captionsSha256"] as? String
+            let captionsSha256 = rawCapSha.flatMap { MirrorValidation.isSha256Hex($0) ? $0.lowercased() : nil }
+            let rawSecCapSha = it["secondaryCaptionsSha256"] as? String
+            let secondaryCaptionsSha256 = rawSecCapSha.flatMap { MirrorValidation.isSha256Hex($0) ? $0.lowercased() : nil }
+            let updatedAt = (it["updatedAt"] as? NSNumber)?.int64Value ?? 0
+            return RemoteCaptionUpdate(
+                videoId: videoId,
+                subtitleLabel: subtitleLabel,
+                subtitleIsAuto: subtitleIsAuto,
+                secondarySubtitleLabel: secondarySubtitleLabel,
+                secondarySubtitleIsAuto: secondarySubtitleIsAuto,
+                hasCaptions: (it["hasCaptions"] as? Bool) == true,
+                hasSecondaryCaptions: (it["hasSecondaryCaptions"] as? Bool) == true,
+                captionsSha256: captionsSha256,
+                secondaryCaptionsSha256: secondaryCaptionsSha256,
+                updatedAt: max(0, updatedAt)
+            )
+        }
+        return CatalogResponse(
+            serverId: serverId,
+            serverName: serverName,
+            shortName: shortName,
+            items: items,
+            captionUpdates: captionUpdates
+        )
     }
 }

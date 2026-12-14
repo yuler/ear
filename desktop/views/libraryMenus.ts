@@ -1,4 +1,5 @@
 import { Clipboard, platform } from "nsh";
+import { AlertDialog } from "nsh/base";
 import type { LibraryEntry } from "../library/types";
 import type { ContextMenuEntry } from "../ui/ActionContextMenu";
 import { shellT, type ShellMessages } from "../ui/shellI18n";
@@ -12,6 +13,48 @@ export async function copyUrlWithToast(url: string): Promise<void> {
     showToast(shellT().linkCopied, "info");
   } catch {
     // clipboard unavailable
+  }
+}
+
+/** Asks before deleting; resolves true when the user confirmed. */
+export async function confirmDelete(entry: LibraryEntry): Promise<boolean> {
+  const t = shellT();
+  try {
+    const res = await AlertDialog.show({
+      title: t.deleteTitle,
+      description: t.deleteDescription(entry.title),
+      actions: [
+        { id: "cancel", label: t.cancel, role: "cancel" },
+        { id: "delete", label: t.delete, role: "destructive" },
+      ],
+      closeOnEscape: true,
+    });
+    return res.action === "delete";
+  } catch {
+    return false;
+  }
+}
+
+/** Asks before batch-deleting one or more entries; resolves true when confirmed. */
+export async function confirmDeleteMany(
+  entries: readonly LibraryEntry[],
+): Promise<boolean> {
+  if (entries.length === 0) return false;
+  if (entries.length === 1) return confirmDelete(entries[0]!);
+  const t = shellT();
+  try {
+    const res = await AlertDialog.show({
+      title: t.deleteBatchTitle(entries.length),
+      description: t.deleteBatchDescription(entries.length),
+      actions: [
+        { id: "cancel", label: t.cancel, role: "cancel" },
+        { id: "delete", label: t.delete, role: "destructive" },
+      ],
+      closeOnEscape: true,
+    });
+    return res.action === "delete";
+  } catch {
+    return false;
   }
 }
 
@@ -30,6 +73,8 @@ export type LibraryContextMenuOptions = {
   onPlay: () => void;
   onOpenFolder: () => void;
   onCopyLink: () => void;
+  onRefetchSubtitles?: () => void;
+  onRefetchSelectedSubtitles?: () => void;
   onEnterSelect: () => void;
   onToggleItemSelect: () => void;
   onToggleSelectAll: () => void;
@@ -71,6 +116,19 @@ export function buildLibraryContextMenu(
       hasUrl
         ? { label: t.copyLink, icon: "link", onSelect: opts.onCopyLink }
         : null,
+      opts.onRefetchSelectedSubtitles || opts.onRefetchSubtitles
+        ? {
+            label:
+              opts.selectedCount > 0 && opts.onRefetchSelectedSubtitles
+                ? `${t.refetchSubtitles} (${opts.selectedCount})`
+                : t.refetchSubtitles,
+            icon: "subtitles",
+            onSelect:
+              opts.selectedCount > 0 && opts.onRefetchSelectedSubtitles
+                ? opts.onRefetchSelectedSubtitles
+                : opts.onRefetchSubtitles!,
+          }
+        : null,
       opts.canDelete ? { type: "separator" } : null,
       opts.canDelete
         ? {
@@ -101,6 +159,13 @@ export function buildLibraryContextMenu(
     },
     hasUrl
       ? { label: t.copyLink, icon: "link", onSelect: opts.onCopyLink }
+      : null,
+    opts.onRefetchSubtitles
+      ? {
+          label: t.refetchSubtitles,
+          icon: "subtitles",
+          onSelect: opts.onRefetchSubtitles,
+        }
       : null,
     { type: "separator" },
     {
