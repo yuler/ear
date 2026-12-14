@@ -115,6 +115,7 @@ export interface ShellMessages {
   noLocalFile: (title: string) => string;
   openFolderFailed: string;
   revealFileFailed: string;
+  secondaryCaptionFailed: string;
 
   // Device library & subtitle backfill
   localSource: string;
@@ -242,6 +243,7 @@ const EN: ShellMessages = {
   noLocalFile: (title) => `No local file to play: ${title}`,
   openFolderFailed: "Couldn't open folder",
   revealFileFailed: "Couldn't show in file manager",
+  secondaryCaptionFailed: "Secondary subtitle couldn't be downloaded; saved primary subtitle only.",
 
   localSource: "This Mac",
   deviceOnline: "Online",
@@ -370,6 +372,7 @@ const ZH: ShellMessages = {
   noLocalFile: (title) => `没有可播放的本地文件：${title}`,
   openFolderFailed: "无法打开文件夹",
   revealFileFailed: "无法在文件管理器中显示",
+  secondaryCaptionFailed: "副字幕获取失败，已仅保存主字幕。",
 
   localSource: "本机",
   deviceOnline: "在线",

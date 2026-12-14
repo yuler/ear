@@ -509,3 +509,70 @@ test("selectDisplayCaptionTracks prioritizes manual & original CC and filters ob
   expect(all.visible.length).toBe(7);
   expect(all.visible[all.visible.length - 1]!.vssId).toBe("a.en");
 });
+
+test("loadLessonFromParsed surfaces secondaryWarning when secondary captions fail", async () => {
+  setEarBinaryCandidates(["/mock/ear"]);
+  setEarSpawnHook((_bin: string, args: string[]) => {
+    const isSecondary = args[1]?.includes("tlang=zh-Hans");
+    return {
+      on(event: string, handler: (data: any) => void) {
+        if (event === "stdout") {
+          setTimeout(() => {
+            if (isSecondary) {
+              handler(
+                JSON.stringify({
+                  v: 1,
+                  type: "error",
+                  message: "HTTP GET failed: curl: (56) returned error: 429",
+                }),
+              );
+            } else {
+              handler(
+                JSON.stringify({
+                  v: 1,
+                  type: "captions",
+                  cues: [{ startMs: 0, endMs: 1200, text: "Hello world." }],
+                }),
+              );
+            }
+          }, 0);
+        } else if (event === "exit") {
+          setTimeout(() => handler({ code: isSecondary ? 1 : 0 }), 10);
+        }
+      },
+    };
+  });
+
+  try {
+    const lesson = await loadLessonFromParsed(
+      {
+        videoId: "secWarn1234",
+        title: "Test Video",
+        durationMs: 60000,
+        thumbnailUrl: "https://i.ytimg.com/vi/secWarn1234/hqdefault.jpg",
+        audioUrl: "https://example.com/audio.m4a",
+        audioMimeType: "audio/mp4",
+        videoUrl: null,
+        videoMimeType: null,
+        qualities: [],
+        playerResponse: null,
+        captionTracks: [
+          {
+            trackId: ".en",
+            languageCode: "en",
+            name: "English",
+            baseUrl: "https://www.youtube.com/api/timedtext?v=secWarn1234&lang=en",
+            isTranslatable: true,
+          },
+        ],
+      },
+      { secondaryTrackId: "tlang:zh-Hans" },
+    );
+    expect(lesson.cues.length).toBe(1);
+    expect(lesson.secondaryTrack).toBe(null);
+    expect(lesson.secondaryWarning?.reason).toBe("rate_limited");
+  } finally {
+    setEarSpawnHook(null);
+    setEarBinaryCandidates(null);
+  }
+});

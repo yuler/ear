@@ -76,6 +76,11 @@ export type ParsedVideo = {
   playerResponse: unknown;
 };
 
+export type SecondaryCaptionWarning = {
+  reason: "rate_limited" | "failed";
+  message: string;
+};
+
 export type LoadedLesson = {
   video: ParsedVideo;
   track: CaptionTrack | null;
@@ -83,5 +88,6 @@ export type LoadedLesson = {
   selectedQuality?: VideoQualityOption | null;
   cues: CaptionCue[];
   secondaryCues?: CaptionCue[];
+  secondaryWarning?: SecondaryCaptionWarning | null;
   sentences: Sentence[];
 };

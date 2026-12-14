@@ -3,6 +3,7 @@ pub mod cli;
 pub mod commands;
 pub mod discover;
 pub mod emit;
+pub mod translate;
 pub mod types;
 pub mod youtube;
 pub mod youtube_clients;

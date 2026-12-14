@@ -7,9 +7,11 @@ import {
   type ParseProgressEvent,
 } from "./earClient";
 import type {
+  CaptionCue,
   CaptionTrack,
   LoadedLesson,
   ParsedVideo,
+  SecondaryCaptionWarning,
 } from "./types";
 
 export { earBinaryCandidates, type ParseProgressEvent };
@@ -352,9 +354,27 @@ export async function loadLessonFromParsed(
     track,
     options.secondaryTrackId,
   );
-  let secondaryCues: CaptionTrack extends never ? never : typeof cues = [];
+  let secondaryCues: CaptionCue[] = [];
+  let secondaryWarning: SecondaryCaptionWarning | null = null;
   if (secondaryTrack?.baseUrl) {
-    secondaryCues = await earCaptions(secondaryTrack.baseUrl).catch(() => []);
+    try {
+      secondaryCues = await earCaptions(secondaryTrack.baseUrl);
+      if (secondaryCues.length === 0) {
+        secondaryWarning = {
+          reason: "failed",
+          message: "Secondary subtitle returned no cues",
+        };
+      }
+    } catch (err) {
+      secondaryCues = [];
+      const message = err instanceof Error ? err.message : String(err);
+      secondaryWarning = {
+        reason: /\b429\b|too many requests|automated queries/i.test(message)
+          ? "rate_limited"
+          : "failed",
+        message,
+      };
+    }
   }
   const sentences = sentencesFromCues(cues, secondaryCues);
   return {
@@ -364,6 +384,7 @@ export async function loadLessonFromParsed(
     selectedQuality,
     cues,
     secondaryCues,
+    secondaryWarning,
     sentences,
   };
 }
