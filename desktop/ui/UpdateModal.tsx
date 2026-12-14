@@ -18,18 +18,14 @@ import {
   formatUpdateTransferLine,
   formatUpdateVersionLine,
 } from "../updaterTransfer";
+import { cleanSingleChangelog } from "../updaterNotes";
 import { Icon } from "./Icon";
 
 function resolveChangelogLines(res: UpdateCheckResult): string[] {
   if (res.changelogItems && res.changelogItems.length > 0) {
     return res.changelogItems;
   }
-  const raw = res.changelog?.trim();
-  if (!raw) return [];
-  return raw
-    .split(/\r?\n/)
-    .map((line) => line.trim().replace(/^[-*•]\s+/, ""))
-    .filter(Boolean);
+  return cleanSingleChangelog(res.changelog ?? "");
 }
 
 function UpdateModalDialog(props: { result: () => UpdateCheckResult }) {
@@ -165,14 +161,19 @@ function UpdateModalDialog(props: { result: () => UpdateCheckResult }) {
                 </Text>
               </If>
             </View>
+          </View>
+        </Scroll>
 
+        {/* Pinned Bottom Progress & Error Status */}
+        <If when={isBusy() || Boolean(globalUpdateError())}>
+          <View class="shrink-0 flex-col gap-2 border-t border-line bg-background px-5 py-3">
             <If when={isBusy()}>
-              <View class="flex-col gap-1.5 pt-1">
-                <View class="flex-row items-center justify-between">
-                  <Text class="text-xs text-muted-foreground">
+              <View class="flex-col gap-1.5">
+                <View class="flex-row items-center justify-between gap-3">
+                  <Text class="min-w-0 flex-1 truncate font-mono text-xs tabular-nums text-muted-foreground">
                     {downloadCaption()}
                   </Text>
-                  <Text class="font-mono text-xs font-semibold text-primary tabular-nums">
+                  <Text class="min-w-[3.25rem] shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-primary">
                     {Math.round(globalUpdateProgress() * 100)}%
                   </Text>
                 </View>
@@ -195,7 +196,7 @@ function UpdateModalDialog(props: { result: () => UpdateCheckResult }) {
               </View>
             </If>
           </View>
-        </Scroll>
+        </If>
 
         {/* Footer Actions */}
         <View class="shrink-0 flex-row items-center justify-end gap-2.5 border-t border-line bg-well/20 px-5 py-3">
@@ -210,10 +211,10 @@ function UpdateModalDialog(props: { result: () => UpdateCheckResult }) {
           <Button
             disabled={isBusy()}
             onPress={() => void runGlobalApplyUpdate()}
-            class="rounded-lg bg-primary px-4 py-1.5 transition active:scale-95"
+            class="min-w-[120px] items-center justify-center rounded-lg bg-primary px-4 py-1.5 transition active:scale-95"
             accessibilityLabel="Apply Update"
           >
-            <Text class="text-xs font-semibold text-primary-foreground">
+            <Text class="text-xs font-semibold tabular-nums text-primary-foreground">
               {actionLabel()}
             </Text>
           </Button>
