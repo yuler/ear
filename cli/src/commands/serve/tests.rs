@@ -549,3 +549,157 @@ fn serves_secondary_captions_and_exposes_catalog_metadata() {
 
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn serve_device_inventory_and_staged_caption_updates_roundtrip() {
+    let tmp = std::env::temp_dir().join(format!(
+        "ear-serve-inventory-test-{}",
+        std::process::id()
+    ));
+    let lib_dir = tmp.join("library");
+    let staged_dir = tmp.join("mirror-captions").join("iosOnly1234");
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&lib_dir).unwrap();
+    fs::create_dir_all(&staged_dir).unwrap();
+
+    let cap_body = r#"{"videoId":"iosOnly1234","cues":[{"start":0,"end":1,"text":"Hello"}]}"#;
+    let sec_body = r#"{"videoId":"iosOnly1234","cues":[{"start":0,"end":1,"text":"你好"}]}"#;
+    fs::write(staged_dir.join("captions.json"), cap_body).unwrap();
+    fs::write(staged_dir.join("captions.secondary.json"), sec_body).unwrap();
+    fs::write(
+        staged_dir.join("meta.json"),
+        serde_json::json!({
+            "videoId": "iosOnly1234",
+            "subtitleLabel": "English",
+            "subtitleIsAuto": false,
+            "secondarySubtitleLabel": "简体中文 · CC",
+            "secondarySubtitleIsAuto": true,
+            "updatedAt": 1700000000000u64,
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let state_path = tmp.join("mirror-state.json");
+    let catalog = Arc::new(MediaCatalog::new(lib_dir));
+    let st = MirrorState::load_or_init(
+        state_path.clone(),
+        Some("Inventory Mac".to_string()),
+        "127.0.0.1".to_string(),
+        0,
+    )
+    .unwrap();
+    let code = st.code.clone();
+    let state = Arc::new(Mutex::new(st));
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+
+    let server_state = Arc::clone(&state);
+    let server_catalog = Arc::clone(&catalog);
+    thread::spawn(move || {
+        for incoming in listener.incoming().take(5) {
+            if let Ok(stream) = incoming {
+                http::handle_connection(
+                    stream,
+                    Arc::clone(&server_state),
+                    Arc::clone(&server_catalog),
+                    &|_| {},
+                );
+            }
+        }
+    });
+
+    // 1. Pair
+    let pair_body = format!(r#"{{"code":"{code}","deviceName":"Test iPhone"}}"#);
+    let (pair_status, _, pair_bytes) = send_http(
+        port,
+        &format!(
+            "POST /v1/pair HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            pair_body.len(),
+            pair_body
+        ),
+    );
+    assert_eq!(pair_status, 200);
+    let pair_json: serde_json::Value = serde_json::from_slice(&pair_bytes).unwrap();
+    let token = pair_json["token"].as_str().unwrap();
+
+    // 2. Report device inventory via /v1/device/status
+    let status_body = serde_json::json!({
+        "syncedCount": 1,
+        "totalCount": 1,
+        "background": false,
+        "items": [
+            {
+                "videoId": "iosOnly1234",
+                "title": "Old iOS Video",
+                "thumbnailUrl": "https://i.ytimg.com/vi/iosOnly1234/hqdefault.jpg",
+                "url": "https://www.youtube.com/watch?v=iosOnly1234",
+                "hasCaptions": false,
+                "hasSecondaryCaptions": false,
+                "updatedAt": 1690000000000u64
+            },
+            {
+                "videoId": "../escape",
+                "title": "Bad",
+                "hasCaptions": false
+            }
+        ]
+    })
+    .to_string();
+    let (st_code, _, _) = send_http(
+        port,
+        &format!(
+            "POST /v1/device/status HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            status_body.len(),
+            status_body
+        ),
+    );
+    assert_eq!(st_code, 200);
+
+    let snap = state.lock().unwrap().snapshot(0);
+    assert_eq!(snap.devices.len(), 1);
+    assert_eq!(snap.devices[0].inventory.len(), 1);
+    assert_eq!(snap.devices[0].inventory[0].video_id, "iosOnly1234");
+    assert!(snap.devices[0].inventory_updated_at.is_some());
+
+    // 3. GET /v1/library includes captionUpdates for staged iOS-only video
+    let (lib_status, _, lib_bytes) = send_http(
+        port,
+        &format!(
+            "GET /v1/library HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\r\n"
+        ),
+    );
+    assert_eq!(lib_status, 200);
+    let lib_json: serde_json::Value = serde_json::from_slice(&lib_bytes).unwrap();
+    let updates = lib_json["captionUpdates"].as_array().unwrap();
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0]["videoId"], "iosOnly1234");
+    assert_eq!(updates[0]["hasCaptions"], true);
+    assert_eq!(updates[0]["hasSecondaryCaptions"], true);
+    assert_eq!(updates[0]["captionsSha256"].as_str().unwrap().len(), 64);
+    assert_eq!(
+        updates[0]["secondaryCaptionsSha256"].as_str().unwrap().len(),
+        64
+    );
+
+    // 4 & 5. Fetch staged primary & secondary captions
+    let (cap_status, _, cap_bytes) = send_http(
+        port,
+        &format!(
+            "GET /v1/videos/iosOnly1234/captions HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\r\n"
+        ),
+    );
+    assert_eq!(cap_status, 200);
+    assert_eq!(String::from_utf8(cap_bytes).unwrap(), cap_body);
+
+    let (sec_status, _, sec_bytes) = send_http(
+        port,
+        &format!(
+            "GET /v1/videos/iosOnly1234/secondary-captions HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\r\n"
+        ),
+    );
+    assert_eq!(sec_status, 200);
+    assert_eq!(String::from_utf8(sec_bytes).unwrap(), sec_body);
+
+    let _ = fs::remove_dir_all(&tmp);
+}

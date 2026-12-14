@@ -1,26 +1,30 @@
-import { effect, keymap, Scroll, signal, Text, View, type ScrollRef } from "nsh";
-import { AlertDialog, Button, Scrollbar } from "nsh/base";
+import { effect, keymap, Scroll, signal, Text, View } from "nsh";
+import { Button } from "nsh/base";
+import type {
+  BackfillVideoInput,
+  StagedCaptionMeta,
+} from "../library/backfillSubtitles";
 import type { DiskSpaceInfo } from "../library/storage";
 import type { DownloadTaskProgress, LibraryEntry } from "../library/types";
+import type { MirrorDevice } from "../mirror/service";
 import { ActiveDownloadsSection } from "../ui/ActiveDownloadRow";
 import { Icon } from "../ui/Icon";
 import { shellT } from "../ui/shellI18n";
-import {
-  DISCOVER_STRIP_SKELETON_COUNT,
-  DiscoverCard,
-  DiscoverCardSkeleton,
-} from "./discover/DiscoverCard";
+import { DeviceLibraryView } from "./DeviceLibraryView";
 import type { DiscoverItem } from "./discover/types";
 import { LibraryBatchBar } from "./LibraryBatchBar";
 import { LibraryCard, POSTER_GRID_STYLE, POSTER_RADIUS } from "./LibraryCards";
+// Bottom Discover preview strip lives in ./LibraryDiscoverStrip.tsx.
+import { LibraryDiscoverStrip } from "./LibraryDiscoverStrip";
 import { LibraryHeader } from "./LibraryHeader";
 import {
   createDownloadMergeCoordinator,
   DownloadMergeOverlay,
 } from "./downloadMergeTransition";
 import {
-  buildDiscoverContextMenu,
   buildLibraryContextMenu,
+  confirmDelete,
+  confirmDeleteMany,
   copyUrlWithToast,
 } from "./libraryMenus";
 import {
@@ -36,51 +40,7 @@ import {
 } from "./libraryViewHelpers";
 import type { ViewTransitionRect } from "./viewTransition";
 
-export { formatEntryDescription, isAudioEntry };
-
-const DISCOVER_PREVIEW_LIMIT = 12;
-
-/** Asks before deleting; resolves true when the user confirmed. */
-export async function confirmDelete(entry: LibraryEntry): Promise<boolean> {
-  const t = shellT();
-  try {
-    const res = await AlertDialog.show({
-      title: t.deleteTitle,
-      description: t.deleteDescription(entry.title),
-      actions: [
-        { id: "cancel", label: t.cancel, role: "cancel" },
-        { id: "delete", label: t.delete, role: "destructive" },
-      ],
-      closeOnEscape: true,
-    });
-    return res.action === "delete";
-  } catch {
-    return false;
-  }
-}
-
-/** Asks before batch-deleting one or more entries; resolves true when confirmed. */
-export async function confirmDeleteMany(
-  entries: readonly LibraryEntry[],
-): Promise<boolean> {
-  if (entries.length === 0) return false;
-  if (entries.length === 1) return confirmDelete(entries[0]!);
-  const t = shellT();
-  try {
-    const res = await AlertDialog.show({
-      title: t.deleteBatchTitle(entries.length),
-      description: t.deleteBatchDescription(entries.length),
-      actions: [
-        { id: "cancel", label: t.cancel, role: "cancel" },
-        { id: "delete", label: t.delete, role: "destructive" },
-      ],
-      closeOnEscape: true,
-    });
-    return res.action === "delete";
-  } catch {
-    return false;
-  }
-}
+export { confirmDelete, confirmDeleteMany, formatEntryDescription, isAudioEntry };
 
 /**
  * Library: the primary home page right under the search bar.
@@ -111,12 +71,26 @@ export function LibraryView(props: {
   onPauseDownload?: (videoId: string) => void;
   onResumeDownload?: (videoId: string) => void;
   onCancelDownload?: (videoId: string) => void;
+  pairedDevices?: () => MirrorDevice[];
+  stagedCaptionMap?: () => Record<string, StagedCaptionMeta>;
+  backfillBusyIds?: () => Set<string>;
+  backfillErrors?: () => Record<string, string>;
+  wantBilingualSubtitles?: () => boolean;
+  onRefetchSubtitles?: (items: BackfillVideoInput[]) => void;
   registerBeforeMerge?: (
     fn: ((videoId: string, thumbnailUrl: string) => Promise<void>) | null,
   ) => void;
 }) {
   const query = () => (props.searchQuery?.() ?? "").trim();
   const isSearching = () => query().length > 0;
+  const activeSourceId = signal<string>("local");
+  const pairedDevices = () => props.pairedDevices?.() ?? [];
+  const activeDevice = (): MirrorDevice | null => {
+    const id = activeSourceId();
+    if (id === "local") return null;
+    return pairedDevices().find((d) => d.id === id) ?? null;
+  };
+  const isDeviceTab = () => activeDevice() !== null;
 
   const allDownloads = () => props.activeDownloads?.() ?? [];
   const allEntries = () => completedEntries(props.savedEntries(), allDownloads());
@@ -125,8 +99,16 @@ export function LibraryView(props: {
   const entries = () =>
     isSearching() ? filterLibraryEntries(allEntries(), query()) : allEntries();
 
-  const totalCount = () => allEntries().length + allDownloads().length;
-  const visibleCount = () => entries().length + downloads().length;
+  const totalCount = () => {
+    const dev = activeDevice();
+    if (dev) return (dev.inventory ?? []).length;
+    return allEntries().length + allDownloads().length;
+  };
+  const visibleCount = () => {
+    const dev = activeDevice();
+    if (dev) return (dev.inventory ?? []).length;
+    return entries().length + downloads().length;
+  };
   const isEmpty = () => totalCount() === 0;
   const isSearchEmpty = () => isSearching() && visibleCount() === 0;
 
@@ -135,24 +117,24 @@ export function LibraryView(props: {
 
   const selectedEntries = () =>
     allEntries().filter((e) => selectedIds().has(e.videoId));
-  const selectedCount = () => selectedEntries().length;
-  const visibleEntryIds = () => entries().map((e) => e.videoId);
+  const selectedDeviceItems = () =>
+    (activeDevice()?.inventory ?? []).filter((it) =>
+      selectedIds().has(it.videoId),
+    );
+  const selectedCount = () =>
+    isDeviceTab() ? selectedDeviceItems().length : selectedEntries().length;
+  const visibleEntryIds = () =>
+    isDeviceTab()
+      ? (activeDevice()?.inventory ?? []).map((it) => it.videoId)
+      : entries().map((e) => e.videoId);
   const allVisibleSelected = () =>
     areAllVisibleSelected(selectedIds(), visibleEntryIds());
   const canDelete = Boolean(props.onDeleteEntries || props.onDeleteEntry);
 
-  const downloadedIds = () =>
-    new Set(props.savedEntries().map((e) => e.videoId));
-  const downloadFor = (videoId: string) =>
-    allDownloads().find((d) => d.videoId === videoId) ?? null;
-
-  const discoverPreview = (): DiscoverItem[] =>
-    (props.discoverItems?.() ?? []).slice(0, DISCOVER_PREVIEW_LIMIT);
   const showDiscoverSection = () =>
-    !isSearching() && !selectionMode() && Boolean(props.onOpenDiscover);
+    !isDeviceTab() && !isSearching() && !selectionMode() && Boolean(props.onOpenDiscover);
 
   const focusedIndex = signal<number>(-1);
-  const discoverScrollRef = signal<ScrollRef | null>(null);
   const merge = createDownloadMergeCoordinator({
     entries,
     isDisabled: props.disabled,
@@ -177,6 +159,21 @@ export function LibraryView(props: {
     selectedIds.set(next);
     if (next.size > 0) selectionMode.set(true);
   };
+
+  const toggleVideoIdSelection = (videoId: string) => {
+    const next = toggleSelectedId(selectedIds(), videoId);
+    selectedIds.set(next);
+    if (next.size > 0) selectionMode.set(true);
+  };
+
+  // Fall back to local tab if the active paired device is removed.
+  effect(() => {
+    const id = activeSourceId();
+    if (id !== "local" && !pairedDevices().some((d) => d.id === id)) {
+      activeSourceId.set("local");
+      exitSelectionMode();
+    }
+  });
 
   const keysDisabled = () => Boolean(props.disabled?.() || props.previewOpen?.());
 
@@ -217,16 +214,18 @@ export function LibraryView(props: {
     }
   });
 
-  // Prune stale selections and exit selection mode if the library empties.
+  // Prune stale selections and exit selection mode if the active list empties.
   effect(() => {
-    const list = allEntries();
-    if (list.length === 0) {
+    const ids = isDeviceTab()
+      ? (activeDevice()?.inventory ?? []).map((it) => it.videoId)
+      : allEntries().map((e) => e.videoId);
+    if (ids.length === 0) {
       if (selectionMode()) exitSelectionMode();
       return;
     }
     const cur = selectedIds();
     if (cur.size === 0) return;
-    const valid = new Set(list.map((e) => e.videoId));
+    const valid = new Set(ids);
     const pruned = pruneSelectedIds(cur, valid);
     if (pruned.size !== cur.size) {
       selectedIds.set(pruned);
@@ -263,25 +262,29 @@ export function LibraryView(props: {
       onPlay: () => props.onOpenEntry(entry),
       onOpenFolder: () => props.onOpenFolder(entry),
       onCopyLink: () => void copyUrlWithToast(entry.url),
+      onRefetchSubtitles: props.onRefetchSubtitles
+        ? () =>
+            props.onRefetchSubtitles?.([
+              { videoId: entry.videoId, url: entry.url, title: entry.title },
+            ])
+        : undefined,
+      onRefetchSelectedSubtitles: props.onRefetchSubtitles
+        ? () => {
+            const targets = selectedEntries().map((e) => ({
+              videoId: e.videoId,
+              url: e.url,
+              title: e.title,
+            }));
+            if (targets.length > 0) props.onRefetchSubtitles?.(targets);
+            exitSelectionMode();
+          }
+        : undefined,
       onEnterSelect: () => enterSelectionMode(entry.videoId),
       onToggleItemSelect: () => toggleEntrySelection(entry),
       onToggleSelectAll: toggleSelectAll,
       onDeleteItem: () => void requestDelete(entry),
       onDeleteSelected: () => void requestBatchDelete(),
     });
-
-  const discoverMenuItems = (item: DiscoverItem) => {
-    const existing =
-      props.savedEntries().find((e) => e.videoId === item.videoId && e.state === "ready") ??
-      null;
-    return buildDiscoverContextMenu({
-      item,
-      downloadedEntry: existing,
-      onOpen: () => props.onSelectDiscoverItem?.(item),
-      onOpenFolder: existing ? () => props.onOpenFolder(existing) : undefined,
-      onCopyLink: () => void copyUrlWithToast(item.url),
-    });
-  };
 
   /** The focused entry, after clamping; null on an empty list. */
   const focused = (): LibraryEntry | null => {
@@ -372,85 +375,16 @@ export function LibraryView(props: {
   );
 
   const discoverSection = (
-    <If when={showDiscoverSection()}>
-      <View class="shrink-0 border-t border-line/60 bg-background">
-        <View class="mx-auto w-full max-w-[1440px] gap-3 px-4 pt-3.5 pb-4">
-          <View class="flex-row items-center justify-between gap-2 px-1">
-            <View class="flex-row items-center gap-2">
-              <Icon name="compass" size={14} tone="muted-foreground" />
-              <Text class="text-xs font-semibold text-muted-foreground">
-                {shellT().discover}
-              </Text>
-              <Text class="hidden text-xs text-dim sm:flex">
-                · {shellT().discoverSectionHint}
-              </Text>
-            </View>
-            <Button
-              onPress={() => props.onOpenDiscover?.()}
-              class="flex-row items-center gap-1 rounded-md px-2 py-1 transition hover:bg-well active:bg-accent"
-              accessibilityLabel={shellT().browseDiscover}
-            >
-              <Text class="text-xs font-medium text-muted-foreground">
-                {shellT().browseDiscover}
-              </Text>
-              <Icon name="chevron-right" size={12} tone="muted-foreground" />
-            </Button>
-          </View>
-
-          <If when={Boolean(props.discoverLoading?.()) && discoverPreview().length === 0}>
-            <View
-              class="w-full overflow-hidden"
-              style={{ height: 184 }}
-              accessibilityLabel={shellT().discoverLoading}
-            >
-              <View class="flex-row gap-3">
-                {Array.from({ length: DISCOVER_STRIP_SKELETON_COUNT }, () => (
-                  <View class="w-[220px] shrink-0">
-                    <DiscoverCardSkeleton />
-                  </View>
-                ))}
-              </View>
-            </View>
-          </If>
-
-          <If when={discoverPreview().length > 0 && Boolean(props.onSelectDiscoverItem)}>
-            <View class="w-full gap-1.5">
-              <Scroll
-                ref={(node) => discoverScrollRef.set(node)}
-                horizontal
-                scrollbar={false}
-                class="w-full"
-                style={{ height: 184 }}
-              >
-                <View class="flex-row gap-3">
-                  {discoverPreview().map((item) => (
-                    <View class="w-[220px] shrink-0">
-                      <DiscoverCard
-                        item={item}
-                        onPress={(it, rect) => props.onSelectDiscoverItem?.(it, rect)}
-                        menuItems={() => discoverMenuItems(item)}
-                        isDownloaded={() => downloadedIds().has(item.videoId)}
-                        download={() => downloadFor(item.videoId)}
-                      />
-                    </View>
-                  ))}
-                </View>
-              </Scroll>
-              <If when={Boolean(discoverScrollRef())}>
-                <Scrollbar
-                  scroll={discoverScrollRef()!}
-                  axis="horizontal"
-                  mode="always"
-                  class="h-2.5 w-full rounded-full bg-well/60 p-0.5"
-                  thumbClass="h-full rounded-full bg-dim/70 transition hover:bg-muted-foreground active:bg-foreground/70"
-                  accessibilityLabel="Scroll Discover items horizontally"
-                />
-              </If>
-            </View>
-          </If>
-        </View>
-      </View>
-    </If>
+    <LibraryDiscoverStrip
+      visible={showDiscoverSection}
+      items={() => props.discoverItems?.() ?? []}
+      loading={() => Boolean(props.discoverLoading?.())}
+      savedEntries={props.savedEntries}
+      activeDownloads={allDownloads}
+      onSelectItem={props.onSelectDiscoverItem}
+      onOpenDiscover={props.onOpenDiscover}
+      onOpenFolder={props.onOpenFolder}
+    />
   );
 
   const libraryHeader = (
@@ -458,7 +392,7 @@ export function LibraryView(props: {
       visibleCount={visibleCount}
       totalCount={totalCount}
       isSearching={isSearching}
-      canSelect={() => entries().length > 0}
+      canSelect={() => visibleEntryIds().length > 0}
       selectionMode={selectionMode}
       allSelected={allVisibleSelected}
       onToggleSelectionMode={() => {
@@ -469,12 +403,53 @@ export function LibraryView(props: {
       downloadFolder={props.downloadFolder}
       diskSpace={props.diskSpace}
       onOpenDownloadFolder={props.onOpenDownloadFolder}
+      devices={pairedDevices}
+      activeSourceId={activeSourceId}
+      onSelectSource={(id) => {
+        if (id !== activeSourceId()) {
+          activeSourceId.set(id);
+          exitSelectionMode();
+        }
+      }}
     />
   );
 
   return (
     <View class="relative min-h-0 flex-1 flex-col">
-      <If when={visibleCount() > 0}>
+      <If when={isDeviceTab()}>
+        <Scroll class="min-h-0 flex-1">
+          <View
+            class={`mx-auto w-full max-w-[1440px] flex-col gap-3 px-4 pt-2 ${
+              selectionMode() ? "pb-24" : "pb-6"
+            }`}
+          >
+            {libraryHeader}
+            <DeviceLibraryView
+              device={() => activeDevice()!}
+              searchQuery={query}
+              wantBilingual={() => props.wantBilingualSubtitles?.() ?? true}
+              stagedMap={() => props.stagedCaptionMap?.() ?? {}}
+              busyVideoIds={() => props.backfillBusyIds?.() ?? new Set()}
+              errorByVideoId={() => props.backfillErrors?.() ?? {}}
+              selectionMode={selectionMode}
+              selectedIds={selectedIds}
+              onToggleSelect={toggleVideoIdSelection}
+              onEnterSelect={(vid) => enterSelectionMode(vid)}
+              onRefetchItems={(items) =>
+                props.onRefetchSubtitles?.(
+                  items.map((it) => ({
+                    videoId: it.videoId,
+                    url: it.url,
+                    title: it.title,
+                  })),
+                )
+              }
+            />
+          </View>
+        </Scroll>
+      </If>
+
+      <If when={!isDeviceTab() && visibleCount() > 0}>
         <Scroll class="min-h-0 flex-1">
           <View
             class={`mx-auto w-full max-w-[1440px] flex-col gap-3 px-4 pt-2 ${
@@ -516,7 +491,7 @@ export function LibraryView(props: {
         </Scroll>
       </If>
 
-      <If when={visibleCount() === 0}>
+      <If when={!isDeviceTab() && visibleCount() === 0}>
         <View class="mx-auto min-h-0 w-full max-w-[1440px] flex-1 flex-col px-4 pt-2 pb-4">
           {libraryHeader}
 
@@ -563,11 +538,35 @@ export function LibraryView(props: {
       <If when={selectionMode()}>
         <LibraryBatchBar
           selectedCount={selectedCount}
-          canDelete={canDelete}
-          onOpenFolder={() => {
-            const single = selectedEntries()[0];
-            if (single) props.onOpenFolder(single);
-          }}
+          canDelete={!isDeviceTab() && canDelete}
+          onOpenFolder={
+            isDeviceTab()
+              ? undefined
+              : () => {
+                  const single = selectedEntries()[0];
+                  if (single) props.onOpenFolder(single);
+                }
+          }
+          onRefetchSubtitles={
+            props.onRefetchSubtitles
+              ? () => {
+                  const targets = isDeviceTab()
+                    ? selectedDeviceItems().map((it) => ({
+                        videoId: it.videoId,
+                        url: it.url,
+                        title: it.title,
+                      }))
+                    : selectedEntries().map((e) => ({
+                        videoId: e.videoId,
+                        url: e.url,
+                        title: e.title,
+                      }));
+                  if (targets.length > 0) props.onRefetchSubtitles?.(targets);
+                  exitSelectionMode();
+                }
+              : undefined
+          }
+          refetching={() => (props.backfillBusyIds?.().size ?? 0) > 0}
           onDeleteSelected={() => void requestBatchDelete()}
           onExit={exitSelectionMode}
         />

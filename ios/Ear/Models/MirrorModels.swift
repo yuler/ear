@@ -192,6 +192,8 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
     public let mimeType: String
     public let hasCaptions: Bool
     public let hasSecondaryCaptions: Bool
+    public let captionsSha256: String?
+    public let secondaryCaptionsSha256: String?
     public let hasPoster: Bool
     public let createdAt: Int64?
     public let updatedAt: Int64
@@ -218,6 +220,8 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         mimeType: String = "video/mp4",
         hasCaptions: Bool = false,
         hasSecondaryCaptions: Bool = false,
+        captionsSha256: String? = nil,
+        secondaryCaptionsSha256: String? = nil,
         hasPoster: Bool = false,
         createdAt: Int64? = nil,
         updatedAt: Int64 = 0
@@ -241,6 +245,8 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         self.mimeType = mimeType
         self.hasCaptions = hasCaptions
         self.hasSecondaryCaptions = hasSecondaryCaptions
+        self.captionsSha256 = captionsSha256
+        self.secondaryCaptionsSha256 = secondaryCaptionsSha256
         self.hasPoster = hasPoster
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -250,7 +256,8 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         case videoId, title, thumbnailUrl, url, site, durationMs
         case videoWidth, videoHeight, sizeBytes, contentSha256, quality
         case subtitleLabel, subtitleIsAuto, secondarySubtitleLabel, secondarySubtitleIsAuto
-        case mediaExt, mimeType, hasCaptions, hasSecondaryCaptions, hasPoster, createdAt, updatedAt
+        case mediaExt, mimeType, hasCaptions, hasSecondaryCaptions
+        case captionsSha256, secondaryCaptionsSha256, hasPoster, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -274,9 +281,97 @@ public struct RemoteCatalogItem: Codable, Equatable, Identifiable, Sendable {
         self.mimeType = try c.decodeIfPresent(String.self, forKey: .mimeType) ?? "video/mp4"
         self.hasCaptions = try c.decodeIfPresent(Bool.self, forKey: .hasCaptions) ?? false
         self.hasSecondaryCaptions = try c.decodeIfPresent(Bool.self, forKey: .hasSecondaryCaptions) ?? false
+        self.captionsSha256 = try c.decodeIfPresent(String.self, forKey: .captionsSha256)
+        self.secondaryCaptionsSha256 = try c.decodeIfPresent(String.self, forKey: .secondaryCaptionsSha256)
         self.hasPoster = try c.decodeIfPresent(Bool.self, forKey: .hasPoster) ?? false
         self.createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt)
         self.updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? 0
+    }
+}
+
+public struct RemoteCaptionUpdate: Codable, Equatable, Sendable {
+    public let videoId: String
+    public let subtitleLabel: String?
+    public let subtitleIsAuto: Bool?
+    public let secondarySubtitleLabel: String?
+    public let secondarySubtitleIsAuto: Bool?
+    public let hasCaptions: Bool
+    public let hasSecondaryCaptions: Bool
+    public let captionsSha256: String?
+    public let secondaryCaptionsSha256: String?
+    public let updatedAt: Int64
+
+    public init(
+        videoId: String,
+        subtitleLabel: String? = nil,
+        subtitleIsAuto: Bool? = nil,
+        secondarySubtitleLabel: String? = nil,
+        secondarySubtitleIsAuto: Bool? = nil,
+        hasCaptions: Bool = false,
+        hasSecondaryCaptions: Bool = false,
+        captionsSha256: String? = nil,
+        secondaryCaptionsSha256: String? = nil,
+        updatedAt: Int64 = 0
+    ) {
+        self.videoId = videoId
+        self.subtitleLabel = subtitleLabel
+        self.subtitleIsAuto = subtitleIsAuto
+        self.secondarySubtitleLabel = secondarySubtitleLabel
+        self.secondarySubtitleIsAuto = secondarySubtitleIsAuto
+        self.hasCaptions = hasCaptions
+        self.hasSecondaryCaptions = hasSecondaryCaptions
+        self.captionsSha256 = captionsSha256
+        self.secondaryCaptionsSha256 = secondaryCaptionsSha256
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct DeviceInventoryItem: Codable, Equatable, Sendable {
+    public let videoId: String
+    public let title: String
+    public let thumbnailUrl: String
+    public let url: String?
+    public let durationMs: Int?
+    public let hasCaptions: Bool
+    public let hasSecondaryCaptions: Bool
+    public let subtitleLabel: String?
+    public let subtitleIsAuto: Bool?
+    public let secondarySubtitleLabel: String?
+    public let secondarySubtitleIsAuto: Bool?
+    public let captionsSha256: String?
+    public let secondaryCaptionsSha256: String?
+    public let updatedAt: Int64
+
+    public init(
+        videoId: String,
+        title: String,
+        thumbnailUrl: String = "",
+        url: String? = nil,
+        durationMs: Int? = nil,
+        hasCaptions: Bool = false,
+        hasSecondaryCaptions: Bool = false,
+        subtitleLabel: String? = nil,
+        subtitleIsAuto: Bool? = nil,
+        secondarySubtitleLabel: String? = nil,
+        secondarySubtitleIsAuto: Bool? = nil,
+        captionsSha256: String? = nil,
+        secondaryCaptionsSha256: String? = nil,
+        updatedAt: Int64 = 0
+    ) {
+        self.videoId = videoId
+        self.title = title
+        self.thumbnailUrl = thumbnailUrl
+        self.url = url
+        self.durationMs = durationMs
+        self.hasCaptions = hasCaptions
+        self.hasSecondaryCaptions = hasSecondaryCaptions
+        self.subtitleLabel = subtitleLabel
+        self.subtitleIsAuto = subtitleIsAuto
+        self.secondarySubtitleLabel = secondarySubtitleLabel
+        self.secondarySubtitleIsAuto = secondarySubtitleIsAuto
+        self.captionsSha256 = captionsSha256
+        self.secondaryCaptionsSha256 = secondaryCaptionsSha256
+        self.updatedAt = updatedAt
     }
 }
 
@@ -308,6 +403,8 @@ public struct LocalItemRecord: Codable, Equatable, Sendable {
     public var mimeType: String
     public var hasCaptions: Bool
     public var hasSecondaryCaptions: Bool?
+    public var captionsSha256: String?
+    public var secondaryCaptionsSha256: String?
     public var localFileName: String?
     public var captionsFileName: String?
     public var secondaryCaptionsFileName: String?
@@ -339,6 +436,8 @@ public struct LocalItemRecord: Codable, Equatable, Sendable {
         mimeType: String = "video/mp4",
         hasCaptions: Bool = false,
         hasSecondaryCaptions: Bool? = nil,
+        captionsSha256: String? = nil,
+        secondaryCaptionsSha256: String? = nil,
         localFileName: String? = nil,
         captionsFileName: String? = nil,
         secondaryCaptionsFileName: String? = nil,
@@ -369,6 +468,8 @@ public struct LocalItemRecord: Codable, Equatable, Sendable {
         self.mimeType = mimeType
         self.hasCaptions = hasCaptions
         self.hasSecondaryCaptions = hasSecondaryCaptions
+        self.captionsSha256 = captionsSha256
+        self.secondaryCaptionsSha256 = secondaryCaptionsSha256
         self.localFileName = localFileName
         self.captionsFileName = captionsFileName
         self.secondaryCaptionsFileName = secondaryCaptionsFileName

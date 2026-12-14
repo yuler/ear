@@ -1,5 +1,5 @@
 use crate::commands::serve::catalog::{poster_mime_for_path, MediaCatalog};
-use crate::commands::serve::state::{MirrorState, PairError, ServerSnapshot};
+use crate::commands::serve::state::{DeviceInventoryItem, MirrorState, PairError, ServerSnapshot};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const MAX_HEADER_BYTES: usize = 32 * 1024;
-const MAX_BODY_BYTES: usize = 256 * 1024;
+const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 const HEADER_READ_DEADLINE: Duration = Duration::from_secs(10);
 const BODY_READ_DEADLINE: Duration = Duration::from_secs(15);
 
@@ -43,6 +43,8 @@ struct DeviceStatusBody {
     synced_count: usize,
     total_count: usize,
     background: Option<bool>,
+    #[serde(default)]
+    items: Option<Vec<DeviceInventoryItem>>,
 }
 
 pub fn handle_connection(
@@ -235,6 +237,7 @@ fn handle_library(
         return;
     };
     let items = catalog.scan();
+    let caption_updates = catalog.scan_caption_updates();
     let (server_id, server_name, short_name) = {
         let guard = state.lock().unwrap();
         (
@@ -248,6 +251,7 @@ fn handle_library(
         "serverName": server_name,
         "shortName": short_name,
         "items": items,
+        "captionUpdates": caption_updates,
     });
     let _ = write_json(stream, 200, "OK", &body);
 }
@@ -279,6 +283,7 @@ fn handle_device_status(
             payload.synced_count,
             payload.total_count,
             payload.background.unwrap_or(false),
+            payload.items,
         );
         guard.snapshot(library_count)
     };

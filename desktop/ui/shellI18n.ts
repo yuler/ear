@@ -115,6 +115,25 @@ export interface ShellMessages {
   noLocalFile: (title: string) => string;
   openFolderFailed: string;
   revealFileFailed: string;
+
+  // Device library & subtitle backfill
+  localSource: string;
+  deviceOnline: string;
+  deviceOffline: string;
+  deviceOfflineHint: string;
+  onlyMissingSubtitles: string;
+  backfillMissingSubtitles: (n: number) => string;
+  refetchSubtitles: string;
+  refetchingSubtitles: string;
+  subtitleStatusNone: string;
+  subtitleStatusSingle: string;
+  subtitleStatusBilingual: string;
+  subtitleStatusPendingSync: string;
+  deviceEmpty: string;
+  deviceEmptyHint: string;
+  noMissingSubtitles: string;
+  backfillDoneToast: (ok: number) => string;
+  backfillPartialToast: (ok: number, failed: number) => string;
 }
 
 const EN: ShellMessages = {
@@ -223,6 +242,26 @@ const EN: ShellMessages = {
   noLocalFile: (title) => `No local file to play: ${title}`,
   openFolderFailed: "Couldn't open folder",
   revealFileFailed: "Couldn't show in file manager",
+
+  localSource: "This Mac",
+  deviceOnline: "Online",
+  deviceOffline: "Offline",
+  deviceOfflineHint: "Showing last synced list — subtitles fetched now will sync when reconnected",
+  onlyMissingSubtitles: "Missing subtitles",
+  backfillMissingSubtitles: (n) => `Fill missing (${n})`,
+  refetchSubtitles: "Refetch subtitles",
+  refetchingSubtitles: "Fetching subtitles…",
+  subtitleStatusNone: "No subtitles",
+  subtitleStatusSingle: "Single",
+  subtitleStatusBilingual: "Bilingual",
+  subtitleStatusPendingSync: "Pending sync",
+  deviceEmpty: "No videos reported yet",
+  deviceEmptyHint: "Open Ear on your iPhone on the same Wi-Fi to sync its video list.",
+  noMissingSubtitles: "All videos already have subtitles",
+  backfillDoneToast: (ok) =>
+    ok === 1 ? "Subtitles updated" : `Updated subtitles for ${ok} videos`,
+  backfillPartialToast: (ok, failed) =>
+    `Updated ${ok}, failed ${failed}`,
 };
 
 const ZH: ShellMessages = {
@@ -331,6 +370,26 @@ const ZH: ShellMessages = {
   noLocalFile: (title) => `没有可播放的本地文件：${title}`,
   openFolderFailed: "无法打开文件夹",
   revealFileFailed: "无法在文件管理器中显示",
+
+  localSource: "本机",
+  deviceOnline: "在线",
+  deviceOffline: "离线",
+  deviceOfflineHint: "当前展示上次同步清单，现在补抓的字幕会在设备重新连上后自动拉取",
+  onlyMissingSubtitles: "仅看缺字幕",
+  backfillMissingSubtitles: (n) => `一键补齐 (${n})`,
+  refetchSubtitles: "重做字幕",
+  refetchingSubtitles: "正在获取字幕…",
+  subtitleStatusNone: "无字幕",
+  subtitleStatusSingle: "仅单语",
+  subtitleStatusBilingual: "双语",
+  subtitleStatusPendingSync: "待同步字幕",
+  deviceEmpty: "暂未上报视频清单",
+  deviceEmptyHint: "在同一局域网下打开 iPhone 端 Ear 即可同步设备上的视频列表。",
+  noMissingSubtitles: "当前视频均已补齐字幕",
+  backfillDoneToast: (ok) =>
+    ok === 1 ? "字幕已更新" : `已更新 ${ok} 个视频的字幕`,
+  backfillPartialToast: (ok, failed) =>
+    `已更新 ${ok} 个，${failed} 个失败`,
 };
 
 export const SHELL_MESSAGES: Record<EarLocale, ShellMessages> = { en: EN, zh: ZH };

@@ -1,8 +1,8 @@
 // Media catalog scanning and digest caching live in ./catalog.rs.
 // LAN address selection lives in ./lan.rs.
 pub use crate::commands::serve::catalog::{
-    default_library_dir, derive_short_name, detect_lan_ip, now_secs, CatalogItem, MediaCatalog,
-    ResolvedMedia,
+    default_library_dir, derive_short_name, detect_lan_ip, is_safe_video_id, now_secs,
+    CaptionUpdateItem, CatalogItem, MediaCatalog, ResolvedMedia,
 };
 use crate::commands::serve::catalog::{default_computer_name, url_encode};
 use crate::commands::serve::crypto::{
@@ -25,6 +25,39 @@ pub enum PairError {
     EntropyUnavailable(String),
 }
 
+const MAX_DEVICE_INVENTORY_ITEMS: usize = 2000;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceInventoryItem {
+    pub video_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub thumbnail_url: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub has_captions: bool,
+    #[serde(default)]
+    pub has_secondary_captions: bool,
+    #[serde(default)]
+    pub subtitle_label: Option<String>,
+    #[serde(default)]
+    pub subtitle_is_auto: Option<bool>,
+    #[serde(default)]
+    pub secondary_subtitle_label: Option<String>,
+    #[serde(default)]
+    pub secondary_subtitle_is_auto: Option<bool>,
+    #[serde(default)]
+    pub captions_sha256: Option<String>,
+    #[serde(default)]
+    pub secondary_captions_sha256: Option<String>,
+    #[serde(default)]
+    pub updated_at: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PairedDevice {
@@ -40,6 +73,10 @@ pub struct PairedDevice {
     pub synced_count: usize,
     pub total_count: usize,
     pub background: bool,
+    #[serde(default)]
+    pub inventory: Vec<DeviceInventoryItem>,
+    #[serde(default)]
+    pub inventory_updated_at: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +96,10 @@ pub struct PublicDevice {
     pub total_count: usize,
     pub background: bool,
     pub online: bool,
+    #[serde(default)]
+    pub inventory: Vec<DeviceInventoryItem>,
+    #[serde(default)]
+    pub inventory_updated_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -304,6 +345,8 @@ impl MirrorState {
             synced_count: 0,
             total_count: library_count,
             background: false,
+            inventory: Vec::new(),
+            inventory_updated_at: None,
         };
         self.devices.insert(0, dev.clone());
         self.pair_failed_attempts = 0;
@@ -335,6 +378,7 @@ impl MirrorState {
         synced_count: usize,
         total_count: usize,
         background: bool,
+        inventory: Option<Vec<DeviceInventoryItem>>,
     ) -> bool {
         let now = now_secs();
         for d in &mut self.devices {
@@ -343,6 +387,16 @@ impl MirrorState {
                 d.total_count = total_count;
                 d.background = background;
                 d.last_seen_at = now;
+                if let Some(items) = inventory {
+                    let mut clean: Vec<DeviceInventoryItem> = items
+                        .into_iter()
+                        .filter(|item| is_safe_video_id(&item.video_id))
+                        .take(MAX_DEVICE_INVENTORY_ITEMS)
+                        .collect();
+                    clean.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+                    d.inventory = clean;
+                    d.inventory_updated_at = Some(now);
+                }
                 let _ = self.persist();
                 return true;
             }
@@ -384,6 +438,8 @@ impl MirrorState {
                 },
                 background: d.background,
                 online: now.saturating_sub(d.last_seen_at) <= 60,
+                inventory: d.inventory.clone(),
+                inventory_updated_at: d.inventory_updated_at,
             })
             .collect();
         ServerSnapshot {

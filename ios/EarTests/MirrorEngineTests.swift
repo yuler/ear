@@ -35,8 +35,11 @@ final class TransferTrace: @unchecked Sendable {
 private actor MockMirrorAPI: MirrorAPIClientProtocol {
     var shouldReturnUnpaired = false
     var catalogItems: [RemoteCatalogItem] = []
+    var captionUpdates: [RemoteCaptionUpdate] = []
     var mediaByVideoId: [String: Data] = [:]
     var captionsByVideoId: [String: Data] = [:]
+    var secondaryCaptionsByVideoId: [String: Data] = [:]
+    var lastReportedItems: [DeviceInventoryItem]? = nil
     var postersByVideoId: [String: Data] = [:]
     var thumbnailsByUrl: [String: Data] = [:]
     let trace: TransferTrace
@@ -66,8 +69,11 @@ private actor MockMirrorAPI: MirrorAPIClientProtocol {
     func failPoster(for videoId: String) { posterFailures.insert(videoId) }
 
     func setCatalog(_ items: [RemoteCatalogItem]) { catalogItems = items }
+    func setCaptionUpdates(_ updates: [RemoteCaptionUpdate]) { captionUpdates = updates }
     func setMedia(_ data: Data, for videoId: String) { mediaByVideoId[videoId] = data }
     func setCaptions(_ data: Data, for videoId: String) { captionsByVideoId[videoId] = data }
+    func setSecondaryCaptions(_ data: Data, for videoId: String) { secondaryCaptionsByVideoId[videoId] = data }
+    func getLastReportedItems() -> [DeviceInventoryItem]? { lastReportedItems }
     func setPoster(_ data: Data, for videoId: String) { postersByVideoId[videoId] = data }
     func setThumbnail(_ data: Data, for url: String) { thumbnailsByUrl[url] = data }
     func setUnpaired(_ value: Bool) { shouldReturnUnpaired = value }
@@ -86,7 +92,13 @@ private actor MockMirrorAPI: MirrorAPIClientProtocol {
 
     func fetchLibrary(mac: PairedMac, token: String) async throws -> CatalogResponse {
         if shouldReturnUnpaired { throw MirrorAPIError.unpaired }
-        return CatalogResponse(serverId: mac.id, serverName: mac.name, shortName: mac.shortName, items: catalogItems)
+        return CatalogResponse(
+            serverId: mac.id,
+            serverName: mac.name,
+            shortName: mac.shortName,
+            items: catalogItems,
+            captionUpdates: captionUpdates
+        )
     }
 
     func fetchMediaRange(
@@ -110,6 +122,10 @@ private actor MockMirrorAPI: MirrorAPIClientProtocol {
         captionsByVideoId[videoId]
     }
 
+    func fetchSecondaryCaptions(mac: PairedMac, token: String, videoId: String) async throws -> Data? {
+        secondaryCaptionsByVideoId[videoId]
+    }
+
     func fetchPoster(mac: PairedMac, token: String, videoId: String) async throws -> Data? {
         trace.addPoster(videoId)
         if posterFailures.contains(videoId) {
@@ -127,7 +143,16 @@ private actor MockMirrorAPI: MirrorAPIClientProtocol {
         thumbnailsByUrl[urlString]
     }
 
-    func reportStatus(mac: PairedMac, token: String, syncedCount: Int, totalCount: Int, background: Bool) async {}
+    func reportStatus(
+        mac: PairedMac,
+        token: String,
+        syncedCount: Int,
+        totalCount: Int,
+        background: Bool,
+        items: [DeviceInventoryItem]?
+    ) async {
+        lastReportedItems = items
+    }
     func unpair(mac: PairedMac, token: String) async {}
 }
 
@@ -604,6 +629,74 @@ final class MirrorEngineTests: XCTestCase {
         XCTAssertEqual(engine.localItems["v2"]?.state, .ready)
         XCTAssertEqual(trace.posterCount("v1"), 1)
         XCTAssertEqual(trace.posterCount("v2"), 1)
+    }
+
+    func testDeltaSyncPullsStagedCaptionsForReadyVideoAndReportsInventory() async throws {
+        let trace = TransferTrace()
+        let api = MockMirrorAPI(trace: trace)
+        let files = DiskMirrorFileStore(rootURL: tempRoot)
+        let payload = Data("already-on-ios-video".utf8)
+        _ = try await files.appendMediaChunk(videoId: "iosOnly1234", ext: "mp4", data: payload, expectedOffset: 0)
+        let finalFile = try await files.finalizeMedia(
+            videoId: "iosOnly1234",
+            title: "Old iOS Video",
+            ext: "mp4",
+            expectedSha256: sha256Hex(payload)
+        )
+        let existing = LocalItemRecord(
+            videoId: "iosOnly1234",
+            state: .ready,
+            title: "Old iOS Video",
+            sizeBytes: Int64(payload.count),
+            contentSha256: sha256Hex(payload),
+            downloadedBytes: Int64(payload.count),
+            hasCaptions: false,
+            hasSecondaryCaptions: false,
+            localFileName: finalFile,
+            updatedAt: 100
+        )
+        await files.saveLocalItem(existing)
+        await files.saveState(PersistedMobileData(localItems: ["iosOnly1234": existing]))
+
+        let primaryData = Data(#"{"videoId":"iosOnly1234","cues":[{"start":0,"end":1,"text":"Hello"}]}"#.utf8)
+        let secondaryData = Data(#"{"videoId":"iosOnly1234","cues":[{"start":0,"end":1,"text":"你好"}]}"#.utf8)
+        await api.setCaptions(primaryData, for: "iosOnly1234")
+        await api.setSecondaryCaptions(secondaryData, for: "iosOnly1234")
+        await api.setCaptionUpdates([
+            RemoteCaptionUpdate(
+                videoId: "iosOnly1234",
+                subtitleLabel: "English",
+                subtitleIsAuto: false,
+                secondarySubtitleLabel: "简体中文 · CC",
+                secondarySubtitleIsAuto: true,
+                hasCaptions: true,
+                hasSecondaryCaptions: true,
+                captionsSha256: sha256Hex(primaryData),
+                secondaryCaptionsSha256: sha256Hex(secondaryData),
+                updatedAt: 200
+            )
+        ])
+
+        let engine = makeEngine(api: api, files: files)
+        await engine.hydrate()
+        _ = try await engine.pairWith(host: "192.168.1.50", port: 32783, code: "1234", deviceName: "Test iPhone")
+
+        XCTAssertEqual(trace.mediaCount("iosOnly1234"), 0)
+        let updated = engine.localItems["iosOnly1234"]
+        XCTAssertEqual(updated?.hasCaptions, true)
+        XCTAssertEqual(updated?.hasSecondaryCaptions, true)
+        XCTAssertEqual(updated?.captionsSha256, sha256Hex(primaryData))
+        XCTAssertEqual(updated?.secondaryCaptionsSha256, sha256Hex(secondaryData))
+        XCTAssertNotNil(updated?.captionsFileName)
+        XCTAssertNotNil(updated?.secondaryCaptionsFileName)
+
+        let reported = await api.getLastReportedItems()
+        XCTAssertEqual(reported?.count, 1)
+        XCTAssertEqual(reported?.first?.videoId, "iosOnly1234")
+        XCTAssertEqual(reported?.first?.hasCaptions, true)
+        XCTAssertEqual(reported?.first?.hasSecondaryCaptions, true)
+        XCTAssertEqual(reported?.first?.captionsSha256, sha256Hex(primaryData))
+        XCTAssertEqual(reported?.first?.secondaryCaptionsSha256, sha256Hex(secondaryData))
     }
 }
 

@@ -45,6 +45,27 @@ export function posterFile(videoId: string): string {
   return join(entryDir(videoId), "poster.jpg");
 }
 
+/** Staged captions root for iOS-only videos (not in Mac local library): `<resolvedDataDir>/mirror-captions`. */
+export function stagedCaptionsRoot(): string {
+  return join(resolveDataDir(), "mirror-captions");
+}
+
+export function stagedCaptionsDir(videoId: string): string {
+  return join(stagedCaptionsRoot(), videoId);
+}
+
+export function stagedCaptionsFile(videoId: string): string {
+  return join(stagedCaptionsDir(videoId), "captions.json");
+}
+
+export function stagedSecondaryCaptionsFile(videoId: string): string {
+  return join(stagedCaptionsDir(videoId), "captions.secondary.json");
+}
+
+export function stagedCaptionsMetaFile(videoId: string): string {
+  return join(stagedCaptionsDir(videoId), "meta.json");
+}
+
 /** Local video under the media root, named by video id. */
 export function videoFile(
   videoId: string,
