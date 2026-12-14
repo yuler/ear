@@ -10,20 +10,26 @@ export interface GitHubReleaseItem {
 
 const GITHUB_RELEASES_API = "https://api.github.com/repos/yuler/ear/releases?per_page=30";
 
-/** Strip leading release version prefix like `v0.0.25 — ` or `0.0.25 - `. */
+const STANDALONE_VERSION_RE = /^#{0,6}\s*v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\s*$/i;
+const LEADING_VERSION_PREFIX_RE = /^#{0,6}\s*v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\s*[—–\-:]\s*/i;
+
+/** Strip leading release version prefix like `v0.0.25 — ` or standalone version tags like `v0.0.119`. */
 export function stripVersionPrefix(text: string): string {
-  return text.trim().replace(/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\s*[—–\-:]\s*/, "").trim();
+  const trimmed = text.trim();
+  if (STANDALONE_VERSION_RE.test(trimmed)) return "";
+  return trimmed.replace(LEADING_VERSION_PREFIX_RE, "").trim();
 }
 
-/** Check whether a line is template noise, footer metadata, or a broken printf placeholder. */
+/** Check whether a line is template noise, footer metadata, standalone version, or a broken printf placeholder. */
 function isIgnoredReleaseLine(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return true;
   if (/^#{1,6}\s*what'?s\s+changed$/i.test(trimmed)) return true;
   if (/^-{3,}$/.test(trimmed)) return true;
-  if (/^[-*]\s*\*\*(commit|author)\*\*\s*:/i.test(trimmed)) return true;
+  if (/^(?:[-*•]\s*)?\*\*(commit|author|updated\s+scopes)\*\*\s*:/i.test(trimmed)) return true;
   const unformatted = trimmed.replace(/[*_`]/g, "").trim();
   if (unformatted === "%s" || unformatted === "") return true;
+  if (STANDALONE_VERSION_RE.test(unformatted)) return true;
   return false;
 }
 
@@ -42,11 +48,14 @@ export function extractReleaseHighlights(release: GitHubReleaseItem): string[] {
   const seen = new Set<string>();
 
   const pushUnique = (raw: string) => {
-    const cleaned = raw
-      .trim()
-      .replace(/^[-*•]\s+/, "")
-      .replace(/^\*\*(.+)\*\*$/, "$1")
-      .trim();
+    if (isIgnoredReleaseLine(raw)) return;
+    const cleaned = stripVersionPrefix(
+      raw
+        .trim()
+        .replace(/^[-*•]\s+/, "")
+        .replace(/^\*\*(.+)\*\*$/, "$1")
+        .trim(),
+    );
     if (!cleaned || isIgnoredReleaseLine(cleaned)) return;
     const key = normalizeForDedup(cleaned);
     if (!key || seen.has(key)) return;
@@ -61,7 +70,6 @@ export function extractReleaseHighlights(release: GitHubReleaseItem): string[] {
 
   if (release.body) {
     for (const line of release.body.split(/\r?\n/)) {
-      if (isIgnoredReleaseLine(line)) continue;
       pushUnique(line);
     }
   }

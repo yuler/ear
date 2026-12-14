@@ -8,15 +8,18 @@ import {
   type GitHubReleaseItem,
 } from "./updaterNotes";
 
-test("stripVersionPrefix removes leading semver tags and separators", () => {
+test("stripVersionPrefix removes leading semver tags, separators, and standalone version titles", () => {
   expect(stripVersionPrefix("v0.0.25 — 🐛 [macos] Fix sidebar")).toBe(
     "🐛 [macos] Fix sidebar",
   );
   expect(stripVersionPrefix("0.1.0 - Add feature")).toBe("Add feature");
+  expect(stripVersionPrefix("v0.0.119")).toBe("");
+  expect(stripVersionPrefix("## v0.0.119")).toBe("");
+  expect(stripVersionPrefix("0.0.119-beta.1")).toBe("");
   expect(stripVersionPrefix("Plain title")).toBe("Plain title");
 });
 
-test("extractReleaseHighlights ignores template headings, commit/author footers, and broken %s placeholders", () => {
+test("extractReleaseHighlights ignores standalone version names, Updated Scopes, commit/author footers, and broken %s placeholders", () => {
   const rel: GitHubReleaseItem = {
     tag_name: "v0.0.25",
     name: "v0.0.25 — 🐛 [macos] Fix sidebar traffic-light overlap and add macOS app icon (#21)",
@@ -25,6 +28,16 @@ test("extractReleaseHighlights ignores template headings, commit/author footers,
 
   expect(extractReleaseHighlights(rel)).toEqual([
     "🐛 [macos] Fix sidebar traffic-light overlap and add macOS app icon (#21)",
+  ]);
+
+  const currentFormatRel: GitHubReleaseItem = {
+    tag_name: "v0.0.119",
+    name: "v0.0.119",
+    body: "### What's Changed\n**🔧 [mise] Add prototypes task and helper script (#150)**\n\n---\n- **Updated Scopes**: desktop\n- **Commit**: [`dca7c78`](https://github.com/yuler/ear/commit/dca7c78)\n- **Author**: Yu Le\n",
+  };
+
+  expect(extractReleaseHighlights(currentFormatRel)).toEqual([
+    "🔧 [mise] Add prototypes task and helper script (#150)",
   ]);
 });
 
