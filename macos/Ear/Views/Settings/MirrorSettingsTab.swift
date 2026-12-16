@@ -29,7 +29,6 @@ struct MirrorSettingsTab: View {
                         isOn: Binding(
                             get: { mirrorService.isRunning || mirrorService.isStarting },
                             set: { enabled in
-                                settings.mirrorEnabled = enabled
                                 if enabled {
                                     mirrorService.start()
                                 } else {

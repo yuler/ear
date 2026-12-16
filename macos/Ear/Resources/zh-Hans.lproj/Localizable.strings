@@ -90,6 +90,7 @@
 "settings.appearance.light" = "浅色";
 "settings.general.language" = "界面语言";
 "settings.language.system" = "跟随系统";
+"settings.language.restart" = "重新打开 Ear 后生效。";
 "settings.general.clipboard" = "自动检测剪贴板中的 YouTube 链接";
 "settings.general.quality" = "默认下载清晰度";
 "settings.general.download_folder" = "下载目录";

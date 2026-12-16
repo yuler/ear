@@ -46,6 +46,9 @@ struct SettingsView: View {
                 Text("简体中文").tag(AppLanguage.zhHans)
                 Text("English").tag(AppLanguage.en)
             }
+            Text(String(localized: "settings.language.restart"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             Toggle(String(localized: "settings.general.clipboard"), isOn: $settings.clipboardAutoDetect)
 

@@ -84,7 +84,10 @@ public final class AppSettings {
     }
 
     public var language: AppLanguage {
-        didSet { defaults.set(language.rawValue, forKey: Keys.language) }
+        didSet {
+            defaults.set(language.rawValue, forKey: Keys.language)
+            Self.applyLanguage(language, defaults: defaults)
+        }
     }
 
     public var subtitleBlockerEnabled: Bool {
@@ -144,6 +147,7 @@ public final class AppSettings {
         self.language = AppLanguage(
             rawValue: defaults.string(forKey: Keys.language) ?? ""
         ) ?? .system
+        Self.applyLanguage(language, defaults: defaults)
         self.subtitleBlockerEnabled = defaults.bool(forKey: Keys.subtitleBlockerEnabled)
         if let rectData = defaults.data(forKey: Keys.subtitleBlockerDefaultRect),
            let decoded = try? JSONDecoder().decode(SubtitleBlockerRect.self, from: rectData) {
@@ -191,5 +195,16 @@ public final class AppSettings {
 
     public func effectiveDownloadFolder(paths: DataPaths) -> URL {
         paths.mediaRoot(downloadFolder: downloadFolder.isEmpty ? nil : downloadFolder)
+    }
+
+    /// Persist the in-app language choice for the next launch.
+    /// `String(localized:)` follows `AppleLanguages`, which macOS reads at launch.
+    static func applyLanguage(_ language: AppLanguage, defaults: UserDefaults) {
+        switch language {
+        case .system:
+            defaults.removeObject(forKey: "AppleLanguages")
+        case .zhHans, .en:
+            defaults.set([language.rawValue], forKey: "AppleLanguages")
+        }
     }
 }

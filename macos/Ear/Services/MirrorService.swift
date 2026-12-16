@@ -193,7 +193,8 @@ public final class MirrorService {
                     let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { continue }
                     await MainActor.run { [weak self] in
-                        if let self, !self.isRunning {
+                        guard let self, self.activeProcess === process else { return }
+                        if !self.isRunning {
                             self.errorMessage = trimmed
                         }
                     }
@@ -210,6 +211,8 @@ public final class MirrorService {
 
             await MainActor.run { [weak self] in
                 guard let self else { return }
+                // A previous serve process can exit after a new one has started.
+                guard self.activeProcess === process || self.activeProcess == nil else { return }
                 if self.activeProcess === process {
                     self.activeProcess = nil
                     self.stdinHandle = nil

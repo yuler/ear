@@ -90,6 +90,7 @@
 "settings.appearance.light" = "Light";
 "settings.general.language" = "Language";
 "settings.language.system" = "System Default";
+"settings.language.restart" = "Takes effect after restarting Ear.";
 "settings.general.clipboard" = "Auto-detect YouTube links in clipboard";
 "settings.general.quality" = "Default Download Quality";
 "settings.general.download_folder" = "Download Folder";
