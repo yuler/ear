@@ -55,6 +55,12 @@ public final class AppSettings {
         static let clipboardAutoDetect = "ear.clipboardAutoDetect"
         static let appearance = "ear.appearance"
         static let language = "ear.language"
+        static let subtitleBlockerEnabled = "ear.subtitleBlockerEnabled"
+        static let subtitleBlockerDefaultRect = "ear.subtitleBlockerDefaultRect"
+        static let subtitleBlockerRectsByVideo = "ear.subtitleBlockerRectsByVideo"
+        static let showBilingualSubtitles = "ear.showBilingualSubtitles"
+        static let sentenceLengthPreset = "ear.sentenceLengthPreset"
+        static let showSubtitlesPanel = "ear.showSubtitlesPanel"
     }
 
     private let defaults: UserDefaults
@@ -79,6 +85,38 @@ public final class AppSettings {
         didSet { defaults.set(language.rawValue, forKey: Keys.language) }
     }
 
+    public var subtitleBlockerEnabled: Bool {
+        didSet { defaults.set(subtitleBlockerEnabled, forKey: Keys.subtitleBlockerEnabled) }
+    }
+
+    public var subtitleBlockerDefaultRect: SubtitleBlockerRect {
+        didSet {
+            if let data = try? JSONEncoder().encode(subtitleBlockerDefaultRect) {
+                defaults.set(data, forKey: Keys.subtitleBlockerDefaultRect)
+            }
+        }
+    }
+
+    public var subtitleBlockerRectsByVideo: [String: SubtitleBlockerRect] {
+        didSet {
+            if let data = try? JSONEncoder().encode(subtitleBlockerRectsByVideo) {
+                defaults.set(data, forKey: Keys.subtitleBlockerRectsByVideo)
+            }
+        }
+    }
+
+    public var showBilingualSubtitles: Bool {
+        didSet { defaults.set(showBilingualSubtitles, forKey: Keys.showBilingualSubtitles) }
+    }
+
+    public var sentenceLengthPreset: SentenceLengthPreset {
+        didSet { defaults.set(sentenceLengthPreset.rawValue, forKey: Keys.sentenceLengthPreset) }
+    }
+
+    public var showSubtitlesPanel: Bool {
+        didSet { defaults.set(showSubtitlesPanel, forKey: Keys.showSubtitlesPanel) }
+    }
+
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.downloadFolder = defaults.string(forKey: Keys.downloadFolder) ?? ""
@@ -96,6 +134,47 @@ public final class AppSettings {
         self.language = AppLanguage(
             rawValue: defaults.string(forKey: Keys.language) ?? ""
         ) ?? .system
+        self.subtitleBlockerEnabled = defaults.bool(forKey: Keys.subtitleBlockerEnabled)
+        if let rectData = defaults.data(forKey: Keys.subtitleBlockerDefaultRect),
+           let decoded = try? JSONDecoder().decode(SubtitleBlockerRect.self, from: rectData) {
+            self.subtitleBlockerDefaultRect = SubtitleBlockerMath.clamped(decoded)
+        } else {
+            self.subtitleBlockerDefaultRect = .defaultRect
+        }
+        if let mapData = defaults.data(forKey: Keys.subtitleBlockerRectsByVideo),
+           let decoded = try? JSONDecoder().decode([String: SubtitleBlockerRect].self, from: mapData) {
+            self.subtitleBlockerRectsByVideo = decoded
+        } else {
+            self.subtitleBlockerRectsByVideo = [:]
+        }
+        if defaults.object(forKey: Keys.showBilingualSubtitles) == nil {
+            self.showBilingualSubtitles = true
+        } else {
+            self.showBilingualSubtitles = defaults.bool(forKey: Keys.showBilingualSubtitles)
+        }
+        self.sentenceLengthPreset = SentenceLengthPreset(
+            rawValue: defaults.string(forKey: Keys.sentenceLengthPreset) ?? ""
+        ) ?? .short
+        if defaults.object(forKey: Keys.showSubtitlesPanel) == nil {
+            self.showSubtitlesPanel = true
+        } else {
+            self.showSubtitlesPanel = defaults.bool(forKey: Keys.showSubtitlesPanel)
+        }
+    }
+
+    public func blockerRect(for videoId: String) -> SubtitleBlockerRect {
+        subtitleBlockerRectsByVideo[videoId] ?? subtitleBlockerDefaultRect
+    }
+
+    public func setBlockerRect(_ rect: SubtitleBlockerRect, for videoId: String) {
+        let clamped = SubtitleBlockerMath.clamped(rect)
+        subtitleBlockerRectsByVideo[videoId] = clamped
+        subtitleBlockerDefaultRect = clamped
+    }
+
+    public func resetBlockerRect(for videoId: String) {
+        subtitleBlockerRectsByVideo.removeValue(forKey: videoId)
+        subtitleBlockerDefaultRect = .defaultRect
     }
 
     public func effectiveDownloadFolder(paths: DataPaths) -> URL {

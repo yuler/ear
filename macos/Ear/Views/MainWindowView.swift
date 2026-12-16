@@ -85,15 +85,18 @@ struct MainWindowView: View {
     @ViewBuilder
     private var detailContent: some View {
         if let entry = openedEntry {
-            VideoDetailPlaceholderView(
+            VideoDetailView(
                 entry: entry,
                 posterURL: libraryStore.resolvedPosterURL(for: entry),
                 mediaURL: libraryStore.resolvedMediaURL(
                     for: entry,
                     downloadFolder: settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
                 ),
+                paths: libraryStore.paths,
+                settings: settings,
                 onBack: { openedEntry = nil }
             )
+            .navigationTitle(entry.title)
         } else {
             switch sidebarSelection {
             case .library:
