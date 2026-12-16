@@ -2,62 +2,66 @@ import SwiftUI
 
 @main
 struct EarApp: App {
-    @State private var lastOpenedURL: URL?
+    @State private var settings: AppSettings
+    @State private var libraryStore: LibraryStore
+    @State private var downloadManager: DownloadManager
+    @State private var clipboardWatcher: ClipboardWatcher
+    @State private var showImportSheet = false
+    @State private var pendingImportURL = ""
+
+    init() {
+        let paths = DataPaths.current()
+        let appSettings = AppSettings()
+        let store = LibraryStore(paths: paths)
+        let downloader = DownloadManager(paths: paths, libraryStore: store, settings: appSettings)
+        let watcher = ClipboardWatcher()
+
+        self._settings = State(initialValue: appSettings)
+        self._libraryStore = State(initialValue: store)
+        self._downloadManager = State(initialValue: downloader)
+        self._clipboardWatcher = State(initialValue: watcher)
+    }
 
     var body: some Scene {
         WindowGroup {
-            ShellRootView(lastOpenedURL: lastOpenedURL)
-                .frame(minWidth: 720, minHeight: 480)
-                .onOpenURL { url in
-                    lastOpenedURL = url
-                }
-        }
-        .defaultSize(width: 1080, height: 720)
-    }
-}
-
-private struct ShellRootView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let lastOpenedURL: URL?
-
-    private let paths = DataPaths.current()
-    private let cliPath = EarCLIRunner.locateBinary()?.path
-
-    var body: some View {
-        let theme = EarTheme(colorScheme: colorScheme)
-
-        VStack(spacing: 16) {
-            Image(systemName: "ear.badge.waveform")
-                .font(.system(size: 44, weight: .medium))
-                .foregroundStyle(theme.brand)
-
-            Text(String(localized: "shell.title"))
-                .font(.title2.weight(.semibold))
-
-            Text(String(localized: "shell.subtitle"))
-                .foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: 8) {
-                LabeledContent(String(localized: "shell.data_dir"), value: paths.libraryRoot.path)
-                LabeledContent(
-                    String(localized: "shell.cli_binary"),
-                    value: cliPath ?? String(localized: "shell.cli_missing")
-                )
-                if let lastOpenedURL {
-                    LabeledContent("URL", value: lastOpenedURL.absoluteString)
-                }
-            }
-            .font(.callout.monospaced())
-            .padding(14)
-            .background(theme.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(theme.line, lineWidth: 1)
+            MainWindowView(
+                libraryStore: libraryStore,
+                downloadManager: downloadManager,
+                clipboardWatcher: clipboardWatcher,
+                settings: settings,
+                showImportSheet: $showImportSheet,
+                pendingImportURL: $pendingImportURL
             )
-            .frame(maxWidth: 640)
+            .preferredColorScheme(settings.appearance.colorScheme)
+            .frame(minWidth: 820, minHeight: 540)
+            .onOpenURL { url in
+                handleIncomingURL(url)
+            }
         }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.groupedGround)
+        .defaultSize(width: 1120, height: 740)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button(String(localized: "action.add_url")) {
+                    pendingImportURL = ""
+                    showImportSheet = true
+                }
+                .keyboardShortcut("n", modifiers: .command)
+
+                Button(String(localized: "action.refresh")) {
+                    libraryStore.reload()
+                }
+                .keyboardShortcut("r", modifiers: .command)
+            }
+        }
+    }
+
+    private func handleIncomingURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "ear" else { return }
+        if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let target = components.queryItems?.first(where: { $0.name == "url" || $0.name == "v" })?.value,
+           !target.isEmpty {
+            pendingImportURL = target
+            showImportSheet = true
+        }
     }
 }
