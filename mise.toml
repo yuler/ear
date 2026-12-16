@@ -53,6 +53,27 @@ run = "open ios/Ear.xcodeproj"
 description = "Run native iOS unit tests on an available iPhone Simulator"
 run = "bash scripts/ios-test.sh"
 
+[tasks."macos:gen"]
+description = "Generate macos/Ear.xcodeproj from macos/project.yml with the resolved version"
+run = "bash scripts/macos-xcodegen.sh"
+
+[tasks."macos:open"]
+description = "Generate macos/Ear.xcodeproj and open it in Xcode"
+depends = ["macos:gen"]
+run = "open macos/Ear.xcodeproj"
+
+[tasks."macos:build"]
+description = "Build native macOS Ear app (Debug)"
+run = "bash scripts/macos-build.sh"
+
+[tasks."macos:run"]
+description = "Build and launch native macOS Ear app (Debug)"
+run = "bash scripts/macos-run.sh"
+
+[tasks."macos:test"]
+description = "Run native macOS unit tests (EarTests)"
+run = "bash scripts/macos-test.sh"
+
 [tasks."ios:testflight:check"]
 description = "Check TestFlight tooling (asc, gh), .env secrets, and ASC_APP_ID"
 run = "bash scripts/setup-testflight.sh check"

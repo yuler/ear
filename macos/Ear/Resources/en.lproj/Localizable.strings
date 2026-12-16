@@ -1,0 +1,6 @@
+"app.name" = "Ear";
+"shell.title" = "Ear for macOS";
+"shell.subtitle" = "Native SwiftUI scaffold ready.";
+"shell.data_dir" = "Data Directory";
+"shell.cli_binary" = "Ear CLI";
+"shell.cli_missing" = "Not found";

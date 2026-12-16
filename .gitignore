@@ -12,6 +12,8 @@ package-lock.json
 keys/*.secret
 ios/Ear.xcodeproj/
 ios/Signing.xcconfig
+macos/Ear.xcodeproj/
+macos/Signing.xcconfig
 extension/dist/
 
 TODOS.md
