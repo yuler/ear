@@ -213,10 +213,13 @@ public final class DownloadManager {
                 libraryStore.reload()
                 tasks.removeValue(forKey: videoId)
             } else if var current = tasks[videoId], current.stage != .error {
-                libraryStore.reload()
-                current.stage = .done
-                current.percent = 100
-                tasks.removeValue(forKey: videoId)
+                let message = "Download finished without a completion event."
+                current.stage = .error
+                current.errorMessage = message
+                current.speedBps = 0
+                current.etaSeconds = nil
+                tasks[videoId] = current
+                lastError = message
             }
         } catch {
             if cancelledIds.contains(videoId) || error is CancellationError {
