@@ -61,6 +61,8 @@ public final class AppSettings {
         static let showBilingualSubtitles = "ear.showBilingualSubtitles"
         static let sentenceLengthPreset = "ear.sentenceLengthPreset"
         static let showSubtitlesPanel = "ear.showSubtitlesPanel"
+        static let mirrorEnabled = "ear.mirrorEnabled"
+        static let defaultSecondarySubtitleLang = "ear.defaultSecondarySubtitleLang"
     }
 
     private let defaults: UserDefaults
@@ -117,6 +119,14 @@ public final class AppSettings {
         didSet { defaults.set(showSubtitlesPanel, forKey: Keys.showSubtitlesPanel) }
     }
 
+    public var mirrorEnabled: Bool {
+        didSet { defaults.set(mirrorEnabled, forKey: Keys.mirrorEnabled) }
+    }
+
+    public var defaultSecondarySubtitleLang: String {
+        didSet { defaults.set(defaultSecondarySubtitleLang, forKey: Keys.defaultSecondarySubtitleLang) }
+    }
+
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.downloadFolder = defaults.string(forKey: Keys.downloadFolder) ?? ""
@@ -160,6 +170,8 @@ public final class AppSettings {
         } else {
             self.showSubtitlesPanel = defaults.bool(forKey: Keys.showSubtitlesPanel)
         }
+        self.mirrorEnabled = defaults.bool(forKey: Keys.mirrorEnabled)
+        self.defaultSecondarySubtitleLang = defaults.string(forKey: Keys.defaultSecondarySubtitleLang) ?? "zh-Hans"
     }
 
     public func blockerRect(for videoId: String) -> SubtitleBlockerRect {

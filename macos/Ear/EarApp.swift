@@ -1,25 +1,37 @@
+import AppKit
 import SwiftUI
 
 @main
 struct EarApp: App {
+    @State private var paths: DataPaths
     @State private var settings: AppSettings
     @State private var libraryStore: LibraryStore
     @State private var downloadManager: DownloadManager
     @State private var clipboardWatcher: ClipboardWatcher
+    @State private var discoverService: DiscoverService
+    @State private var mirrorService: MirrorService
+    @State private var diagnosticsService: CLIDiagnosticsService
     @State private var showImportSheet = false
     @State private var pendingImportURL = ""
 
     init() {
-        let paths = DataPaths.current()
+        let resolvedPaths = DataPaths.current()
         let appSettings = AppSettings()
-        let store = LibraryStore(paths: paths)
-        let downloader = DownloadManager(paths: paths, libraryStore: store, settings: appSettings)
+        let store = LibraryStore(paths: resolvedPaths)
+        let downloader = DownloadManager(paths: resolvedPaths, libraryStore: store, settings: appSettings)
         let watcher = ClipboardWatcher()
+        let discover = DiscoverService()
+        let mirror = MirrorService(paths: resolvedPaths)
+        let diagnostics = CLIDiagnosticsService()
 
+        self._paths = State(initialValue: resolvedPaths)
         self._settings = State(initialValue: appSettings)
         self._libraryStore = State(initialValue: store)
         self._downloadManager = State(initialValue: downloader)
         self._clipboardWatcher = State(initialValue: watcher)
+        self._discoverService = State(initialValue: discover)
+        self._mirrorService = State(initialValue: mirror)
+        self._diagnosticsService = State(initialValue: diagnostics)
     }
 
     var body: some Scene {
@@ -28,12 +40,21 @@ struct EarApp: App {
                 libraryStore: libraryStore,
                 downloadManager: downloadManager,
                 clipboardWatcher: clipboardWatcher,
+                discoverService: discoverService,
                 settings: settings,
                 showImportSheet: $showImportSheet,
                 pendingImportURL: $pendingImportURL
             )
             .preferredColorScheme(settings.appearance.colorScheme)
             .frame(minWidth: 820, minHeight: 540)
+            .onAppear {
+                if settings.mirrorEnabled && !mirrorService.isRunning && !mirrorService.isStarting {
+                    mirrorService.start()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                mirrorService.stop()
+            }
             .onOpenURL { url in
                 handleIncomingURL(url)
             }
@@ -52,6 +73,16 @@ struct EarApp: App {
                 }
                 .keyboardShortcut("r", modifiers: .command)
             }
+        }
+
+        Settings {
+            SettingsView(
+                settings: settings,
+                paths: paths,
+                mirrorService: mirrorService,
+                diagnosticsService: diagnosticsService
+            )
+            .preferredColorScheme(settings.appearance.colorScheme)
         }
     }
 

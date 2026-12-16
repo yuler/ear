@@ -3,6 +3,7 @@ import SwiftUI
 
 public enum SidebarDestination: Hashable {
     case library
+    case discover
     case downloads
 }
 
@@ -10,6 +11,7 @@ struct MainWindowView: View {
     let libraryStore: LibraryStore
     let downloadManager: DownloadManager
     let clipboardWatcher: ClipboardWatcher
+    let discoverService: DiscoverService
     let settings: AppSettings
 
     @Binding var showImportSheet: Bool
@@ -27,6 +29,9 @@ struct MainWindowView: View {
                 Label(String(localized: "sidebar.library"), systemImage: "books.vertical")
                     .badge(libraryStore.entries.count)
                     .tag(SidebarDestination.library)
+
+                Label(String(localized: "sidebar.discover"), systemImage: "sparkles")
+                    .tag(SidebarDestination.discover)
 
                 Label(String(localized: "sidebar.downloads"), systemImage: "arrow.down.circle")
                     .badge(downloadManager.sortedTasks.count)
@@ -120,6 +125,16 @@ struct MainWindowView: View {
                     }
                 )
                 .navigationTitle(String(localized: "sidebar.library"))
+
+            case .discover:
+                DiscoverView(
+                    discoverService: discoverService,
+                    libraryStore: libraryStore,
+                    downloadManager: downloadManager,
+                    searchText: searchText,
+                    onOpenEntry: { openedEntry = $0 }
+                )
+                .navigationTitle(String(localized: "sidebar.discover"))
 
             case .downloads:
                 downloadsOnlyView
