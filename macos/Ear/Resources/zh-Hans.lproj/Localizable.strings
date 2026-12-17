@@ -125,3 +125,15 @@
 "settings.updates.auto_check" = "自动检查更新";
 "settings.updates.current_version" = "当前版本";
 "settings.updates.unavailable" = "自动更新仅在正式签名发布版本中启用。";
+
+"cast.title" = "投屏到电视";
+"cast.rescan" = "重新扫描";
+"cast.casting_to" = "正在投屏到 %@";
+"cast.stop" = "退出投屏";
+"cast.switch_device" = "切换设备";
+"cast.dlna_section" = "智能电视 (DLNA)";
+"cast.no_dlna_devices" = "暂未发现 DLNA 电视";
+"cast.manual_ip_placeholder" = "输入电视 IP（如 192.168.50.104）";
+"cast.connect" = "连接";
+"cast.airplay_title" = "隔空播放 (AirPlay)";
+"cast.airplay_subtitle" = "适用于 Apple TV 及 AirPlay 2 电视";

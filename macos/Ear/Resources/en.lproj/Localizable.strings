@@ -125,3 +125,15 @@
 "settings.updates.auto_check" = "Automatically check for updates";
 "settings.updates.current_version" = "Version";
 "settings.updates.unavailable" = "Automatic updates are only enabled in signed release builds.";
+
+"cast.title" = "Cast to TV";
+"cast.rescan" = "Rescan";
+"cast.casting_to" = "Casting to %@";
+"cast.stop" = "Exit Cast";
+"cast.switch_device" = "Switch Device";
+"cast.dlna_section" = "Smart TV (DLNA)";
+"cast.no_dlna_devices" = "No DLNA TV found yet";
+"cast.manual_ip_placeholder" = "TV IP (e.g. 192.168.50.104)";
+"cast.connect" = "Connect";
+"cast.airplay_title" = "Apple AirPlay";
+"cast.airplay_subtitle" = "Apple TV & AirPlay 2 TVs";
