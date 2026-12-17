@@ -1,4 +1,4 @@
-name: "release:ios"
+name: "TestFlight"
 
 on:
   push:
