@@ -191,6 +191,17 @@ async function syncLatestRelease() {
       versionEl.hidden = false;
     }
     state.assets = pickAssets(release);
+    // Per-product releases: extension zips live on the rolling extension-latest
+    // release, or on the legacy monolithic v* latest release before the first
+    // extension-v* release. Prefer extension-latest when it exists.
+    if (listRes.status === "fulfilled" && Array.isArray(listRes.value)) {
+      const ext = listRes.value.find((r) => r && !r.draft && r.tag_name === "extension-latest");
+      if (ext) {
+        const extAssets = pickAssets(ext);
+        if (extAssets.extChrome) state.assets.extChrome = extAssets.extChrome;
+        if (extAssets.extFirefox) state.assets.extFirefox = extAssets.extFirefox;
+      }
+    }
     const map = {
       mac: "dl-mac-link",
       windows: "dl-win-link",

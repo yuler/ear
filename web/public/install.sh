@@ -25,6 +25,7 @@ DESKTOP_ONLY=0
 CLI_ONLY=0
 UNINSTALL=0
 PURGE=0
+CLI_LEGACY_ASSET=0
 TMPDIR_EAR=""
 
 info() { printf '==> %s\n' "$*"; }
@@ -264,7 +265,11 @@ uninstall() {
 }
 
 install_cli_only() {
-  asset="Ear-cli-${platform}-${arch_name}.tar.gz"
+  if [ "${CLI_LEGACY_ASSET:-0}" -eq 1 ]; then
+    asset="Ear-cli-${VERSION}-${platform}-${arch_name}.tar.gz"
+  else
+    asset="Ear-cli-${platform}-${arch_name}.tar.gz"
+  fi
   need_cmd tar
   download_asset "$BASE_URL" "$asset"
   mkdir -p "${TMPDIR_EAR}/extract" "$INSTALL_DIR"
@@ -311,9 +316,21 @@ main() {
       VERSION="$(strip_tag_prefix "$TAG")"
       BASE_URL="${RELEASES_URL}/download/${TAG}"
       info "Installing Ear CLI ${VERSION}..."
-    else
+    elif curl -fsSL -o /dev/null "${RELEASES_URL}/download/cli-latest/checksums.txt" 2>/dev/null; then
       BASE_URL="${RELEASES_URL}/download/cli-latest"
       info "Installing latest Ear CLI..."
+    else
+      # Transition: before the first cli-v* release, cli-latest does not exist yet.
+      # Fall back to the legacy monolithic v* release, whose CLI assets are versioned.
+      TAG="$(resolve_desktop_tag)"
+      case "$TAG" in
+        v[0-9]*) ;;
+        *) err "cli-latest is not available yet; see ${RELEASES_URL}" ;;
+      esac
+      VERSION="$(strip_tag_prefix "$TAG")"
+      BASE_URL="${RELEASES_URL}/download/${TAG}"
+      CLI_LEGACY_ASSET=1
+      info "Installing Ear CLI ${VERSION} (legacy ${TAG})..."
     fi
     install_cli_only
     return 0

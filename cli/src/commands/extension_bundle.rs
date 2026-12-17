@@ -74,11 +74,58 @@ pub fn resolve_extension_target(version_tag: Option<&str>) -> Result<ExtensionRe
         });
     }
     let repo = github_repo();
-    let version = resolve_latest_extension_version(&repo)?;
-    Ok(ExtensionReleaseTarget {
-        download_tag: EXTENSION_LATEST_TAG.to_string(),
-        version_label: format!("extension-v{version}"),
-    })
+    match resolve_latest_extension_version(&repo) {
+        Ok(version) => Ok(ExtensionReleaseTarget {
+            download_tag: EXTENSION_LATEST_TAG.to_string(),
+            version_label: format!("extension-v{version}"),
+        }),
+        // Transition: before the first extension-v* release, extension-latest does not
+        // exist yet. Fall back to the legacy monolithic v* release, which shipped the
+        // extension zips (and checksums.txt) alongside Desktop.
+        Err(latest_err) => match resolve_legacy_extension_tag(&repo) {
+            Ok(tag) => Ok(ExtensionReleaseTarget {
+                download_tag: tag.clone(),
+                version_label: tag,
+            }),
+            Err(_) => Err(latest_err),
+        },
+    }
+}
+
+/// Legacy monolithic release tags look like `vX.Y.Z` (not `desktop-v*`, `macos-v*`, ...).
+pub fn is_legacy_release_tag(tag: &str) -> bool {
+    tag.strip_prefix('v')
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|c| c.is_ascii_digit())
+}
+
+fn parse_latest_tag_from_json(body: &str) -> Result<String, String> {
+    let val: Value =
+        serde_json::from_str(body).map_err(|e| format!("Invalid GitHub release response: {e}"))?;
+    val.get("tag_name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| "Could not find tag_name in GitHub latest release".to_string())
+}
+
+fn resolve_legacy_extension_tag(repo: &str) -> Result<String, String> {
+    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let out = Command::new("curl")
+        .args(["-fsSL", "-H", "Accept: application/vnd.github+json", &url])
+        .output()
+        .map_err(|e| format!("Failed to run curl: {e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("Failed to query latest release for {repo}: {}", stderr.trim()));
+    }
+    let tag = parse_latest_tag_from_json(&String::from_utf8_lossy(&out.stdout))?;
+    if is_legacy_release_tag(&tag) {
+        Ok(tag)
+    } else {
+        Err(format!("Latest release {tag} is not a legacy release with extension assets"))
+    }
 }
 
 fn github_repo() -> String {
@@ -390,6 +437,19 @@ mod tests {
             "extension-v0.4.2"
         );
         assert_eq!(normalize_explicit_extension_tag("v0.4.2"), "v0.4.2");
+    }
+
+    #[test]
+    fn legacy_release_tag_detection() {
+        assert!(is_legacy_release_tag("v0.0.124"));
+        assert!(!is_legacy_release_tag("desktop-v0.1.0"));
+        assert!(!is_legacy_release_tag("macos-v0.0.1"));
+        assert!(!is_legacy_release_tag("extension-latest"));
+        assert!(!is_legacy_release_tag("v"));
+        assert_eq!(
+            parse_latest_tag_from_json(r#"{"tag_name": "v0.0.124"}"#).unwrap(),
+            "v0.0.124"
+        );
     }
 
     fn temp_root(label: &str) -> PathBuf {

@@ -128,3 +128,64 @@ test('syncLatestRelease keeps fallback macOS Native link and version when releas
   );
   assert.match(elements.get('hero-cta-links').innerHTML, /macOS Native · v0\.0\.1/);
 });
+
+test('syncLatestRelease points extension download links at extension-latest when it exists', async () => {
+  const { ctx, elements } = loadMain({
+    fetchImpl: async (url) => {
+      if (url.endsWith('/releases/latest')) {
+        return {
+          ok: true,
+          json: async () => ({
+            tag_name: 'desktop-v0.1.0',
+            assets: [
+              { name: 'Ear-0.1.0-linux-x86_64.tar.gz', browser_download_url: 'https://example.com/desktop-linux.tar.gz' },
+            ],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ([
+          { tag_name: 'desktop-v0.1.0', draft: false, assets: [] },
+          {
+            tag_name: 'extension-latest',
+            draft: false,
+            assets: [
+              { name: 'ear-extension-chrome.zip', browser_download_url: 'https://example.com/ext-chrome.zip' },
+              { name: 'ear-extension-firefox.zip', browser_download_url: 'https://example.com/ext-firefox.zip' },
+            ],
+          },
+        ]),
+      };
+    },
+  });
+
+  await ctx.syncLatestRelease();
+
+  assert.equal(elements.get('dl-linux-link').href, 'https://example.com/desktop-linux.tar.gz');
+  assert.equal(elements.get('dl-ext-chrome-link').href, 'https://example.com/ext-chrome.zip');
+  assert.equal(elements.get('dl-ext-firefox-link').href, 'https://example.com/ext-firefox.zip');
+});
+
+test('syncLatestRelease keeps legacy latest extension links before extension-latest exists', async () => {
+  const { ctx, elements } = loadMain({
+    fetchImpl: async (url) => {
+      if (url.endsWith('/releases/latest')) {
+        return {
+          ok: true,
+          json: async () => ({
+            tag_name: 'v0.0.124',
+            assets: [
+              { name: 'ear-extension-chrome.zip', browser_download_url: 'https://example.com/legacy-chrome.zip' },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ([{ tag_name: 'v0.0.124', draft: false, assets: [] }]) };
+    },
+  });
+
+  await ctx.syncLatestRelease();
+
+  assert.equal(elements.get('dl-ext-chrome-link').href, 'https://example.com/legacy-chrome.zip');
+});
