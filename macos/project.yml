@@ -1,0 +1,53 @@
+name: Ear
+options:
+  bundleIdPrefix: dev.yuler
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  developmentLanguage: zh-Hans
+  knownRegions:
+    - zh-Hans
+    - en
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Automatic
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    COMBINE_HIDPI_IMAGES: YES
+targets:
+  Ear:
+    type: application
+    platform: macOS
+    sources:
+      - path: Ear
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.yuler.ear
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      INFOPLIST_FILE: Ear/Info.plist
+      GENERATE_INFOPLIST_FILE: NO
+      MARKETING_VERSION: "${APP_VERSION}"
+      CURRENT_PROJECT_VERSION: "${APP_BUILD}"
+      ENABLE_APP_SANDBOX: NO
+      ENABLE_HARDENED_RUNTIME: YES
+  EarTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: EarTests
+    dependencies:
+      - target: Ear
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.yuler.ear.tests
+      GENERATE_INFOPLIST_FILE: YES
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
+schemes:
+  Ear:
+    build:
+      targets:
+        Ear: all
+    test:
+      targets:
+        - EarTests

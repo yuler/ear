@@ -1,0 +1,6 @@
+"app.name" = "Ear";
+"shell.title" = "Ear macOS 原生版";
+"shell.subtitle" = "SwiftUI 工程脚手架已就绪。";
+"shell.data_dir" = "数据目录";
+"shell.cli_binary" = "Ear CLI";
+"shell.cli_missing" = "未找到";

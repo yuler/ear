@@ -20,6 +20,7 @@ jobs:
       cli: ${{ steps.filter.outputs.cli }}
       desktop: ${{ steps.filter.outputs.desktop }}
       ios: ${{ steps.filter.outputs.ios }}
+      macos: ${{ steps.filter.outputs.macos }}
       web: ${{ steps.filter.outputs.web }}
       extension: ${{ steps.filter.outputs.extension }}
     steps:
@@ -50,6 +51,11 @@ jobs:
               - 'scripts/resolve-version.sh'
               - '.github/workflows/ci.yml'
               - '.github/workflows/ios-testflight.yml'
+            macos:
+              - 'macos/**'
+              - 'scripts/macos-*.sh'
+              - 'scripts/resolve-version.sh'
+              - '.github/workflows/ci.yml'
             web:
               - 'web/**'
               - '.github/workflows/ci.yml'
@@ -146,6 +152,42 @@ jobs:
         if: always()
         run: xcrun simctl shutdown all >/dev/null 2>&1 || true
 
+  macos:
+    name: macOS (Native SwiftUI)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.macos == 'true'
+    runs-on: ${{ vars.CI_USE_SELF_HOSTED_MAC == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","macOS","ARM64","ear"]') || 'macos-latest' }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch tags
+        run: git fetch --tags --force
+
+      - name: Install XcodeGen
+        shell: bash
+        run: |
+          set -euo pipefail
+          if xcodegen --version >/dev/null 2>&1; then
+            echo "Using preinstalled xcodegen: $(command -v xcodegen)"
+            exit 0
+          fi
+          XCODEGEN_VERSION="2.48.0"
+          CACHE_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/xcodegen/$XCODEGEN_VERSION"
+          if [[ ! -x "$CACHE_DIR/xcodegen/bin/xcodegen" ]]; then
+            mkdir -p "$CACHE_DIR"
+            curl -fsSL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/xcodegen.zip" \
+              "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+            unzip -qo "$RUNNER_TEMP/xcodegen.zip" -d "$CACHE_DIR"
+          fi
+          echo "$CACHE_DIR/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Run macOS Unit Tests
+        run: bash scripts/macos-test.sh
+
   web:
     name: Web (Landing)
     needs: detect-changes
@@ -189,7 +231,7 @@ jobs:
 
   ci-status:
     name: Check & Test
-    needs: [detect-changes, cli, desktop, ios, web, extension]
+    needs: [detect-changes, cli, desktop, ios, macos, web, extension]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -208,6 +250,7 @@ jobs:
           CLI_RES="${{ needs.cli.result }}"
           DESKTOP_RES="${{ needs.desktop.result }}"
           IOS_RES="${{ needs.ios.result }}"
+          MACOS_RES="${{ needs.macos.result }}"
           WEB_RES="${{ needs.web.result }}"
           EXT_RES="${{ needs.extension.result }}"
 
@@ -220,12 +263,13 @@ jobs:
           echo "CLI result: $CLI_RES"
           echo "Desktop result: $DESKTOP_RES"
           echo "iOS result: $IOS_RES"
+          echo "macOS result: $MACOS_RES"
           echo "Web result: $WEB_RES"
           echo "Extension result: $EXT_RES"
 
           # success / skipped are OK. failure, cancelled, and abandoned
           # (queued job never got a runner) must fail the gate.
-          for res in "$CLI_RES" "$DESKTOP_RES" "$IOS_RES" "$WEB_RES" "$EXT_RES"; do
+          for res in "$CLI_RES" "$DESKTOP_RES" "$IOS_RES" "$MACOS_RES" "$WEB_RES" "$EXT_RES"; do
             if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
               echo "Error: One or more parallel CI jobs did not succeed (result=$res)." >&2
               exit 1
