@@ -4,7 +4,7 @@ import XCTest
 final class UpdaterControllerTests: XCTestCase {
     func testConfigurationDisablesUpdaterDuringTests() {
         let config = UpdaterConfiguration(
-            feedURL: "https://github.com/yuler/ear/releases/download/macos-appcast/appcast.xml",
+            feedURL: "https://ear.yuler.dev/releases/macos/appcast.xml",
             publicEDKey: "dGVzdC1wdWJsaWMta2V5",
             isRunningTests: true
         )
@@ -13,21 +13,21 @@ final class UpdaterControllerTests: XCTestCase {
 
     func testConfigurationDisablesUpdaterWhenPublicKeyMissingOrUnexpanded() {
         let emptyKey = UpdaterConfiguration(
-            feedURL: "https://github.com/yuler/ear/releases/download/macos-appcast/appcast.xml",
+            feedURL: "https://ear.yuler.dev/releases/macos/appcast.xml",
             publicEDKey: "   ",
             isRunningTests: false
         )
         XCTAssertFalse(emptyKey.shouldStartUpdater)
 
         let unexpandedKey = UpdaterConfiguration(
-            feedURL: "https://github.com/yuler/ear/releases/download/macos-appcast/appcast.xml",
+            feedURL: "https://ear.yuler.dev/releases/macos/appcast.xml",
             publicEDKey: "$(SPARKLE_PUBLIC_ED_KEY)",
             isRunningTests: false
         )
         XCTAssertFalse(unexpandedKey.shouldStartUpdater)
 
         let nilKey = UpdaterConfiguration(
-            feedURL: "https://github.com/yuler/ear/releases/download/macos-appcast/appcast.xml",
+            feedURL: "https://ear.yuler.dev/releases/macos/appcast.xml",
             publicEDKey: nil,
             isRunningTests: false
         )
@@ -52,7 +52,7 @@ final class UpdaterControllerTests: XCTestCase {
 
     func testConfigurationEnablesUpdaterWhenValidOutsideTests() {
         let config = UpdaterConfiguration(
-            feedURL: "https://github.com/yuler/ear/releases/download/macos-appcast/appcast.xml",
+            feedURL: "https://ear.yuler.dev/releases/macos/appcast.xml",
             publicEDKey: "dGVzdC1wdWJsaWMta2V5",
             isRunningTests: false
         )
@@ -63,7 +63,7 @@ final class UpdaterControllerTests: XCTestCase {
         let feedURL = Self.hostAppBundle.object(forInfoDictionaryKey: "SUFeedURL") as? String
         XCTAssertEqual(
             feedURL,
-            "https://github.com/yuler/ear/releases/download/macos-appcast/appcast.xml"
+            "https://ear.yuler.dev/releases/macos/appcast.xml"
         )
     }
 
