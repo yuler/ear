@@ -304,4 +304,23 @@ final class PlayerGestureMathTests: XCTestCase {
         XCTAssertEqual(maxFeedback.scale, FullscreenEscapeMath.minVisualEdgeScale, accuracy: 0.001)
         XCTAssertEqual(maxFeedback.offsetX, FullscreenEscapeMath.maxVisualEdgeOffsetX, accuracy: 0.001)
     }
+
+    func testPinchEnterFullscreenMathAndFeedback() {
+        XCTAssertFalse(FullscreenEscapeMath.shouldEnterFullscreenForPinch(scale: 1.0))
+        XCTAssertFalse(FullscreenEscapeMath.shouldEnterFullscreenForPinch(scale: 1.17))
+        XCTAssertFalse(FullscreenEscapeMath.shouldEnterFullscreenForPinch(scale: .nan))
+        XCTAssertTrue(FullscreenEscapeMath.shouldEnterFullscreenForPinch(scale: FullscreenEscapeMath.pinchEnterScaleThreshold))
+        XCTAssertTrue(FullscreenEscapeMath.shouldEnterFullscreenForPinch(scale: 1.4))
+
+        XCTAssertEqual(FullscreenEscapeMath.visualEnterScale(forPinchScale: 0.8), 1.0, accuracy: 0.001)
+        XCTAssertEqual(FullscreenEscapeMath.visualEnterScale(forPinchScale: 1.0), 1.0, accuracy: 0.001)
+        let mid = FullscreenEscapeMath.visualEnterScale(forPinchScale: 1.09)
+        XCTAssertGreaterThan(mid, 1.0)
+        XCTAssertLessThan(mid, FullscreenEscapeMath.maxVisualPinchEnterScale)
+        XCTAssertEqual(
+            FullscreenEscapeMath.visualEnterScale(forPinchScale: 1.5),
+            FullscreenEscapeMath.maxVisualPinchEnterScale,
+            accuracy: 0.001
+        )
+    }
 }

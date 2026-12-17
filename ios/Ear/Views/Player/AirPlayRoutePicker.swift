@@ -2,66 +2,65 @@ import AVKit
 import SwiftUI
 import UIKit
 
-/// Native iOS AirPlay route picker styled to match Ear's bottom control bar buttons.
+/// Native iOS AirPlay route picker with delegate callback so Ear can re-enable
+/// `allowsExternalPlayback` right before the system route sheet opens.
 struct AirPlayRoutePickerButton: UIViewRepresentable {
     let brandColor: Color
     let active: Bool
     var isInteractive: Bool = true
+    var onWillBeginPresentingRoutes: (() -> Void)? = nil
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onWillBeginPresentingRoutes: onWillBeginPresentingRoutes)
+    }
 
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.prioritizesVideoDevices = true
-        picker.tintColor = UIColor.white.withAlphaComponent(0.92)
+        picker.tintColor = active ? UIColor(brandColor) : UIColor.label
         picker.activeTintColor = UIColor(brandColor)
         picker.isUserInteractionEnabled = isInteractive
+        picker.delegate = context.coordinator
         return picker
     }
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
-        uiView.tintColor = active ? UIColor(brandColor) : UIColor.white.withAlphaComponent(0.92)
+        context.coordinator.onWillBeginPresentingRoutes = onWillBeginPresentingRoutes
+        uiView.tintColor = active ? UIColor(brandColor) : UIColor.label
         uiView.activeTintColor = UIColor(brandColor)
         if uiView.isUserInteractionEnabled != isInteractive {
             uiView.isUserInteractionEnabled = isInteractive
         }
     }
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        var onWillBeginPresentingRoutes: (() -> Void)?
+
+        init(onWillBeginPresentingRoutes: (() -> Void)?) {
+            self.onWillBeginPresentingRoutes = onWillBeginPresentingRoutes
+        }
+
+        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            onWillBeginPresentingRoutes?()
+        }
+    }
 }
 
-/// Replaces the inline video stage while AirPlay is streaming to an external TV.
+/// Blurred thumbnail backdrop shown behind remote-control chrome while casting via AirPlay or DLNA.
+/// Uses `Color.black.overlay(...)` so `scaledToFill()` never expands the parent `ZStack` width.
 struct AirPlayStageCard: View {
     let thumbURL: URL?
     let remoteThumbnailURL: String?
-    let deviceName: String?
-    let brandColor: Color
-    let copy: AppCopy
 
     var body: some View {
-        ZStack {
-            backdrop
-                .overlay(Color.black.opacity(0.62))
-
-            VStack(spacing: 10) {
-                Image(systemName: "airplayvideo")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(brandColor)
-
-                Text(copy.airplayingTo(deviceName ?? "AirPlay"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-
-                AirPlayRoutePickerButton(brandColor: brandColor, active: true)
-                    .frame(width: 40, height: 34)
-                    .background(.white.opacity(0.14), in: Capsule())
+        Color.black
+            .overlay {
+                backdrop
+                    .blur(radius: 20)
+                    .scaleEffect(1.12)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 18)
-            .background(.ultraThinMaterial.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(.white.opacity(0.16), lineWidth: 1)
-            )
-        }
+            .overlay(Color.black.opacity(0.62))
+            .clipped()
     }
 
     @ViewBuilder
@@ -70,18 +69,12 @@ struct AirPlayStageCard: View {
             Image(uiImage: uiImage)
                 .resizable()
                 .scaledToFill()
-                .blur(radius: 18)
-                .scaleEffect(1.12)
-                .clipped()
         } else if let raw = remoteThumbnailURL, let remote = URL(string: raw), !raw.isEmpty {
             AsyncImage(url: remote) { phase in
                 if case .success(let image) = phase {
                     image
                         .resizable()
                         .scaledToFill()
-                        .blur(radius: 18)
-                        .scaleEffect(1.12)
-                        .clipped()
                 } else {
                     Color.black
                 }
@@ -89,5 +82,58 @@ struct AirPlayStageCard: View {
         } else {
             Color.black
         }
+    }
+}
+
+/// Compact floating status pill positioned above center transport controls while casting,
+/// giving the user a clear device indicator and a 1-tap exit button without overlapping controls.
+struct CastingStatusBanner: View {
+    let deviceName: String?
+    let isDLNA: Bool
+    let brandColor: Color
+    let copy: AppCopy
+    let onSwitchDevice: () -> Void
+    let onStopCasting: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: onSwitchDevice) {
+                HStack(spacing: 6) {
+                    Image(systemName: isDLNA ? "tv" : "airplayvideo")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(brandColor)
+
+                    Text(copy.castingTo(deviceName ?? "TV"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+            }
+            .buttonStyle(.plain)
+
+            Rectangle()
+                .fill(.white.opacity(0.22))
+                .frame(width: 1, height: 14)
+
+            Button(action: onStopCasting) {
+                Text(copy.stopCasting)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.18), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(copy.stopCasting)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 7)
+        .background(.ultraThinMaterial, in: Capsule())
+        .background(Color.black.opacity(0.42), in: Capsule())
+        .overlay(
+            Capsule().stroke(.white.opacity(0.18), lineWidth: 0.75)
+        )
+        .environment(\.colorScheme, .dark)
     }
 }

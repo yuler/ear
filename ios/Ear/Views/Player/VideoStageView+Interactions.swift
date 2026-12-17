@@ -54,6 +54,11 @@ extension VideoStageView {
         if isBoosted2x {
             onSetSpeedBoost(false)
         }
+        if isExternalPlaybackActive {
+            hideTask?.cancel()
+            controlsVisible = true
+            return
+        }
         let wasVisible = controlsVisible
         if wasVisible {
             hideTask?.cancel()
@@ -121,7 +126,7 @@ extension VideoStageView {
 
     func bumpAutoHide() {
         controlsVisible = true
-        if isPlaying && !isScrubbing && !isMoreMenuOpen {
+        if isPlaying && !isScrubbing && !isMoreMenuOpen && !isExternalPlaybackActive {
             scheduleAutoHide()
         } else {
             hideTask?.cancel()
@@ -130,12 +135,12 @@ extension VideoStageView {
 
     func scheduleAutoHide() {
         hideTask?.cancel()
-        guard !isScrubbing && !isMoreMenuOpen else { return }
+        guard !isScrubbing && !isMoreMenuOpen && !isExternalPlaybackActive else { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(isFullscreen ? 3.0 : 2.6))
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                if isPlaying && !isScrubbing && !isMoreMenuOpen {
+                if isPlaying && !isScrubbing && !isMoreMenuOpen && !isExternalPlaybackActive {
                     controlsVisible = false
                 }
             }

@@ -1,8 +1,10 @@
 import AVFoundation
 import MediaPlayer
+import OSLog
 
 @MainActor
 public final class AudioSessionController {
+    private static let logger = Logger(subsystem: "dev.yuler.ear", category: "audio.session")
     public var onPlay: (() -> Void)?
     public var onPause: (() -> Void)?
     public var onTogglePlayPause: (() -> Void)?
@@ -15,8 +17,17 @@ public final class AudioSessionController {
 
     public func activate() {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .spokenAudio, options: [.allowAirPlay, .allowBluetoothA2DP])
-        try? session.setActive(true)
+        do {
+            // `.allowAirPlay` / `.allowBluetoothA2DP` are only valid for `.playAndRecord` and
+            // throw OSStatus -50 when passed with `.playback`. Use `.longFormVideo` for clean
+            // AirPlay 2 video routing.
+            try session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo, options: [])
+            try session.setActive(true)
+        } catch {
+            Self.logger.error("AVAudioSession activate failed: \(error.localizedDescription, privacy: .public)")
+            try? session.setCategory(.playback, mode: .default, options: [])
+            try? session.setActive(true)
+        }
         registerRemoteCommands()
     }
 

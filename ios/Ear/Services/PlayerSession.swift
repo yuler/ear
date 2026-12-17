@@ -10,6 +10,7 @@ final class PlayerSession {
     let player = AVPlayer()
     let audioController = AudioSessionController()
     let pipController = PlayerPiPController()
+    let dlnaController = DLNACastController()
     let playbackTime = PlaybackTimeState()
 
     private(set) var videoId: String?
@@ -17,15 +18,15 @@ final class PlayerSession {
     private(set) var thumbURL: URL?
     private(set) var mediaLoadFailed = false
 
-    private(set) var isPlaying = false
-    private(set) var isPlaybackEnded = false
+    var isPlaying = false
+    var isPlaybackEnded = false
     private(set) var isReadyForVideoPresentation = false
     private(set) var isMuted = false
     var isExternalPlaybackActive = false
     var externalPlaybackDeviceName: String?
     private(set) var rate: PlaybackRate = .x1_0
-    private(set) var isBoosted2x = false
-    private(set) var durationSec: Double = 0
+    var isBoosted2x = false
+    var durationSec: Double = 0
 
     var currentTimeSec: Double { playbackTime.currentTimeSec }
 
@@ -33,7 +34,7 @@ final class PlayerSession {
     private(set) var captionTrack: CaptionTrackInfo?
     private(set) var rawCues: [CaptionCue] = []
     private(set) var sentences: [Sentence] = []
-    private(set) var activeIndex: Int = 0
+    var activeIndex: Int = 0
     private(set) var canGoPrevSentence = false
     private(set) var canGoNextSentence = false
     private(set) var activeTokens: [String] = []
@@ -196,7 +197,7 @@ final class PlayerSession {
             isPlaybackEnded = false
             isReadyForVideoPresentation = true
             isPlaying = true
-            player.playImmediately(atRate: effectivePlaybackRate)
+            startLocalPlayback()
             updateNowPlaying()
         }
     }
@@ -264,7 +265,13 @@ final class PlayerSession {
             }
             if isPlaybackEnded { isPlaybackEnded = false }
             isPlaying = true
-            player.playImmediately(atRate: effectivePlaybackRate)
+            if dlnaController.isCasting {
+                Task { @MainActor [weak self] in
+                    await self?.dlnaController.play()
+                }
+            } else {
+                startLocalPlayback()
+            }
             updateNowPlaying()
         }
     }
@@ -279,14 +286,26 @@ final class PlayerSession {
             clipEndMs = nil
         }
         isPlaying = true
-        player.playImmediately(atRate: effectivePlaybackRate)
+        if dlnaController.isCasting {
+            Task { @MainActor [weak self] in
+                await self?.dlnaController.play()
+            }
+        } else {
+            startLocalPlayback()
+        }
         updateNowPlaying()
     }
 
     func pausePlayback(reachedEnd: Bool = false) {
         isBoosted2x = false
         isPlaying = false
-        player.pause()
+        if dlnaController.isCasting {
+            Task { @MainActor [weak self] in
+                await self?.dlnaController.pause()
+            }
+        } else {
+            player.pause()
+        }
         let nextEnded = CaptionPlayback.isPlaybackAtEnd(
             currentTimeSec: currentTimeSec,
             durationSec: durationSec,
@@ -331,14 +350,20 @@ final class PlayerSession {
 
     func seek(to seconds: Double) {
         let clamped = max(0, durationSec > 0 ? min(durationSec, seconds) : seconds)
-        let cm = CMTime(seconds: clamped, preferredTimescale: 600)
-        pendingSeekGeneration += 1
-        let seekGen = pendingSeekGeneration
-        isSeekInFlight = true
-        player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        if dlnaController.isCasting {
             Task { @MainActor [weak self] in
-                guard let self, self.pendingSeekGeneration == seekGen else { return }
-                self.isSeekInFlight = false
+                await self?.dlnaController.seek(to: clamped)
+            }
+        } else {
+            let cm = CMTime(seconds: clamped, preferredTimescale: 600)
+            pendingSeekGeneration += 1
+            let seekGen = pendingSeekGeneration
+            isSeekInFlight = true
+            player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.pendingSeekGeneration == seekGen else { return }
+                    self.isSeekInFlight = false
+                }
             }
         }
         activeIndex = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: clamped)
@@ -373,18 +398,25 @@ final class PlayerSession {
         clipEndMs = sentencePause ? sentence.endMs : nil
         let targetSec = Double(max(0, sentence.startMs)) / 1000.0
         refreshPlaybackTime(timeSec: targetSec)
-        let cm = CMTime(seconds: targetSec, preferredTimescale: 600)
-        pendingSeekGeneration += 1
-        let seekGen = pendingSeekGeneration
-        isSeekInFlight = true
         isPlaying = true
-        player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        if dlnaController.isCasting {
             Task { @MainActor [weak self] in
-                guard let self, self.pendingSeekGeneration == seekGen else { return }
-                self.isSeekInFlight = false
+                await self?.dlnaController.seek(to: targetSec)
+                await self?.dlnaController.play()
             }
+        } else {
+            let cm = CMTime(seconds: targetSec, preferredTimescale: 600)
+            pendingSeekGeneration += 1
+            let seekGen = pendingSeekGeneration
+            isSeekInFlight = true
+            player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.pendingSeekGeneration == seekGen else { return }
+                    self.isSeekInFlight = false
+                }
+            }
+            startLocalPlayback()
         }
-        player.playImmediately(atRate: effectivePlaybackRate)
         updateNowPlaying()
     }
 
@@ -434,7 +466,7 @@ final class PlayerSession {
         )
     }
 
-    private func refreshActiveTokens() {
+    func refreshActiveTokens() {
         let nextPrev = !sentences.isEmpty && activeIndex > 0
         let nextNext = !sentences.isEmpty && activeIndex < sentences.count - 1
         if canGoPrevSentence != nextPrev { canGoPrevSentence = nextPrev }
@@ -532,7 +564,7 @@ final class PlayerSession {
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] avPlayer, _ in
             let status = avPlayer.timeControlStatus
             Task { @MainActor [weak self] in
-                guard let self, self.mediaURL != nil else { return }
+                guard let self, self.mediaURL != nil, !self.dlnaController.isCasting else { return }
                 switch status {
                 case .playing:
                     if self.isPlaybackEnded {
@@ -581,7 +613,7 @@ final class PlayerSession {
         let interval = CMTime(seconds: 0.08, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
-                guard let self, !self.isSeekInFlight else { return }
+                guard let self, !self.isSeekInFlight, !self.dlnaController.isCasting else { return }
                 let sec = time.seconds.isFinite ? max(0, time.seconds) : 0
                 let eval = CaptionPlayback.evaluatePlaybackProgress(
                     currentTimeSec: sec,
@@ -632,6 +664,9 @@ final class PlayerSession {
     private func teardownActiveItem(deactivateAudio: Bool) {
         pendingSeekGeneration += 1
         isSeekInFlight = false
+        if dlnaController.isCasting {
+            dlnaController.stopImmediate()
+        }
         pipController.detach()
         player.pause()
         player.replaceCurrentItem(with: nil)

@@ -243,6 +243,17 @@ public struct AppCopy: Sendable {
     public var infoLocalFile: String { t("info_local_file") }
     public var airplay: String { t("airplay") }
     public func airplayingTo(_ device: String) -> String { f("airplaying_to", device) }
+    public func castingTo(_ device: String) -> String { f("casting_to", device) }
+    public var stopCasting: String { t("stop_casting") }
+    public var castTitle: String { t("cast_title") }
+    public var castDLNASection: String { t("cast_dlna_section") }
+    public var castDLNAFooter: String { t("cast_dlna_footer") }
+    public var castNoDLNADevices: String { t("cast_no_dlna_devices") }
+    public var castRescan: String { t("cast_rescan") }
+    public var castManualIPPlaceholder: String { t("cast_manual_ip_placeholder") }
+    public var castAddAndConnect: String { t("cast_add_and_connect") }
+    public var castAirPlayRowTitle: String { t("cast_airplay_row_title") }
+    public var castAirPlayRowSubtitle: String { t("cast_airplay_row_subtitle") }
     public var bilingualMode: String { t("bilingual_mode") }
     public var primaryOnlyMode: String { t("primary_only_mode") }
     public var toggleBilingual: String { t("toggle_bilingual") }

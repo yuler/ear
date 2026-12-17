@@ -98,6 +98,8 @@ public enum PlayerGestureMath {
 public enum FullscreenEscapeMath {
     public static let pinchExitScaleThreshold: CGFloat = 0.82
     public static let minVisualPinchScale: CGFloat = 0.86
+    public static let pinchEnterScaleThreshold: CGFloat = 1.18
+    public static let maxVisualPinchEnterScale: CGFloat = 1.08
     public static let minLeftEdgeWidth: CGFloat = 36
     public static let leadingSafeAreaExtraMargin: CGFloat = 24
     public static let maxVisualEdgeOffsetX: CGFloat = 28
@@ -117,12 +119,24 @@ public enum FullscreenEscapeMath {
         scale.isFinite && scale > 0 && scale <= pinchExitScaleThreshold
     }
 
+    public static func shouldEnterFullscreenForPinch(scale: CGFloat) -> Bool {
+        scale.isFinite && scale >= pinchEnterScaleThreshold
+    }
+
     /// Subtle damped scale while pinching inward in fullscreen (never enlarges above 1.0).
     public static func visualScale(forPinchScale rawScale: CGFloat) -> CGFloat {
         guard rawScale.isFinite, rawScale < 1.0 else { return 1.0 }
         let clamped = max(0.5, rawScale)
         let progress = min(1.0, max(0.0, (1.0 - clamped) / (1.0 - pinchExitScaleThreshold)))
         return 1.0 - (1.0 - minVisualPinchScale) * progress
+    }
+
+    /// Subtle damped scale while pinching outward inline (never shrinks below 1.0).
+    public static func visualEnterScale(forPinchScale rawScale: CGFloat) -> CGFloat {
+        guard rawScale.isFinite, rawScale > 1.0 else { return 1.0 }
+        let clamped = min(1.5, rawScale)
+        let progress = min(1.0, max(0.0, (clamped - 1.0) / (pinchEnterScaleThreshold - 1.0)))
+        return 1.0 + (maxVisualPinchEnterScale - 1.0) * progress
     }
 
     /// Subtle horizontal nudge and scale while swiping right from the left edge in fullscreen.
