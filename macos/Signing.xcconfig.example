@@ -2,3 +2,5 @@
 // Team ID: Xcode -> Settings -> Accounts -> [Apple ID] -> Team ID
 CODE_SIGN_STYLE = Automatic
 DEVELOPMENT_TEAM =
+// Optional: Sparkle 2 EdDSA public key (base64). Leave empty for local development builds.
+SPARKLE_PUBLIC_ED_KEY =

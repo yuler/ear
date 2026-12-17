@@ -53,5 +53,9 @@
 	<string>Ear uses the local network to mirror your downloaded videos and captions to Ear on iOS.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © Ear. All rights reserved.</string>
+	<key>SUFeedURL</key>
+	<string>https://github.com/yuler/ear/releases/download/macos-appcast/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SPARKLE_PUBLIC_ED_KEY)</string>
 </dict>
 </plist>

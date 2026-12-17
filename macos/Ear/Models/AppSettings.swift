@@ -144,10 +144,11 @@ public final class AppSettings {
         self.appearance = AppAppearance(
             rawValue: defaults.string(forKey: Keys.appearance) ?? ""
         ) ?? .dark
-        self.language = AppLanguage(
+        let initialLanguage = AppLanguage(
             rawValue: defaults.string(forKey: Keys.language) ?? ""
         ) ?? .system
-        Self.applyLanguage(language, defaults: defaults)
+        self.language = initialLanguage
+        Self.applyLanguage(initialLanguage, defaults: defaults)
         self.subtitleBlockerEnabled = defaults.bool(forKey: Keys.subtitleBlockerEnabled)
         if let rectData = defaults.data(forKey: Keys.subtitleBlockerDefaultRect),
            let decoded = try? JSONDecoder().decode(SubtitleBlockerRect.self, from: rectData) {

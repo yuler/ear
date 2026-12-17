@@ -11,6 +11,7 @@ struct EarApp: App {
     @State private var discoverService: DiscoverService
     @State private var mirrorService: MirrorService
     @State private var diagnosticsService: CLIDiagnosticsService
+    @State private var updaterController: UpdaterController
     @State private var showImportSheet = false
     @State private var pendingImportURL = ""
 
@@ -23,6 +24,7 @@ struct EarApp: App {
         let discover = DiscoverService()
         let mirror = MirrorService(paths: resolvedPaths)
         let diagnostics = CLIDiagnosticsService()
+        let updater = UpdaterController()
 
         self._paths = State(initialValue: resolvedPaths)
         self._settings = State(initialValue: appSettings)
@@ -32,6 +34,7 @@ struct EarApp: App {
         self._discoverService = State(initialValue: discover)
         self._mirrorService = State(initialValue: mirror)
         self._diagnosticsService = State(initialValue: diagnostics)
+        self._updaterController = State(initialValue: updater)
     }
 
     var body: some Scene {
@@ -61,6 +64,13 @@ struct EarApp: App {
         }
         .defaultSize(width: 1120, height: 740)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button(String(localized: "action.check_for_updates")) {
+                    updaterController.checkForUpdates()
+                }
+                .disabled(!updaterController.canCheckForUpdates)
+            }
+
             CommandGroup(replacing: .newItem) {
                 Button(String(localized: "action.add_url")) {
                     pendingImportURL = ""
@@ -80,7 +90,8 @@ struct EarApp: App {
                 settings: settings,
                 paths: paths,
                 mirrorService: mirrorService,
-                diagnosticsService: diagnosticsService
+                diagnosticsService: diagnosticsService,
+                updaterController: updaterController
             )
             .preferredColorScheme(settings.appearance.colorScheme)
         }

@@ -7,6 +7,7 @@ struct SettingsView: View {
     let paths: DataPaths
     let mirrorService: MirrorService
     let diagnosticsService: CLIDiagnosticsService
+    @Bindable var updaterController: UpdaterController
 
     var body: some View {
         TabView {
@@ -30,7 +31,7 @@ struct SettingsView: View {
                     Label(String(localized: "settings.tab.diagnostics"), systemImage: "stethoscope")
                 }
         }
-        .frame(width: 560, height: 420)
+        .frame(width: 560, height: 480)
     }
 
     private var generalTab: some View {
@@ -79,9 +80,43 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            Section(String(localized: "settings.updates.section")) {
+                Toggle(
+                    String(localized: "settings.updates.auto_check"),
+                    isOn: $updaterController.automaticallyChecksForUpdates
+                )
+                .disabled(!updaterController.isAvailable)
+
+                LabeledContent(String(localized: "settings.updates.current_version")) {
+                    HStack(spacing: 10) {
+                        Text(appVersionLabel)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+
+                        Button(String(localized: "action.check_for_updates")) {
+                            updaterController.checkForUpdates()
+                        }
+                        .controlSize(.small)
+                        .disabled(!updaterController.canCheckForUpdates)
+                    }
+                }
+
+                if !updaterController.isAvailable {
+                    Text(String(localized: "settings.updates.unavailable"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
         .formStyle(.grouped)
         .padding(8)
+    }
+
+    private var appVersionLabel: String {
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return "\(shortVersion) (\(buildNumber))"
     }
 
     private var subtitlesTab: some View {

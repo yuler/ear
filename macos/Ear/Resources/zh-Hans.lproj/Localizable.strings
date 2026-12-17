@@ -120,3 +120,8 @@
 "settings.diagnostics.install_cli" = "安装 ear CLI 到 PATH";
 "settings.diagnostics.reinstall_cli" = "重新安装 ear CLI 到 PATH";
 "settings.diagnostics.install_hint" = "安装命令";
+"action.check_for_updates" = "检查更新…";
+"settings.updates.section" = "软件更新";
+"settings.updates.auto_check" = "自动检查更新";
+"settings.updates.current_version" = "当前版本";
+"settings.updates.unavailable" = "自动更新仅在正式签名发布版本中启用。";
