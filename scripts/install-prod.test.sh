@@ -91,7 +91,7 @@ cat > "$MOCK_BIN/gh" << EOF
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ "\${1:-}" == "release" && "\${2:-}" == "view" ]]; then
-  echo "v0.0.99"
+  echo "desktop-v0.0.99"
   exit 0
 fi
 if [[ "\${1:-}" == "release" && "\${2:-}" == "download" ]]; then

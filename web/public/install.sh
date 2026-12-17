@@ -25,6 +25,7 @@ DESKTOP_ONLY=0
 CLI_ONLY=0
 UNINSTALL=0
 PURGE=0
+CLI_LEGACY_ASSET=0
 TMPDIR_EAR=""
 
 info() { printf '==> %s\n' "$*"; }
@@ -60,16 +61,30 @@ parse_args() {
   [ "$DESKTOP_ONLY" -eq 0 ] || [ "$UNINSTALL" -eq 0 ] || err "--desktop-only and --uninstall cannot be combined"
 }
 
-# Prints the version without leading "v".
-resolve_version() {
+# Strips known release tag prefixes (desktop-v, cli-v, v) from a tag/version string.
+strip_tag_prefix() {
+  raw="$1"
+  case "$raw" in
+    desktop-v*) printf '%s' "${raw#desktop-v}" ;;
+    cli-v*) printf '%s' "${raw#cli-v}" ;;
+    v*) printf '%s' "${raw#v}" ;;
+    *) printf '%s' "$raw" ;;
+  esac
+}
+
+# Resolves the Desktop release tag (e.g. desktop-v0.1.0 or legacy v0.0.124).
+resolve_desktop_tag() {
   if [ -n "${EAR_VERSION:-}" ]; then
-    printf '%s' "${EAR_VERSION#v}"
+    case "$EAR_VERSION" in
+      desktop-v* | v*) printf '%s' "$EAR_VERSION" ;;
+      *) printf 'desktop-v%s' "$EAR_VERSION" ;;
+    esac
     return 0
   fi
   location="$(curl -sI "${RELEASES_URL}/latest" | tr -d '\r' | awk 'tolower($1) == "location:" { print $2 }' | tail -n 1)"
   tag="${location##*/}"
   [ -n "$tag" ] && [ "$tag" != "latest" ] || err "could not resolve the latest release; set EAR_VERSION to pin one"
-  printf '%s' "${tag#v}"
+  printf '%s' "$tag"
 }
 
 verify_sha256() {
@@ -250,7 +265,11 @@ uninstall() {
 }
 
 install_cli_only() {
-  asset="Ear-cli-${VERSION}-${platform}-${arch_name}.tar.gz"
+  if [ "${CLI_LEGACY_ASSET:-0}" -eq 1 ]; then
+    asset="Ear-cli-${VERSION}-${platform}-${arch_name}.tar.gz"
+  else
+    asset="Ear-cli-${platform}-${arch_name}.tar.gz"
+  fi
   need_cmd tar
   download_asset "$BASE_URL" "$asset"
   mkdir -p "${TMPDIR_EAR}/extract" "$INSTALL_DIR"
@@ -288,14 +307,39 @@ main() {
   TMPDIR_EAR="$(mktemp -d)"
   trap cleanup EXIT INT TERM
 
-  VERSION="$(resolve_version)"
-  BASE_URL="${RELEASES_URL}/download/v${VERSION}"
-  info "Installing Ear ${VERSION}..."
-
   if [ "$CLI_ONLY" -eq 1 ]; then
+    if [ -n "${EAR_VERSION:-}" ]; then
+      case "$EAR_VERSION" in
+        cli-v* | v*) TAG="$EAR_VERSION" ;;
+        *) TAG="cli-v${EAR_VERSION}" ;;
+      esac
+      VERSION="$(strip_tag_prefix "$TAG")"
+      BASE_URL="${RELEASES_URL}/download/${TAG}"
+      info "Installing Ear CLI ${VERSION}..."
+    elif curl -fsSL -o /dev/null "${RELEASES_URL}/download/cli-latest/checksums.txt" 2>/dev/null; then
+      BASE_URL="${RELEASES_URL}/download/cli-latest"
+      info "Installing latest Ear CLI..."
+    else
+      # Transition: before the first cli-v* release, cli-latest does not exist yet.
+      # Fall back to the legacy monolithic v* release, whose CLI assets are versioned.
+      TAG="$(resolve_desktop_tag)"
+      case "$TAG" in
+        v[0-9]*) ;;
+        *) err "cli-latest is not available yet; see ${RELEASES_URL}" ;;
+      esac
+      VERSION="$(strip_tag_prefix "$TAG")"
+      BASE_URL="${RELEASES_URL}/download/${TAG}"
+      CLI_LEGACY_ASSET=1
+      info "Installing Ear CLI ${VERSION} (legacy ${TAG})..."
+    fi
     install_cli_only
     return 0
   fi
+
+  TAG="$(resolve_desktop_tag)"
+  VERSION="$(strip_tag_prefix "$TAG")"
+  BASE_URL="${RELEASES_URL}/download/${TAG}"
+  info "Installing Ear ${VERSION}..."
 
   case "$platform" in
     macos) install_macos ;;

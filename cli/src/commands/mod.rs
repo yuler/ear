@@ -1,5 +1,6 @@
 pub mod captions;
 pub mod cast;
+pub mod checksum;
 pub mod completion;
 pub mod discover;
 pub mod doctor;
@@ -15,3 +16,4 @@ pub mod parse;
 pub mod probe;
 pub mod serve;
 pub mod storage;
+pub mod upgrade;

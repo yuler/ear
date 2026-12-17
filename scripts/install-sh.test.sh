@@ -45,11 +45,11 @@ printf '#!/bin/sh\n' > "$STAGE/mac/Ear.app/Contents/MacOS/Ear"; chmod +x "$STAGE
 write_fake_ear "$STAGE/mac/Ear.app/Contents/Helpers/ear"
 (cd "$STAGE/mac" && zip -qr -y "$ASSETS/Ear-$VER-macos-aarch64.zip" Ear.app)
 
-# CLI-only fixtures
+# CLI-only fixtures (fixed unversioned asset names in cli-latest / cli-v*)
 for t in linux-x86_64 macos-aarch64; do
   mkdir -p "$STAGE/cli-$t"
   write_fake_ear "$STAGE/cli-$t/ear"
-  tar -czf "$ASSETS/Ear-cli-$VER-$t.tar.gz" -C "$STAGE/cli-$t" ear
+  tar -czf "$ASSETS/Ear-cli-$t.tar.gz" -C "$STAGE/cli-$t" ear
 done
 
 good_checksums() {
@@ -71,8 +71,9 @@ while [ \$# -gt 0 ]; do
   shift
 done
 echo "\$url" >> "$TMP_ROOT/curl.log"
+if [ "\${MOCK_NO_CLI_LATEST:-0}" = 1 ]; then case "\$url" in *releases/download/cli-latest/*) exit 22 ;; esac; fi
 if [ "\$head" = 1 ]; then
-  printf 'HTTP/2 302\r\nlocation: https://github.com/yuler/ear/releases/tag/v$VER\r\n\r\n'
+  printf "HTTP/2 302\r\nlocation: https://github.com/yuler/ear/releases/tag/\${MOCK_LATEST_TAG:-desktop-v$VER}\r\n\r\n"
   exit 0
 fi
 src="$ASSETS/\$(basename "\$url")"
@@ -122,7 +123,7 @@ grep -qx "Exec=$APP/Ear" "$DESK" || fail "desktop Exec"
 grep -qx "Icon=$APP/ear.png" "$DESK" || fail "desktop Icon"
 grep -q "^Categories=AudioVideo;" "$DESK" || fail "desktop Categories"
 test "$(readlink "$HOME_DIR/.local/bin/ear")" = "$APP/ear" || fail "cli link"
-grep -q "releases/download/v$VER/checksums.txt" "$TMP_ROOT/curl.log" || fail "checksums downloaded"
+grep -q "releases/download/desktop-v$VER/checksums.txt" "$TMP_ROOT/curl.log" || fail "checksums downloaded"
 grep -q "releases/latest" "$TMP_ROOT/curl.log" || fail "latest resolved via redirect"
 
 # 2. Idempotent re-run over same HOME
@@ -182,19 +183,37 @@ expect_fail "freebsd" "unsupported platform"
 run_install MINGW64_NT x86_64
 expect_fail "windows" "install.ps1"
 
-# 9. --cli-only: real file, mode 755, overwrites a link, no Desktop; checksum verified
+# 9. --cli-only: real file, mode 755, overwrites a link, no Desktop; downloads from cli-latest
 run_install Linux x86_64
 run_install Linux x86_64 --cli-only
 [[ "$RC" -eq 0 ]] || fail "cli-only linux"
 test -f "$HOME_DIR/.local/bin/ear" && test ! -L "$HOME_DIR/.local/bin/ear" && test -x "$HOME_DIR/.local/bin/ear" || fail "cli-only binary"
 test ! -e "$HOME_DIR/.local/share/ear" || fail "cli-only installed desktop"
-grep -q "Ear-cli-$VER-linux-x86_64.tar.gz" "$TMP_ROOT/curl.log" || fail "cli asset url"
+grep -q "releases/download/cli-latest/Ear-cli-linux-x86_64.tar.gz" "$TMP_ROOT/curl.log" || fail "cli asset url"
 grep -q "not on your PATH" <<<"$OUT" || fail "cli-only PATH hint"
 run_install Darwin arm64 --cli-only
 [[ "$RC" -eq 0 ]] || fail "cli-only macos"
-grep -q "Ear-cli-$VER-macos-aarch64.tar.gz" "$TMP_ROOT/curl.log" || fail "cli macos asset url"
+grep -q "releases/download/cli-latest/Ear-cli-macos-aarch64.tar.gz" "$TMP_ROOT/curl.log" || fail "cli macos asset url"
 EAR_INSTALL_DIR="$TMP_ROOT/cli-dir" run_install Linux x86_64 --cli-only
 test "$(stat -c %a "$TMP_ROOT/cli-dir/ear" 2>/dev/null || stat -f %Lp "$TMP_ROOT/cli-dir/ear")" = 755 || fail "cli-only mode"
+
+# 9a. --cli-only before the first cli-v* release: cli-latest missing falls back to legacy v* CLI assets
+for t in linux-x86_64 macos-aarch64; do
+  cp "$ASSETS/Ear-cli-$t.tar.gz" "$ASSETS/Ear-cli-$VER-$t.tar.gz"
+done
+good_checksums
+MOCK_NO_CLI_LATEST=1 MOCK_LATEST_TAG="v$VER" run_install Linux x86_64 --cli-only
+[[ "$RC" -eq 0 ]] || fail "cli-only legacy fallback linux"
+test -f "$HOME_DIR/.local/bin/ear" && test ! -L "$HOME_DIR/.local/bin/ear" || fail "cli-only legacy fallback binary"
+grep -q "releases/download/v$VER/Ear-cli-$VER-linux-x86_64.tar.gz" "$TMP_ROOT/curl.log" || fail "cli legacy fallback asset url"
+MOCK_NO_CLI_LATEST=1 MOCK_LATEST_TAG="v$VER" run_install Darwin arm64 --cli-only
+[[ "$RC" -eq 0 ]] || fail "cli-only legacy fallback macos"
+grep -q "releases/download/v$VER/Ear-cli-$VER-macos-aarch64.tar.gz" "$TMP_ROOT/curl.log" || fail "cli legacy fallback macos asset url"
+# cli-latest missing and latest is already desktop-v*: no legacy CLI assets, must fail clearly
+MOCK_NO_CLI_LATEST=1 run_install Linux x86_64 --cli-only
+expect_fail "cli-latest missing without legacy" "cli-latest is not available yet"
+rm -f "$ASSETS"/Ear-cli-$VER-*.tar.gz
+good_checksums
 
 # 9b. --cli-only checksum failure installs nothing
 sed "s/^[0-9a-f]\{8\}/00000000/" "$TMP_ROOT/checksums.good" > "$ASSETS/checksums.txt"

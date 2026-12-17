@@ -5,10 +5,17 @@ import { isDevMode } from "./env";
 import { showToast } from "./ui/Toast";
 import { t } from "./ui/i18n";
 import { settings, updateSettings } from "./ui/settings";
-import { CURRENT_APP_VERSION } from "./updater";
 import { isNativeHost } from "./youtube/host";
 
+export const EXPECTED_CLI_PROTOCOL = 1;
+
 export type CliState = "checking" | "unavailable" | "missing" | "mismatched" | "current";
+export type CliChannel = "standalone" | "bundled" | "dev";
+export type CliVersionInfo = {
+  version: string;
+  channel: CliChannel | null;
+  protocol: number | null;
+};
 
 export type CliRunResult = { code?: number | null; stdout?: string };
 export type CliRunner = (bin: string, args: string[]) => Promise<CliRunResult>;
@@ -45,15 +52,46 @@ function homeDir(): string | undefined {
   }
 }
 
-/** "ear 0.9.0 (schema v1)" and "ear 0.9.0 [DEV] (schema v1)" both give "0.9.0". */
-export function parseCliVersion(stdout: string | undefined): string | null {
-  const m = /^ear\s+v?(\S+)/m.exec(stdout ?? "");
-  return m ? m[1] : null;
+/**
+ * Parses `ear --version` output.
+ * Current format: `ear 0.3.0 (standalone; protocol 1)`.
+ * Legacy formats (e.g. `ear 0.9.0 (schema v1)` or `ear 0.9.0`) yield `channel: null, protocol: null`.
+ */
+export function parseCliVersionInfo(stdout: string | undefined): CliVersionInfo | null {
+  const text = stdout ?? "";
+  const structured = /^ear\s+v?([^\s(]+)\s+\((standalone|bundled|dev);\s*protocol\s+(\d+)\)/m.exec(text);
+  if (structured) {
+    return {
+      version: structured[1],
+      channel: structured[2] as CliChannel,
+      protocol: Number(structured[3]),
+    };
+  }
+  const legacy = /^ear\s+v?(\S+)/m.exec(text);
+  if (legacy) {
+    return { version: legacy[1], channel: null, protocol: null };
+  }
+  return null;
 }
 
-export function cliStateFor(cli: string | null, app: string): Exclude<CliState, "checking" | "unavailable"> {
+/** Extracts just the version token from `ear --version` output. */
+export function parseCliVersion(stdout: string | undefined): string | null {
+  return parseCliVersionInfo(stdout)?.version ?? null;
+}
+
+/**
+ * Determines CLI compatibility by comparing `protocol` against the expected protocol.
+ * A standalone CLI on PATH with a matching protocol is treated as `current` so Desktop
+ * never prompts to overwrite it with the bundled CLI. Legacy output without protocol
+ * metadata is treated gracefully as `mismatched`.
+ */
+export function cliStateFor(
+  cli: CliVersionInfo | null,
+  expectedProtocol: number = EXPECTED_CLI_PROTOCOL,
+): Exclude<CliState, "checking" | "unavailable"> {
   if (cli === null) return "missing";
-  return cli === app.replace(/^v/, "") ? "current" : "mismatched";
+  if (cli.protocol === null) return "mismatched";
+  return cli.protocol === expectedProtocol ? "current" : "mismatched";
 }
 
 /** The CLI bundled with this app, per platform. */
@@ -71,22 +109,24 @@ export async function refreshCliState(): Promise<CliState> {
     cliState.set("unavailable");
     return "unavailable";
   }
-  let version: string | null = null;
+  let info: CliVersionInfo | null = null;
   let found = false;
   for (const bin of ["ear"]) {
     try {
       const res = await run(bin, ["--version"]);
       if (res.code === 0) {
         found = true;
-        version = parseCliVersion(res.stdout);
+        info = parseCliVersionInfo(res.stdout);
         break;
       }
     } catch {
       // not runnable here; try the next candidate
     }
   }
-  const next = found ? cliStateFor(version ?? "?", CURRENT_APP_VERSION) : "missing";
-  cliVersion.set(found ? version : null);
+  const next = found
+    ? cliStateFor(info ?? { version: "?", channel: null, protocol: null }, EXPECTED_CLI_PROTOCOL)
+    : "missing";
+  cliVersion.set(found ? (info?.version ?? null) : null);
   cliState.set(next);
   return next;
 }

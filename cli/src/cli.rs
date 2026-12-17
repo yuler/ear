@@ -4,17 +4,21 @@ use std::path::PathBuf;
 #[derive(Debug, Parser)]
 #[command(
     name = "ear",
-    version = env!("CARGO_PKG_VERSION"),
+    disable_version_flag = true,
     about = "Ear CLI — YouTube video, audio, and subtitle engine",
     long_about = "Ear CLI is the core engine behind Ear Desktop and the Ear browser extension.\n\nUse it directly from the terminal for human-readable output, or pass --json\nfor machine-readable JSON / NDJSON event streams."
 )]
 pub struct Cli {
+    /// Print version information
+    #[arg(short = 'V', long = "version")]
+    pub version: bool,
+
     /// Output machine-readable JSON (or NDJSON event stream for long-running commands)
     #[arg(long, global = true)]
     pub json: bool,
 
     #[command(subcommand)]
-    pub command: Commands,
+    pub command: Option<Commands>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -71,6 +75,13 @@ pub enum Commands {
         after_help = "Examples:\n  ear install-cli\n  EAR_INSTALL_DIR=/usr/local/bin ear install-cli"
     )]
     InstallCli,
+
+    /// Upgrade the standalone `ear` CLI to the latest release
+    #[command(
+        alias = "self-update",
+        after_help = "Examples:\n  ear upgrade\n  ear upgrade --check\n  ear upgrade --force"
+    )]
+    Upgrade(UpgradeArgs),
 
     /// Query available disk space for a directory (internal client command)
     #[command(hide = true)]
@@ -421,6 +432,17 @@ pub enum CompletionCommands {
 }
 
 #[derive(Debug, Args)]
+pub struct UpgradeArgs {
+    /// Only check whether a newer CLI version is available
+    #[arg(long)]
+    pub check: bool,
+
+    /// Reinstall even if already on the latest version
+    #[arg(long)]
+    pub force: bool,
+}
+
+#[derive(Debug, Args)]
 pub struct StorageArgs {
     /// Directory path to inspect (defaults to ~/Downloads)
     pub path: Option<String>,
@@ -447,18 +469,46 @@ mod tests {
     fn parses_global_json_before_or_after_subcommand() {
         let a = Cli::try_parse_from(["ear", "--json", "parse", "dQw4w9WgXcQ"]).unwrap();
         assert!(a.json);
-        assert!(matches!(a.command, Commands::Parse(p) if p.target == "dQw4w9WgXcQ"));
+        assert!(matches!(a.command, Some(Commands::Parse(p)) if p.target == "dQw4w9WgXcQ"));
 
         let b = Cli::try_parse_from(["ear", "parse", "dQw4w9WgXcQ", "--json"]).unwrap();
         assert!(b.json);
-        assert!(matches!(b.command, Commands::Parse(p) if p.target == "dQw4w9WgXcQ"));
+        assert!(matches!(b.command, Some(Commands::Parse(p)) if p.target == "dQw4w9WgXcQ"));
+    }
+
+    #[test]
+    fn parses_version_flag_with_and_without_json() {
+        let plain = Cli::try_parse_from(["ear", "--version"]).unwrap();
+        assert!(plain.version);
+        assert!(!plain.json);
+        assert!(plain.command.is_none());
+
+        let as_json = Cli::try_parse_from(["ear", "--version", "--json"]).unwrap();
+        assert!(as_json.version);
+        assert!(as_json.json);
+        assert!(as_json.command.is_none());
+    }
+
+    #[test]
+    fn parses_upgrade_and_self_update_alias() {
+        let up = Cli::try_parse_from(["ear", "upgrade", "--check"]).unwrap();
+        assert!(matches!(
+            up.command,
+            Some(Commands::Upgrade(UpgradeArgs { check: true, force: false }))
+        ));
+
+        let alias = Cli::try_parse_from(["ear", "self-update", "--force"]).unwrap();
+        assert!(matches!(
+            alias.command,
+            Some(Commands::Upgrade(UpgradeArgs { check: false, force: true }))
+        ));
     }
 
     #[test]
     fn accepts_hyphen_prefixed_youtube_id() {
         let parsed = Cli::try_parse_from(["ear", "download", "-AbCdEfGhIj", "-q", "1080p"]).unwrap();
         match parsed.command {
-            Commands::Download(d) => {
+            Some(Commands::Download(d)) => {
                 assert_eq!(d.target, "-AbCdEfGhIj");
                 assert_eq!(d.quality, QualityArg::Q1080p);
             }
@@ -471,24 +521,24 @@ mod tests {
         let cli = Cli::try_parse_from(["ear", "completion", "install", "zsh"]).unwrap();
         assert!(matches!(
             cli.command,
-            Commands::Completion {
+            Some(Commands::Completion {
                 command: CompletionCommands::Install {
                     shell: Some(ShellArg::Zsh)
                 }
-            }
+            })
         ));
     }
 
     #[test]
     fn parses_install_cli_subcommand() {
         let cli = Cli::try_parse_from(["ear", "install-cli"]).unwrap();
-        assert!(matches!(cli.command, Commands::InstallCli));
+        assert!(matches!(cli.command, Some(Commands::InstallCli)));
     }
 
     #[test]
     fn parses_native_host_with_browser_args() {
         let plain = Cli::try_parse_from(["ear", "native-host"]).unwrap();
-        assert!(matches!(plain.command, Commands::NativeHost { .. }));
+        assert!(matches!(plain.command, Some(Commands::NativeHost { .. })));
 
         let chrome = Cli::try_parse_from([
             "ear",
@@ -496,7 +546,7 @@ mod tests {
             "chrome-extension://lffjnhinhgajghpabghgnjckiepbmgkn/",
         ])
         .unwrap();
-        assert!(matches!(chrome.command, Commands::NativeHost { .. }));
+        assert!(matches!(chrome.command, Some(Commands::NativeHost { .. })));
 
         let chrome_win = Cli::try_parse_from([
             "ear",
@@ -505,7 +555,7 @@ mod tests {
             "--parent-window=12345",
         ])
         .unwrap();
-        assert!(matches!(chrome_win.command, Commands::NativeHost { .. }));
+        assert!(matches!(chrome_win.command, Some(Commands::NativeHost { .. })));
 
         let firefox = Cli::try_parse_from([
             "ear",
@@ -514,6 +564,6 @@ mod tests {
             "ear@yuler.dev",
         ])
         .unwrap();
-        assert!(matches!(firefox.command, Commands::NativeHost { .. }));
+        assert!(matches!(firefox.command, Some(Commands::NativeHost { .. })));
     }
 }

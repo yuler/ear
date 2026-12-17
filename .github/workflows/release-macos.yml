@@ -1,4 +1,4 @@
-name: "macos:release"
+name: "release:macos"
 
 on:
   push:
@@ -16,7 +16,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: macos-release
+  group: release-macos
   cancel-in-progress: false
 
 jobs:
@@ -30,8 +30,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch tags
-        run: git fetch --tags --force
+      - name: Fetch tags and main
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          git fetch origin main --force
 
       - name: Check required secrets
         shell: bash
@@ -60,40 +63,17 @@ jobs:
             fi
           done
 
-      - name: Resolve macOS release version and build number
+      - name: Validate release tag
         id: version
         shell: bash
         env:
           INPUT_TAG: ${{ inputs.tag || '' }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          TAG=""
-          if [ -n "$INPUT_TAG" ]; then
-            TAG="$INPUT_TAG"
-          elif [ "$REF_TYPE" = "tag" ]; then
-            TAG="$REF_NAME"
-          else
-            TAG="$(git describe --tags --exact-match --match 'macos-v*' HEAD 2>/dev/null || true)"
-          fi
+        run: bash scripts/release-preflight.sh macos "$INPUT_TAG"
 
-          if [[ ! "$TAG" =~ ^macos-v([0-9]+)\.([0-9]+)\.([0-9]+)(-([0-9A-Za-z.-]+))?$ ]]; then
-            echo "::error::Expected tag matching macos-vX.Y.Z (got '${TAG}'). Pass the tag input when triggering manually."
-            exit 1
-          fi
-
-          MAJOR="${BASH_REMATCH[1]}"
-          MINOR="${BASH_REMATCH[2]}"
-          PATCH="${BASH_REMATCH[3]}"
-          VERSION="${TAG#macos-v}"
-          BUILD=$(( 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH ))
-          [[ "$BUILD" -lt 1 ]] && BUILD=1
-
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "Releasing Ear macOS ${TAG} (version=${VERSION}, build=${BUILD})"
+      - name: Checkout tag commit
+        run: git checkout "${{ steps.version.outputs.commit }}"
 
       - name: Install XcodeGen
         shell: bash
@@ -124,10 +104,11 @@ jobs:
         with:
           workspaces: cli -> target
 
-      - name: Build Rust ear CLI (aarch64-apple-darwin)
+      - name: Build bundled Rust ear CLI (aarch64-apple-darwin)
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          EAR_CLI_CHANNEL: bundled
         run: |
           set -euo pipefail
           awk -v v="$VERSION" '!done && /^version = "/ { $0 = "version = \"" v "\""; done=1 } { print }' \
@@ -252,7 +233,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
+          PREV_TAG: ${{ steps.version.outputs.prev_tag }}
+          COMMIT: ${{ steps.version.outputs.commit }}
         run: |
           set -euo pipefail
           DIST="$RUNNER_TEMP/dist"
@@ -264,14 +246,18 @@ jobs:
               "$DIST/checksums.txt" \
               --clobber
           else
+            notes_args=(--generate-notes)
+            if [ -n "$PREV_TAG" ]; then
+              notes_args+=(--notes-start-tag "$PREV_TAG")
+            fi
             gh release create "$TAG" \
               "$DIST/Ear-macos-arm64.zip" \
               "$DIST/appcast.xml" \
               "$DIST/checksums.txt" \
               --title "Ear macOS ${TAG}" \
-              --generate-notes \
+              "${notes_args[@]}" \
               --latest=false \
-              --target "${GITHUB_SHA}"
+              --target "$COMMIT"
           fi
 
           if gh release view macos-appcast >/dev/null 2>&1; then
@@ -282,7 +268,7 @@ jobs:
               --title "Ear macOS Appcast" \
               --notes "Rolling Sparkle 2 appcast feed for Ear native macOS releases." \
               --latest=false \
-              --target "${GITHUB_SHA}"
+              --target "$COMMIT"
           fi
 
       - name: Clean up sensitive temporary files

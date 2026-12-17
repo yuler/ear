@@ -2,7 +2,7 @@
 use crate::cli::ExtensionCommands;
 use crate::commands::extension_bundle::{
     download_and_unpack_extension, extension_bundle_dir, installed_bundle_version,
-    resolve_target_tag,
+    resolve_extension_target,
 };
 #[cfg(target_os = "windows")]
 use crate::commands::extension_targets::{manifest_used_by_other_browser, run_reg};
@@ -167,10 +167,10 @@ fn cmd_install(
             kinds.push("firefox");
         }
         if !kinds.is_empty() {
-            match resolve_target_tag(version_tag) {
-                Ok(resolved_tag) => {
+            match resolve_extension_target(version_tag) {
+                Ok(target) => {
                     for kind in kinds {
-                        match download_and_unpack_extension(kind, Some(&resolved_tag), force) {
+                        match download_and_unpack_extension(kind, &target, force) {
                             Ok(res) => downloaded_bundles.push(res),
                             Err(err) => {
                                 if version_tag.is_some() {
@@ -266,10 +266,10 @@ fn cmd_upgrade(
         );
     }
 
-    let resolved_tag = resolve_target_tag(version_tag)?;
+    let target = resolve_extension_target(version_tag)?;
     let mut results = Vec::new();
     for kind in kinds {
-        results.push(download_and_unpack_extension(kind, Some(&resolved_tag), force)?);
+        results.push(download_and_unpack_extension(kind, &target, force)?);
     }
 
     let bundles_json: Vec<Value> = results
@@ -289,7 +289,7 @@ fn cmd_upgrade(
         emit_json(json!({
             "v": 1,
             "type": "extension_upgrade",
-            "targetVersion": resolved_tag,
+            "targetVersion": target.version_label,
             "bundles": bundles_json,
         }));
     } else {

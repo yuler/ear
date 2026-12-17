@@ -1,8 +1,19 @@
+use crate::commands::checksum::verify_file_checksum;
 use serde_json::Value;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+pub const EXTENSION_LATEST_TAG: &str = "extension-latest";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtensionReleaseTarget {
+    /// GitHub release tag to download assets from (`extension-latest` or `extension-vX.Y.Z`).
+    pub download_tag: String,
+    /// Display/version string for comparisons and reporting (e.g. `extension-v0.1.0` or `0.1.0`).
+    pub version_label: String,
+}
 
 pub struct BundleInstallResult {
     pub kind: String,
@@ -28,21 +39,100 @@ pub fn installed_bundle_version(kind: &str) -> Option<String> {
     read_manifest_version(&dir)
 }
 
+pub fn strip_extension_version_prefix(raw: &str) -> &str {
+    let s = raw.trim();
+    if let Some(rest) = s.strip_prefix("extension-v") {
+        rest
+    } else if let Some(rest) = s.strip_prefix('v') {
+        rest
+    } else {
+        s
+    }
+}
+
+pub fn normalize_explicit_extension_tag(raw: &str) -> String {
+    let s = raw.trim();
+    if s.starts_with("extension-v") || s.starts_with('v') {
+        s.to_string()
+    } else {
+        format!("extension-v{s}")
+    }
+}
+
 pub fn versions_match(installed: &str, target_tag: &str) -> bool {
-    let a = installed.trim().trim_start_matches('v');
-    let b = target_tag.trim().trim_start_matches('v');
+    let a = strip_extension_version_prefix(installed);
+    let b = strip_extension_version_prefix(target_tag);
     !a.is_empty() && a == b
 }
 
-pub fn resolve_target_tag(version_tag: Option<&str>) -> Result<String, String> {
+pub fn resolve_extension_target(version_tag: Option<&str>) -> Result<ExtensionReleaseTarget, String> {
     if let Some(v) = version_tag.map(str::trim).filter(|s| !s.is_empty()) {
-        return Ok(v.to_string());
+        let tag = normalize_explicit_extension_tag(v);
+        return Ok(ExtensionReleaseTarget {
+            download_tag: tag.clone(),
+            version_label: tag,
+        });
     }
-    let repo = env::var("EAR_GITHUB_REPO")
+    let repo = github_repo();
+    match resolve_latest_extension_version(&repo) {
+        Ok(version) => Ok(ExtensionReleaseTarget {
+            download_tag: EXTENSION_LATEST_TAG.to_string(),
+            version_label: format!("extension-v{version}"),
+        }),
+        // Transition: before the first extension-v* release, extension-latest does not
+        // exist yet. Fall back to the legacy monolithic v* release, which shipped the
+        // extension zips (and checksums.txt) alongside Desktop.
+        Err(latest_err) => match resolve_legacy_extension_tag(&repo) {
+            Ok(tag) => Ok(ExtensionReleaseTarget {
+                download_tag: tag.clone(),
+                version_label: tag,
+            }),
+            Err(_) => Err(latest_err),
+        },
+    }
+}
+
+/// Legacy monolithic release tags look like `vX.Y.Z` (not `desktop-v*`, `macos-v*`, ...).
+pub fn is_legacy_release_tag(tag: &str) -> bool {
+    tag.strip_prefix('v')
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|c| c.is_ascii_digit())
+}
+
+fn parse_latest_tag_from_json(body: &str) -> Result<String, String> {
+    let val: Value =
+        serde_json::from_str(body).map_err(|e| format!("Invalid GitHub release response: {e}"))?;
+    val.get("tag_name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| "Could not find tag_name in GitHub latest release".to_string())
+}
+
+fn resolve_legacy_extension_tag(repo: &str) -> Result<String, String> {
+    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let out = Command::new("curl")
+        .args(["-fsSL", "-H", "Accept: application/vnd.github+json", &url])
+        .output()
+        .map_err(|e| format!("Failed to run curl: {e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("Failed to query latest release for {repo}: {}", stderr.trim()));
+    }
+    let tag = parse_latest_tag_from_json(&String::from_utf8_lossy(&out.stdout))?;
+    if is_legacy_release_tag(&tag) {
+        Ok(tag)
+    } else {
+        Err(format!("Latest release {tag} is not a legacy release with extension assets"))
+    }
+}
+
+fn github_repo() -> String {
+    env::var("EAR_GITHUB_REPO")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "yuler/ear".to_string());
-    resolve_latest_tag(&repo)
+        .unwrap_or_else(|| "yuler/ear".to_string())
 }
 
 pub fn extension_bundle_dir(kind: &str) -> Result<PathBuf, String> {
@@ -77,29 +167,31 @@ pub fn extension_bundle_dir(kind: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn parse_latest_tag_from_json(body: &str) -> Result<String, String> {
-    let val: Value =
-        serde_json::from_str(body).map_err(|e| format!("Invalid GitHub release response: {e}"))?;
-    val.get("tag_name")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .ok_or_else(|| "Could not find tag_name in GitHub latest release".to_string())
+fn parse_version_file(body: &str) -> Result<String, String> {
+    let ver = strip_extension_version_prefix(body);
+    if ver.is_empty() {
+        return Err("Empty VERSION file in extension-latest release".to_string());
+    }
+    Ok(ver.to_string())
 }
 
-fn resolve_latest_tag(repo: &str) -> Result<String, String> {
-    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+fn resolve_latest_extension_version(repo: &str) -> Result<String, String> {
+    let url = format!(
+        "https://github.com/{repo}/releases/download/{EXTENSION_LATEST_TAG}/VERSION"
+    );
     let out = Command::new("curl")
-        .args(["-fsSL", "-H", "Accept: application/vnd.github+json", &url])
+        .args(["-fsSL", &url])
         .output()
         .map_err(|e| format!("Failed to run curl: {e}"))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("Failed to query latest release for {repo}: {}", stderr.trim()));
+        return Err(format!(
+            "Failed to query latest extension version from {url}: {}",
+            stderr.trim()
+        ));
     }
     let body = String::from_utf8_lossy(&out.stdout);
-    parse_latest_tag_from_json(&body)
+    parse_version_file(&body)
 }
 
 fn extract_zip(zip_path: &Path, dest_dir: &Path) -> Result<(), String> {
@@ -232,17 +324,11 @@ fn replace_bundle_dir(staging_dir: &Path, dest_dir: &Path) -> Result<(), String>
 
 pub fn download_and_unpack_extension(
     kind: &str,
-    version_tag: Option<&str>,
+    target: &ExtensionReleaseTarget,
     force: bool,
 ) -> Result<BundleInstallResult, String> {
-    let repo = env::var("EAR_GITHUB_REPO")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "yuler/ear".to_string());
-    let tag = match version_tag.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(v) => v.to_string(),
-        None => resolve_latest_tag(&repo)?,
-    };
+    let repo = github_repo();
+    let tag = target.version_label.clone();
 
     let dest_dir = extension_bundle_dir(kind)?;
     let previous_version = read_manifest_version(&dest_dir);
@@ -261,11 +347,31 @@ pub fn download_and_unpack_extension(
     }
 
     let asset = format!("ear-extension-{kind}.zip");
-    let url = format!("https://github.com/{repo}/releases/download/{tag}/{asset}");
+    let base_url = format!(
+        "https://github.com/{repo}/releases/download/{}",
+        target.download_tag
+    );
+    let url = format!("{base_url}/{asset}");
+    let checksums_url = format!("{base_url}/checksums.txt");
     let tmp_dir = env::temp_dir().join(format!("ear-ext-dl-{}-{}", std::process::id(), kind));
     let _ = fs::remove_dir_all(&tmp_dir);
     fs::create_dir_all(&tmp_dir)
         .map_err(|e| format!("Failed to create temp dir {}: {e}", tmp_dir.display()))?;
+
+    let checksums_out = Command::new("curl")
+        .args(["-fsSL", &checksums_url])
+        .output()
+        .map_err(|e| format!("Failed to run curl: {e}"))?;
+    if !checksums_out.status.success() {
+        let _ = fs::remove_dir_all(&tmp_dir);
+        let stderr = String::from_utf8_lossy(&checksums_out.stderr);
+        return Err(format!(
+            "Failed to download checksums.txt ({}): {}",
+            target.download_tag,
+            stderr.trim()
+        ));
+    }
+    let checksums_text = String::from_utf8_lossy(&checksums_out.stdout).into_owned();
 
     let zip_path = tmp_dir.join(&asset);
     let dl_out = Command::new("curl")
@@ -277,6 +383,11 @@ pub fn download_and_unpack_extension(
         let _ = fs::remove_dir_all(&tmp_dir);
         let stderr = String::from_utf8_lossy(&dl_out.stderr);
         return Err(format!("Failed to download {asset} ({tag}): {}", stderr.trim()));
+    }
+
+    if let Err(err) = verify_file_checksum(&zip_path, &asset, &checksums_text) {
+        let _ = fs::remove_dir_all(&tmp_dir);
+        return Err(err);
     }
 
     let unpacked_dir = tmp_dir.join("unpacked");
@@ -315,10 +426,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_parse_latest_tag_from_json() {
-        let tag = parse_latest_tag_from_json(r#"{"tag_name": "v0.4.2", "name": "v0.4.2"}"#).unwrap();
-        assert_eq!(tag, "v0.4.2");
-        assert!(parse_latest_tag_from_json(r#"{"name":"missing"}"#).is_err());
+    fn test_parse_version_file_and_normalize_tag() {
+        assert_eq!(parse_version_file("0.4.2\n").unwrap(), "0.4.2");
+        assert_eq!(parse_version_file("extension-v0.4.2").unwrap(), "0.4.2");
+        assert!(parse_version_file("   \n").is_err());
+
+        assert_eq!(normalize_explicit_extension_tag("0.4.2"), "extension-v0.4.2");
+        assert_eq!(
+            normalize_explicit_extension_tag("extension-v0.4.2"),
+            "extension-v0.4.2"
+        );
+        assert_eq!(normalize_explicit_extension_tag("v0.4.2"), "v0.4.2");
+    }
+
+    #[test]
+    fn legacy_release_tag_detection() {
+        assert!(is_legacy_release_tag("v0.0.124"));
+        assert!(!is_legacy_release_tag("desktop-v0.1.0"));
+        assert!(!is_legacy_release_tag("macos-v0.0.1"));
+        assert!(!is_legacy_release_tag("extension-latest"));
+        assert!(!is_legacy_release_tag("v"));
+        assert_eq!(
+            parse_latest_tag_from_json(r#"{"tag_name": "v0.0.124"}"#).unwrap(),
+            "v0.0.124"
+        );
     }
 
     fn temp_root(label: &str) -> PathBuf {
@@ -399,9 +530,10 @@ mod tests {
         assert_eq!(read_manifest_version(&root).as_deref(), Some("0.0.92"));
 
         assert!(versions_match("0.0.92", "v0.0.92"));
+        assert!(versions_match("0.0.92", "extension-v0.0.92"));
         assert!(versions_match("v0.0.92", "0.0.92"));
-        assert!(!versions_match("0.0.91", "v0.0.92"));
-        assert!(!versions_match("", "v0.0.92"));
+        assert!(!versions_match("0.0.91", "extension-v0.0.92"));
+        assert!(!versions_match("", "extension-v0.0.92"));
         let _ = fs::remove_dir_all(&root);
     }
 }
