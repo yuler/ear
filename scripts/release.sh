@@ -81,6 +81,30 @@ bump_semver() {
   esac
 }
 
+# True when semver X.Y.Z $1 is strictly greater than X.Y.Z $2.
+semver_gt() {
+  local amj amn apt bmj bmn bpt
+  IFS='.' read -r amj amn apt <<<"$1"
+  IFS='.' read -r bmj bmn bpt <<<"$2"
+  if ((10#$amj != 10#$bmj)); then ((10#$amj > 10#$bmj)); return; fi
+  if ((10#$amn != 10#$bmn)); then ((10#$amn > 10#$bmn)); return; fi
+  ((10#$apt > 10#$bpt))
+}
+
+# Sets DOWNGRADE_ERR when version $2 for line index $1 is not greater than that
+# line's current version (release preflight rejects tags that are not strictly
+# greater than the previous same-prefix tag).
+DOWNGRADE_ERR=""
+check_not_downgrade() {
+  local idx="$1" ver="$2"
+  DOWNGRADE_ERR=""
+  if [[ -n "${PREV_TAGS[$idx]}" ]] && ! semver_gt "$ver" "${BASE_VERS[$idx]}"; then
+    DOWNGRADE_ERR="Version '$ver' for ${RELEASE_LINES[$idx]} must be greater than current ${BASE_VERS[$idx]}."
+    return 1
+  fi
+  return 0
+}
+
 tag_exists() {
   git -C "$ROOT_DIR" rev-parse -q --verify "refs/tags/$1" >/dev/null 2>&1
 }
@@ -303,6 +327,10 @@ run_release_table() {
               err="Tag '$t' already exists — press 'e' to pick another version."
               break
             fi
+            if ! check_not_downgrade "$i" "$(row_next_ver "$i")"; then
+              err="$DOWNGRADE_ERR Press 'e' to pick another version."
+              break
+            fi
           fi
         done
         if [[ -n "$err" ]]; then
@@ -363,6 +391,8 @@ run_release_table() {
             status_msg="Invalid version '$raw' (expected X.Y.Z)."
           elif tag_exists "${cur_line}-v${ver}"; then
             status_msg="Tag '${cur_line}-v${ver}' already exists."
+          elif ! check_not_downgrade "$cursor" "$ver"; then
+            status_msg="$DOWNGRADE_ERR"
           else
             ROW_SELECTED[$cursor]=1
             ROW_MODE[$cursor]="custom"
@@ -396,7 +426,18 @@ run_release_table() {
                   break
                 fi
               done
-              if [[ -n "$clash" ]]; then
+              if [[ -z "$clash" ]]; then
+                for ((i = 0; i < count; i++)); do
+                  if ((ROW_SELECTED[i] == 1)) && ! check_not_downgrade "$i" "$ver"; then
+                    clash="downgrade"
+                    status_msg="$DOWNGRADE_ERR"
+                    break
+                  fi
+                done
+              fi
+              if [[ "$clash" == "downgrade" ]]; then
+                : # status_msg already set by check_not_downgrade
+              elif [[ -n "$clash" ]]; then
                 status_msg="Tag '$clash' already exists."
               else
                 for ((i = 0; i < count; i++)); do
