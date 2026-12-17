@@ -180,13 +180,26 @@ fi
 git checkout -q main
 git tag -d cli-v0.2.0 >/dev/null
 
-# scripts/release.sh computes next version from same-prefix tags and creates annotated tag
+# scripts/release.sh supports --help, --dry-run, and direct annotated tagging
+bash "$root/scripts/release.sh" --help | grep -qF -- '--dry-run'
+EAR_RELEASE_NO_FETCH=1 EAR_RELEASE_NO_PUSH=1 \
+  bash "$root/scripts/release.sh" cli patch --dry-run | grep -qF -- 'git tag -a cli-v0.1.1'
+if git rev-parse -q --verify refs/tags/cli-v0.1.1 >/dev/null 2>&1; then
+  echo "Expected --dry-run not to create cli-v0.1.1" >&2
+  exit 1
+fi
 EAR_RELEASE_NO_FETCH=1 EAR_RELEASE_NO_PUSH=1 EAR_RELEASE_YES=1 \
   bash "$root/scripts/release.sh" cli patch >/dev/null
-git rev-parse -q --verify refs/tags/cli-v0.1.1 >/dev/null
+[ "$(git cat-file -t refs/tags/cli-v0.1.1)" = "tag" ]
 EAR_RELEASE_NO_FETCH=1 EAR_RELEASE_NO_PUSH=1 EAR_RELEASE_YES=1 \
   bash "$root/scripts/release.sh" extension minor >/dev/null
-git rev-parse -q --verify refs/tags/extension-v0.1.0 >/dev/null
+[ "$(git cat-file -t refs/tags/extension-v0.1.0)" = "tag" ]
+# Interactive TUI mode without a TTY exits cleanly with an error
+if bash "$root/scripts/release.sh" </dev/null >/dev/null 2>&1; then
+  echo "Expected interactive mode without TTY to fail" >&2
+  exit 1
+fi
+grep -qF -- '[tasks.release]' "$root/mise.toml"
 
 # resolve-version.sh prefers desktop-v* over legacy v* and ignores other product prefixes
 git tag macos-v9.9.9 HEAD
