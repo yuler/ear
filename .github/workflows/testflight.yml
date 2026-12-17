@@ -1,33 +1,13 @@
-name: "ios:testflight"
+name: "release:ios"
 
 on:
-  workflow_call:
-    inputs:
-      version:
-        description: 'Release version without leading v (e.g. 0.1.0)'
-        required: true
-        type: string
-      ref:
-        description: 'Git commit SHA or ref to build'
-        required: true
-        type: string
-    secrets:
-      APP_STORE_CONNECT_KEY_ID:
-        required: true
-      APP_STORE_CONNECT_ISSUER_ID:
-        required: true
-      APP_STORE_CONNECT_API_KEY_BASE64:
-        required: true
-      IOS_DEVELOPMENT_TEAM:
-        required: true
-      IOS_DISTRIBUTION_CERT_P12_BASE64:
-        required: true
-      IOS_DISTRIBUTION_CERT_PASSWORD:
-        required: true
+  push:
+    tags:
+      - 'ios-v*'
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Optional version override (e.g. 0.1.0)'
+      tag:
+        description: 'iOS release tag (e.g. ios-v0.1.0)'
         required: false
         type: string
         default: ''
@@ -48,11 +28,37 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
 
-      - name: Fetch tags
-        run: git fetch --tags --force
+      - name: Fetch tags and main
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          git fetch origin main --force
+
+      - name: Validate release tag
+        id: preflight
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag || '' }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: bash scripts/release-preflight.sh ios "$INPUT_TAG"
+
+      - name: Checkout tag commit
+        run: git checkout "${{ steps.preflight.outputs.commit }}"
+
+      - name: Compute TestFlight build number (UTC yyyymmddhhmm)
+        id: version
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          APP_BUILD="$(date -u +%Y%m%d%H%M)"
+          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$APP_BUILD" >> "$GITHUB_OUTPUT"
+          echo "Building Ear Native iOS version: $APP_VERSION (build $APP_BUILD)"
 
       - name: Install XcodeGen
         shell: bash
@@ -94,28 +100,6 @@ jobs:
               exit 1
             fi
           done
-
-      - name: Determine version and build number
-        id: version
-        shell: bash
-        env:
-          INPUT_VERSION: ${{ inputs.version || '' }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          if [ -n "$INPUT_VERSION" ]; then
-            export EAR_VERSION="$INPUT_VERSION"
-          elif [ "$REF_TYPE" = "tag" ]; then
-            export EAR_VERSION="$REF_NAME"
-          else
-            export EAR_VERSION=""
-          fi
-          source ./scripts/ios-lib.sh
-          load_app_version
-          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
-          echo "build=$APP_BUILD" >> "$GITHUB_OUTPUT"
-          echo "Building Ear Native iOS version: $APP_VERSION (build $APP_BUILD)"
 
       - name: Import signing certificate
         id: cert
@@ -315,7 +299,8 @@ jobs:
       - name: Prepare signing config, generate Xcode project, archive and export IPA
         shell: bash
         env:
-          EAR_VERSION: ${{ steps.version.outputs.version }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          APP_BUILD: ${{ steps.version.outputs.build }}
           IOS_DEVELOPMENT_TEAM: ${{ secrets.IOS_DEVELOPMENT_TEAM }}
           SIGN_IDENTITY: ${{ steps.cert.outputs.sign_identity }}
           BUNDLE_ID: ${{ steps.signing.outputs.bundle_id }}
@@ -376,6 +361,8 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="$SIGN_IDENTITY" \
             PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="$APP_BUILD" \
             archive
 
           xcodebuild \

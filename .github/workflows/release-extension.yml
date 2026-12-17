@@ -1,0 +1,111 @@
+name: "release:extension"
+
+on:
+  push:
+    tags:
+      - 'extension-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Extension release tag (e.g. extension-v0.1.0)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-extension
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & Publish Browser Extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch tags and main
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          git fetch origin main --force
+
+      - name: Validate release tag
+        id: preflight
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag || '' }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: bash scripts/release-preflight.sh extension "$INPUT_TAG"
+
+      - name: Checkout tag commit
+        run: git checkout "${{ steps.preflight.outputs.commit }}"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Test & Package Browser Extension
+        working-directory: extension
+        env:
+          VERSION: ${{ steps.preflight.outputs.version }}
+          EAR_CHROME_EXTENSION_KEY: ${{ secrets.EAR_CHROME_EXTENSION_KEY }}
+          EAR_CHROME_EXTENSION_ID: ${{ secrets.EAR_CHROME_EXTENSION_ID }}
+          EAR_FIREFOX_ADDON_ID: ${{ secrets.EAR_FIREFOX_ADDON_ID }}
+        run: |
+          set -euo pipefail
+          bun test
+          bun run build.ts --version "$VERSION" --zip
+
+      - name: Assemble dist/ with VERSION and checksums.txt
+        shell: bash
+        env:
+          VERSION: ${{ steps.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp extension/dist/ear-extension-chrome.zip dist/
+          cp extension/dist/ear-extension-firefox.zip dist/
+          printf '%s\n' "$VERSION" > dist/VERSION
+          (cd dist && sha256sum ear-extension-chrome.zip ear-extension-firefox.zip VERSION > checksums.txt)
+          ls -la dist/
+          cat dist/checksums.txt
+
+      - name: Publish Extension GitHub Release and update extension-latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.preflight.outputs.tag }}
+          PREV_TAG: ${{ steps.preflight.outputs.prev_tag }}
+          COMMIT: ${{ steps.preflight.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            notes_args=(--generate-notes)
+            if [ -n "$PREV_TAG" ]; then
+              notes_args+=(--notes-start-tag "$PREV_TAG")
+            fi
+            gh release create "$TAG" dist/* \
+              --title "Ear Extension ${TAG}" \
+              "${notes_args[@]}" \
+              --latest=false \
+              --target "$COMMIT"
+          fi
+
+          if gh release view extension-latest >/dev/null 2>&1; then
+            gh release upload extension-latest dist/* --clobber
+          else
+            gh release create extension-latest dist/* \
+              --title "Ear Extension (Latest)" \
+              --notes "Rolling latest Ear browser extension packages." \
+              --latest=false \
+              --target "$COMMIT"
+          fi

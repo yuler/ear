@@ -8,7 +8,7 @@ LAUNCHER="$REPO_ROOT/scripts/macos-launcher.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-grep -q 'macos-launcher.sh' "$REPO_ROOT/.github/workflows/release.yml"
+grep -q 'macos-launcher.sh' "$REPO_ROOT/.github/workflows/release-desktop.yml"
 
 MACOS="$TMP/Ear.app/Contents/MacOS"
 HELPERS="$TMP/Ear.app/Contents/Helpers"

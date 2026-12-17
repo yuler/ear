@@ -17,7 +17,8 @@ if [[ -z "$TAG" ]]; then
   exit 1
 fi
 
-VERSION="${TAG#v}"
+VERSION="${TAG#desktop-v}"
+VERSION="${VERSION#v}"
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 

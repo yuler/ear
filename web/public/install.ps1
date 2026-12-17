@@ -57,23 +57,31 @@ function Install-Ear {
     throw "Unsupported platform: Ear supports Windows x86_64 only. See $ReleasesUrl"
   }
 
-  # Resolve version from the releases/latest redirect (no GitHub API)
+  # Resolve tag and version from the releases/latest redirect (no GitHub API)
   if ($env:EAR_VERSION) {
-    $Version = $env:EAR_VERSION.Trim().TrimStart("v")
+    $raw = $env:EAR_VERSION.Trim()
+    if ($raw -match "^(desktop-v|v)(.+)$") {
+      $Tag = $raw
+      $Version = $Matches[2]
+    } else {
+      $Tag = "desktop-v$raw"
+      $Version = $raw
+    }
   } else {
     $req = [Net.HttpWebRequest]::Create("$ReleasesUrl/latest")
     $req.AllowAutoRedirect = $false
     $res = $req.GetResponse()
     $location = $res.Headers["Location"]
     $res.Close()
-    if (-not $location -or $location -notmatch "/tag/v(.+)$") {
+    if (-not $location -or $location -notmatch "/tag/((?:desktop-v|v)(.+))$") {
       throw "Could not resolve the latest version. Set EAR_VERSION, or see $ReleasesUrl"
     }
-    $Version = $Matches[1]
+    $Tag = $Matches[1]
+    $Version = $Matches[2]
   }
 
   $Asset = "Ear-$Version-windows-x86_64.zip"
-  $BaseUrl = "$ReleasesUrl/download/v$Version"
+  $BaseUrl = "$ReleasesUrl/download/$Tag"
   $TempDir = Join-Path $env:TEMP ("ear-install-" + [guid]::NewGuid().ToString("N"))
   New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
 

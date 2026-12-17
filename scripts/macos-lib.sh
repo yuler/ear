@@ -12,7 +12,7 @@ export ROOT MACOS_PROJECT MACOS_SCHEME MACOS_DERIVED
 
 load_app_version() {
   if [[ -z "${APP_VERSION:-}" ]]; then
-    APP_VERSION="$(bash "$ROOT/scripts/resolve-version.sh")"
+    APP_VERSION="0.0.0"
   fi
   if [[ ! "$APP_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
     echo "Invalid resolved version: $APP_VERSION (expected X.Y.Z)" >&2

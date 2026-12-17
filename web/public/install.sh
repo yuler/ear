@@ -60,16 +60,30 @@ parse_args() {
   [ "$DESKTOP_ONLY" -eq 0 ] || [ "$UNINSTALL" -eq 0 ] || err "--desktop-only and --uninstall cannot be combined"
 }
 
-# Prints the version without leading "v".
-resolve_version() {
+# Strips known release tag prefixes (desktop-v, cli-v, v) from a tag/version string.
+strip_tag_prefix() {
+  raw="$1"
+  case "$raw" in
+    desktop-v*) printf '%s' "${raw#desktop-v}" ;;
+    cli-v*) printf '%s' "${raw#cli-v}" ;;
+    v*) printf '%s' "${raw#v}" ;;
+    *) printf '%s' "$raw" ;;
+  esac
+}
+
+# Resolves the Desktop release tag (e.g. desktop-v0.1.0 or legacy v0.0.124).
+resolve_desktop_tag() {
   if [ -n "${EAR_VERSION:-}" ]; then
-    printf '%s' "${EAR_VERSION#v}"
+    case "$EAR_VERSION" in
+      desktop-v* | v*) printf '%s' "$EAR_VERSION" ;;
+      *) printf 'desktop-v%s' "$EAR_VERSION" ;;
+    esac
     return 0
   fi
   location="$(curl -sI "${RELEASES_URL}/latest" | tr -d '\r' | awk 'tolower($1) == "location:" { print $2 }' | tail -n 1)"
   tag="${location##*/}"
   [ -n "$tag" ] && [ "$tag" != "latest" ] || err "could not resolve the latest release; set EAR_VERSION to pin one"
-  printf '%s' "${tag#v}"
+  printf '%s' "$tag"
 }
 
 verify_sha256() {
@@ -250,7 +264,7 @@ uninstall() {
 }
 
 install_cli_only() {
-  asset="Ear-cli-${VERSION}-${platform}-${arch_name}.tar.gz"
+  asset="Ear-cli-${platform}-${arch_name}.tar.gz"
   need_cmd tar
   download_asset "$BASE_URL" "$asset"
   mkdir -p "${TMPDIR_EAR}/extract" "$INSTALL_DIR"
@@ -288,14 +302,27 @@ main() {
   TMPDIR_EAR="$(mktemp -d)"
   trap cleanup EXIT INT TERM
 
-  VERSION="$(resolve_version)"
-  BASE_URL="${RELEASES_URL}/download/v${VERSION}"
-  info "Installing Ear ${VERSION}..."
-
   if [ "$CLI_ONLY" -eq 1 ]; then
+    if [ -n "${EAR_VERSION:-}" ]; then
+      case "$EAR_VERSION" in
+        cli-v* | v*) TAG="$EAR_VERSION" ;;
+        *) TAG="cli-v${EAR_VERSION}" ;;
+      esac
+      VERSION="$(strip_tag_prefix "$TAG")"
+      BASE_URL="${RELEASES_URL}/download/${TAG}"
+      info "Installing Ear CLI ${VERSION}..."
+    else
+      BASE_URL="${RELEASES_URL}/download/cli-latest"
+      info "Installing latest Ear CLI..."
+    fi
     install_cli_only
     return 0
   fi
+
+  TAG="$(resolve_desktop_tag)"
+  VERSION="$(strip_tag_prefix "$TAG")"
+  BASE_URL="${RELEASES_URL}/download/${TAG}"
+  info "Installing Ear ${VERSION}..."
 
   case "$platform" in
     macos) install_macos ;;

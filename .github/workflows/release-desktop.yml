@@ -1,0 +1,359 @@
+name: "release:desktop"
+
+on:
+  push:
+    tags:
+      - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Desktop release tag (e.g. desktop-v0.1.0)'
+        required: false
+        type: string
+        default: ''
+      full_update:
+        description: 'Force a full Desktop app update (omit OTA from the manifest)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-desktop
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Preflight & Release Mode
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+      build: ${{ steps.check.outputs.build }}
+      prev_tag: ${{ steps.check.outputs.prev_tag }}
+      commit: ${{ steps.check.outputs.commit }}
+      release_mode: ${{ steps.mode.outputs.release_mode }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch tags and main
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          git fetch origin main --force
+
+      - name: Validate release tag
+        id: check
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag || '' }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: bash scripts/release-preflight.sh desktop "$INPUT_TAG"
+
+      - name: Resolve OTA vs full mode
+        id: mode
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ steps.check.outputs.commit }}
+          FORCE_FULL: ${{ inputs.full_update || false }}
+        run: |
+          set -euo pipefail
+          baseline="$(bash scripts/release-baseline.sh)"
+          mode="$(bash scripts/release-mode.sh "$baseline" "$COMMIT" "$FORCE_FULL")"
+          echo "release_mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Desktop release mode: $mode (baseline=${baseline:-<none>})"
+
+  quality-gate:
+    name: Quality Gate (Desktop & CLI)
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.commit }}
+
+      - name: Release policy regressions
+        run: bash scripts/release.test.sh
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli -> target
+
+      - name: Install mise + nsh
+        uses: jdx/mise-action@v5
+        with:
+          install_args: github:longbridge/nsh
+          cache_key_prefix: mise-nsh-v1
+
+      - name: Typecheck
+        run: nsh check desktop
+
+      - name: Test Desktop
+        run: nsh test desktop
+
+      - name: Test CLI
+        run: cargo test --manifest-path cli/Cargo.toml
+
+  build-desktop:
+    name: Build Desktop (${{ matrix.platform }})
+    needs: preflight
+    runs-on: ${{ matrix.target == 'macos' && vars.CI_USE_SELF_HOSTED_MAC == 'true' && fromJSON('["self-hosted","macOS","ARM64","ear"]') || matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-latest
+            target: linux
+          - platform: macos-arm64
+            os: macos-latest
+            target: macos
+          - platform: windows-x64
+            os: windows-latest
+            target: windows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.commit }}
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        if: ${{ !(matrix.target == 'macos' && vars.CI_USE_SELF_HOSTED_MAC == 'true') }}
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli -> target
+
+      - name: Install mise + nsh
+        uses: jdx/mise-action@v5
+        with:
+          install_args: github:longbridge/nsh
+          cache_key_prefix: mise-nsh-v1
+
+      - name: Inject Release Version
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          BUILD: ${{ needs.preflight.outputs.build }}
+        run: |
+          set -euo pipefail
+          jq --arg v "$VERSION" --argjson b "$BUILD" '.version = $v | .build = $b' desktop/nsh.json > desktop/nsh.json.tmp && mv desktop/nsh.json.tmp desktop/nsh.json
+          awk -v v="$VERSION" '!done && /^version = "/ { $0 = "version = \"" v "\""; done=1 } { print }' cli/Cargo.toml > cli/Cargo.toml.tmp && mv cli/Cargo.toml.tmp cli/Cargo.toml
+          grep -q "^version = \"$VERSION\"$" cli/Cargo.toml
+
+      - name: Build bundled Rust ear CLI
+        shell: bash
+        env:
+          EAR_CLI_CHANNEL: bundled
+        run: cargo build --release --manifest-path cli/Cargo.toml
+
+      - name: Package NSH Desktop (${{ matrix.target }})
+        shell: bash
+        env:
+          MATRIX_TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          export NSH_RUNTIME="$(mise where github:longbridge/nsh)/runtime"
+          nsh package --target "$MATRIX_TARGET" desktop/
+
+      - name: Assemble Linux Bundle
+        if: matrix.target == 'linux'
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p .nsh/out/Ear/nsh/assets/@ear
+          cp cli/target/release/ear .nsh/out/Ear/nsh/assets/@ear/ear
+          chmod +x .nsh/out/Ear/nsh/assets/@ear/ear
+          ln -sfn nsh/assets/@ear/ear .nsh/out/Ear/ear
+          mv .nsh/out/Ear/Ear .nsh/out/Ear/Ear.bin
+          cp scripts/linux-launcher.sh .nsh/out/Ear/Ear
+          chmod +x .nsh/out/Ear/Ear
+          cp desktop/icon.png .nsh/out/Ear/ear.png
+          tar -czf "Ear-${VERSION}-linux-x86_64.tar.gz" -C .nsh/out Ear
+
+      - name: Sign and notarize macOS bundle
+        if: matrix.target == 'macos'
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          APPLE_DEVELOPER_ID_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          MACOS_DEVELOPER_ID_G2_CA_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_G2_CA_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p .nsh/out/Ear.app/Contents/Helpers
+          cp cli/target/release/ear .nsh/out/Ear.app/Contents/Helpers/ear
+          mv .nsh/out/Ear.app/Contents/MacOS/Ear .nsh/out/Ear.app/Contents/MacOS/Ear.bin
+          cp scripts/macos-launcher.sh .nsh/out/Ear.app/Contents/MacOS/Ear
+          chmod +x .nsh/out/Ear.app/Contents/MacOS/Ear \
+            .nsh/out/Ear.app/Contents/MacOS/Ear.bin \
+            .nsh/out/Ear.app/Contents/Helpers/ear
+          bash scripts/macos-sign-and-notarize.sh \
+            .nsh/out/Ear.app \
+            "Ear-${VERSION}-macos-aarch64.zip"
+
+      - name: Assemble Windows Bundle
+        if: matrix.target == 'windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          # The CLI goes in nsh/assets/@ear\: avoids case-insensitive collision with Ear.exe
+          # and lets Desktop invoke it via nsh's asset:/@ear/ear.exe capability without PATH.
+          New-Item -ItemType Directory -Force -Path ".nsh/out/Ear/nsh/assets/@ear" | Out-Null
+          Copy-Item "cli/target/release/ear.exe" -Destination ".nsh/out/Ear/nsh/assets/@ear/ear.exe"
+          Compress-Archive -Path ".nsh/out/Ear/*" -DestinationPath "Ear-$($env:VERSION)-windows-x86_64.zip"
+
+      - name: Verify Windows Bundle Layout
+        if: matrix.target == 'windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead("Ear-$($env:VERSION)-windows-x86_64.zip")
+          $names = $zip.Entries | ForEach-Object { $_.FullName.Replace('\', '/') }
+          $zip.Dispose()
+          $names | ForEach-Object { Write-Host $_ }
+          foreach ($want in @('Ear.exe', 'nsh/assets/@ear/ear.exe')) {
+            if ($names -cnotcontains $want) { throw "Windows bundle is missing $want" }
+          }
+
+      - name: Upload Platform Asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: |
+            Ear-${{ needs.preflight.outputs.version }}-*.tar.gz
+            Ear-${{ needs.preflight.outputs.version }}-*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish Desktop Release
+    needs: [preflight, quality-gate, build-desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.commit }}
+          fetch-depth: 0
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-raw
+
+      - name: Flatten artifacts into dist/
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find dist-raw -type f -exec mv {} dist/ \;
+          ls -la dist/
+
+      - name: Generate Release Notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          PREV_TAG: ${{ needs.preflight.outputs.prev_tag }}
+          COMMIT: ${{ needs.preflight.outputs.commit }}
+        run: |
+          set -euo pipefail
+          args=(-f "tag_name=${TAG}" -f "target_commitish=${COMMIT}")
+          if [ -n "$PREV_TAG" ]; then
+            args+=(-f "previous_tag_name=${PREV_TAG}")
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${args[@]}" --jq '.body' > dist/release_notes.md
+
+      - name: Install mise + nsh
+        uses: jdx/mise-action@v5
+        with:
+          install_args: github:longbridge/nsh
+          cache_key_prefix: mise-nsh-v1
+
+      - name: Inject Release Version
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          BUILD: ${{ needs.preflight.outputs.build }}
+        run: |
+          set -euo pipefail
+          jq --arg v "$VERSION" --argjson b "$BUILD" '.version = $v | .build = $b' desktop/nsh.json > desktop/nsh.json.tmp && mv desktop/nsh.json.tmp desktop/nsh.json
+
+      - name: Build Signed OTA Package & Manifest
+        shell: bash
+        env:
+          NSH_RELEASE_KEY: ${{ secrets.NSH_RELEASE_KEY }}
+          NSH_UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
+          RELEASE_MODE: ${{ needs.preflight.outputs.release_mode }}
+          RELEASE_BUILD: ${{ needs.preflight.outputs.build }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p keys
+          if [ -n "$NSH_RELEASE_KEY" ]; then
+            printf '%s\n' "$NSH_RELEASE_KEY" > keys/release.secret
+            chmod 600 keys/release.secret
+          fi
+          if [ -n "$NSH_UPDATE_KEY" ]; then
+            printf '%s\n' "$NSH_UPDATE_KEY" > keys/update.secret
+            chmod 600 keys/update.secret
+          fi
+
+          export NSH_RUNTIME="$(mise where github:longbridge/nsh)/runtime"
+          nsh package --target linux desktop/
+          cp .nsh/out/Ear/nsh/bundle.nshc dist/bundle.nshc
+
+          bash scripts/release-manifest.sh "$RELEASE_MODE" "$RELEASE_BUILD"
+
+      - name: Generate Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum * > checksums.txt
+
+      - name: Publish Desktop GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          PREV_TAG: ${{ needs.preflight.outputs.prev_tag }}
+          COMMIT: ${{ needs.preflight.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            notes_args=(--generate-notes)
+            if [ -n "$PREV_TAG" ]; then
+              notes_args+=(--notes-start-tag "$PREV_TAG")
+            fi
+            gh release create "$TAG" dist/* \
+              --title "Ear Desktop ${TAG}" \
+              "${notes_args[@]}" \
+              --latest=true \
+              --target "$COMMIT"
+          fi

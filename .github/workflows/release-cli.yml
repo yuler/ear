@@ -1,0 +1,182 @@
+name: "release:cli"
+
+on:
+  push:
+    tags:
+      - 'cli-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'CLI release tag (e.g. cli-v0.1.0)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-cli
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+      prev_tag: ${{ steps.check.outputs.prev_tag }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch tags and main
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          git fetch origin main --force
+
+      - name: Validate release tag
+        id: check
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag || '' }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: bash scripts/release-preflight.sh cli "$INPUT_TAG"
+
+  build-cli:
+    name: Build Standalone CLI (${{ matrix.platform }})
+    needs: preflight
+    runs-on: ${{ matrix.target == 'macos' && vars.CI_USE_SELF_HOSTED_MAC == 'true' && fromJSON('["self-hosted","macOS","ARM64","ear"]') || matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-latest
+            target: linux
+          - platform: macos-arm64
+            os: macos-latest
+            target: macos
+          - platform: windows-x64
+            os: windows-latest
+            target: windows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.commit }}
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        if: ${{ !(matrix.target == 'macos' && vars.CI_USE_SELF_HOSTED_MAC == 'true') }}
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli -> target
+
+      - name: Inject CLI Version
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          awk -v v="$VERSION" '!done && /^version = "/ { $0 = "version = \"" v "\""; done=1 } { print }' cli/Cargo.toml > cli/Cargo.toml.tmp && mv cli/Cargo.toml.tmp cli/Cargo.toml
+          grep -q "^version = \"$VERSION\"$" cli/Cargo.toml
+
+      - name: Test CLI
+        if: matrix.target == 'linux'
+        run: cargo test --manifest-path cli/Cargo.toml
+
+      - name: Build standalone Rust ear CLI
+        shell: bash
+        env:
+          EAR_CLI_CHANNEL: standalone
+        run: cargo build --release --manifest-path cli/Cargo.toml
+
+      - name: Package Linux CLI
+        if: matrix.target == 'linux'
+        shell: bash
+        run: tar -czf "Ear-cli-linux-x86_64.tar.gz" -C cli/target/release ear
+
+      - name: Package macOS CLI
+        if: matrix.target == 'macos'
+        shell: bash
+        run: tar -czf "Ear-cli-macos-aarch64.tar.gz" -C cli/target/release ear
+
+      - name: Package Windows CLI
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: Compress-Archive -Path "cli/target/release/ear.exe" -DestinationPath "Ear-cli-windows-x86_64.zip"
+
+      - name: Upload CLI Asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.platform }}
+          path: |
+            Ear-cli-*.tar.gz
+            Ear-cli-*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish CLI Release & Update cli-latest
+    needs: [preflight, build-cli]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download CLI artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-raw
+
+      - name: Assemble dist/ with VERSION and checksums.txt
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find dist-raw -type f -exec mv {} dist/ \;
+          printf '%s\n' "$VERSION" > dist/VERSION
+          (cd dist && sha256sum Ear-cli-* VERSION > checksums.txt)
+          ls -la dist/
+          cat dist/checksums.txt
+
+      - name: Publish CLI GitHub Release and update cli-latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          PREV_TAG: ${{ needs.preflight.outputs.prev_tag }}
+          COMMIT: ${{ needs.preflight.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            notes_args=(--generate-notes)
+            if [ -n "$PREV_TAG" ]; then
+              notes_args+=(--notes-start-tag "$PREV_TAG")
+            fi
+            gh release create "$TAG" dist/* \
+              --title "Ear CLI ${TAG}" \
+              "${notes_args[@]}" \
+              --latest=false \
+              --target "$COMMIT"
+          fi
+
+          if gh release view cli-latest >/dev/null 2>&1; then
+            gh release upload cli-latest dist/* --clobber
+          else
+            gh release create cli-latest dist/* \
+              --title "Ear CLI (Latest)" \
+              --notes "Rolling latest standalone Ear CLI binaries." \
+              --latest=false \
+              --target "$COMMIT"
+          fi

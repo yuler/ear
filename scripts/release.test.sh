@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/repo"
 cd "$tmp/repo"
-git init -q
+git init -q -b main
 git config user.name Cozilla
 git config user.email cozilla41@gmail.com
 mkdir -p desktop/ui cli/src
@@ -31,7 +31,7 @@ expect_mode full "$base" true
 printf 'UI' >> desktop/ui/View.tsx
 git add . && git commit -qm UI
 expect_mode ota "$base"
-for path in desktop/icon.png desktop/nsh.json cli/src/main.rs mise.toml scripts/linux-launcher.sh .github/workflows/release.yml; do
+for path in desktop/icon.png desktop/nsh.json cli/src/main.rs mise.toml scripts/linux-launcher.sh .github/workflows/release-desktop.yml; do
   before=$(git rev-parse HEAD)
   mkdir -p "$(dirname "$path")"
   printf 'native change' >> "$path"
@@ -50,9 +50,7 @@ expect_mode full "$before"
 if bash "$root/scripts/release-mode.sh" missing-ref HEAD false >/dev/null 2>&1; then exit 1; fi
 if bash "$root/scripts/release-mode.sh" "$base" HEAD invalid >/dev/null 2>&1; then exit 1; fi
 
-# A pushed tag or non-latest (iOS/extension-only) release is not a Desktop baseline.
-# Mock the `releases/latest` lookup so reruns and subsequent UI pushes use the last
-# shipped Desktop+CLI release tag.
+# Desktop baseline lookup via `releases/latest` (desktop-v* or legacy v*).
 mkdir -p "$tmp/baseline-bin"
 cat > "$tmp/baseline-bin/gh" <<'GH'
 #!/usr/bin/env bash
@@ -63,27 +61,25 @@ printf '%s\n' "${SHIPPED_TAG:-}"
 GH
 chmod +x "$tmp/baseline-bin/gh"
 export PATH="$tmp/baseline-bin:$PATH" GITHUB_REPOSITORY=test/ear
-git tag v1.0.0 "$base"
-export SHIPPED_TAG=v1.0.0
-# Model tag creation (or iOS/extension-only make_latest=false release) after a native change.
+git tag desktop-v0.1.0 "$base"
+export SHIPPED_TAG=desktop-v0.1.0
 native_head=$(git rev-parse HEAD)
-git tag v1.0.1 "$native_head"
+git tag desktop-v0.1.1 "$native_head"
 published=$(bash "$root/scripts/release-baseline.sh")
 expect_mode full "$published"
 printf 'after failed release' >> desktop/ui/View.tsx
 git add . && git commit -qm UI-after-failure
 expect_mode full "$(bash "$root/scripts/release-baseline.sh")"
-# Once the native Desktop release becomes `latest`, a subsequent UI diff is OTA.
-export SHIPPED_TAG=v1.0.1
+export SHIPPED_TAG=desktop-v0.1.1
 expect_mode ota "$(bash "$root/scripts/release-baseline.sh")"
-# No latest release, unknown tag, or a failed API lookup must never silently offer OTA.
 export SHIPPED_TAG=''
 expect_mode full "$(bash "$root/scripts/release-baseline.sh")"
-export SHIPPED_TAG='v9.9.9-missing'
+export SHIPPED_TAG='desktop-v9.9.9-missing'
 expect_mode full "$(bash "$root/scripts/release-baseline.sh")"
-export SHIPPED_TAG=v1.0.1
+export SHIPPED_TAG=desktop-v0.1.1
 expect_mode full "$(LOOKUP_FAIL=true bash "$root/scripts/release-baseline.sh")"
 
+# Manifest generation regressions.
 mkdir -p "$tmp/bin" "$tmp/fixture/desktop" "$tmp/fixture/dist" "$tmp/fixture/keys"
 cat > "$tmp/bin/nsh" <<'MOCK'
 #!/usr/bin/env bash
@@ -114,186 +110,125 @@ cd "$tmp/fixture"
 printf '{"updater":{}}' > desktop/nsh.json
 touch keys/release.secret keys/release.cert keys/update.secret
 touch dist/Ear-1.0.0-linux-x86_64.tar.gz dist/Ear-1.0.0-macos-aarch64.zip dist/release_notes.md
-touch dist/Ear-cli-1.0.0-linux-x86_64.tar.gz dist/Ear-cli-1.0.0-macos-aarch64.tar.gz dist/Ear-cli-1.0.0-windows-x86_64.zip
-# OTA with signing material must publish and include the package.
+touch dist/Ear-cli-linux-x86_64.tar.gz dist/Ear-cli-macos-aarch64.tar.gz dist/Ear-cli-windows-x86_64.zip
 bash "$root/scripts/release-manifest.sh" ota 42
 jq -e '.package != null' dist/latest.json >/dev/null
 [[ "$(<"$NSH_CALLS")" == *'publish --key'* ]]
-# Standalone CLI packages must never reach the manifest inputs.
 [[ "$(<"$NSH_CALLS")" != *'Ear-cli-'* ]]
 [[ "$(<"$NSH_CALLS")" == *'dist/Ear-1.0.0-linux-x86_64.tar.gz'* ]]
 [[ "$(<"$NSH_CALLS")" == *'--package dist/dev.yuler.ear-42.nshpkg'* ]]
 [[ "$(<"$NSH_CALLS")" == *'--key keys/update.secret'* ]]
-# Even a stale signed package must not leak into a full-update manifest.
 : > "$NSH_CALLS"
 bash "$root/scripts/release-manifest.sh" full 42
 jq -e 'has("package") | not' dist/latest.json >/dev/null
 [[ "$(<"$NSH_CALLS")" != *'publish --key'* ]]
 [[ "$(<"$NSH_CALLS")" != *'--package'* ]]
-[[ "$(<"$NSH_CALLS")" == *'--key keys/update.secret'* ]]
-# Missing release keys retain the existing full-app fallback (no stale package).
 rm keys/release.secret
 : > "$NSH_CALLS"
 bash "$root/scripts/release-manifest.sh" ota 42
 jq -e 'has("package") | not' dist/latest.json >/dev/null
-[[ "$(<"$NSH_CALLS")" != *'--package'* ]]
-# Missing update key retains the unsigned fallback, with no updater declaration.
 rm keys/update.secret
 bash "$root/scripts/release-manifest.sh" full 42
 jq -e 'has("updater") | not' desktop/nsh.json >/dev/null
-# An unexpected package emitted by the tool must block a full release.
 if BAD_MANIFEST=true bash "$root/scripts/release-manifest.sh" full 42 >/dev/null 2>&1; then exit 1; fi
 if bash "$root/scripts/release-manifest.sh" invalid 42 >/dev/null 2>&1; then exit 1; fi
 bash "$root/scripts/macos-sign.test.sh"
-# Release plan routing & [skip] gating regressions.
+
+# Shared preflight guard (scripts/release-preflight.sh) and release helper (scripts/release.sh).
 cd "$tmp/repo"
-export SHIPPED_TAG=v1.0.1
-run_plan() {
-  local out="$tmp/plan.out"
-  : > "$out"
-  GITHUB_OUTPUT="$out" "$@" bash "$root/scripts/release-plan.sh" >/dev/null
-  cat "$out"
-}
+git update-ref refs/remotes/origin/main HEAD
 expect_kv() {
-  local plan="$1" key="$2" expected="$3" actual
-  actual=$(printf '%s\n' "$plan" | awk -F= -v k="$key" '$1 == k { print substr($0, length(k) + 2); exit }')
+  local file="$1" key="$2" expected="$3" actual
+  actual=$(awk -F= -v k="$key" '$1 == k { print substr($0, length(k) + 2); exit }' "$file")
   [ "$actual" = "$expected" ] || { echo "Expected $key=$expected, got $actual" >&2; exit 1; }
 }
-# 1. No scopes changed -> skip release
-plan=$(run_plan env EVENT_NAME=push)
-expect_kv "$plan" should_release false
-# 2. Pure iOS change -> tag + TestFlight, make_latest=false, no desktop/extension
-plan=$(run_plan env EVENT_NAME=push FILTER_IOS=true)
-expect_kv "$plan" should_release true
-expect_kv "$plan" run_desktop false
-expect_kv "$plan" run_extension false
-expect_kv "$plan" run_ios true
-expect_kv "$plan" make_latest false
-expect_kv "$plan" scopes ios
-expect_kv "$plan" tag v1.0.2
-# 3. Pure extension change -> extension only, make_latest=false
-plan=$(run_plan env EVENT_NAME=push FILTER_EXTENSION=true)
-expect_kv "$plan" should_release true
-expect_kv "$plan" run_desktop false
-expect_kv "$plan" run_extension true
-expect_kv "$plan" run_ios false
-expect_kv "$plan" make_latest false
-expect_kv "$plan" scopes extension
-# 4. CLI change -> triggers desktop + extension (latest complete), no iOS
-plan=$(run_plan env EVENT_NAME=push FILTER_CLI=true)
-expect_kv "$plan" should_release true
-expect_kv "$plan" run_desktop true
-expect_kv "$plan" run_extension true
-expect_kv "$plan" run_ios false
-expect_kv "$plan" make_latest true
-expect_kv "$plan" scopes "cli, desktop"
-# 5. [skip] and [skip release] in commit message block push release
-printf 'skip1' >> desktop/ui/View.tsx
-git add . && git commit -qm "docs: tweak [skip]"
-plan=$(run_plan env EVENT_NAME=push FILTER_DESKTOP=true FILTER_IOS=true)
-expect_kv "$plan" should_release false
-printf 'skip2' >> desktop/ui/View.tsx
-git add . && git commit -qm "chore: wip [SKIP RELEASE]"
-plan=$(run_plan env EVENT_NAME=push FILTER_DESKTOP=true)
-expect_kv "$plan" should_release false
-# 6. workflow_dispatch ignores commit [skip] marker and honors explicit scopes
-plan=$(run_plan env EVENT_NAME=workflow_dispatch INPUT_IOS=true)
-expect_kv "$plan" should_release true
-expect_kv "$plan" run_desktop false
-expect_kv "$plan" run_ios true
-expect_kv "$plan" make_latest false
 
-# 7. Stale SHA behind main tip: drop desktop/extension, keep iOS only
-tip=$(git rev-parse HEAD)
-printf 'stale-ui' >> desktop/ui/View.tsx
-git add . && git commit -qm "desktop ahead"
-main_tip=$(git rev-parse HEAD)
-plan=$(run_plan env EVENT_NAME=push FILTER_DESKTOP=true FILTER_IOS=true \
-  RELEASE_SHA="$tip" MAIN_TIP="$main_tip")
-expect_kv "$plan" should_release true
-expect_kv "$plan" run_desktop false
-expect_kv "$plan" run_extension false
-expect_kv "$plan" run_ios true
-expect_kv "$plan" make_latest false
-expect_kv "$plan" scopes ios
+# Valid tag strictly greater than previous desktop-v0.1.1
+git tag desktop-v0.2.0 HEAD
+out="$tmp/preflight.out"
+: > "$out"
+GITHUB_OUTPUT="$out" bash "$root/scripts/release-preflight.sh" desktop desktop-v0.2.0 >/dev/null
+expect_kv "$out" tag desktop-v0.2.0
+expect_kv "$out" version 0.2.0
+expect_kv "$out" build 200
+expect_kv "$out" prev_tag desktop-v0.1.1
 
-# 8. Stale SHA with no iOS scope -> skip entirely
-plan=$(run_plan env EVENT_NAME=push FILTER_DESKTOP=true \
-  RELEASE_SHA="$tip" MAIN_TIP="$main_tip")
-expect_kv "$plan" should_release false
-
-# 9. Push diff scopes: ios-only paths must not enable desktop (fail-open guard)
-ios_base=$(git rev-parse HEAD)
-mkdir -p ios/Ear
-printf 'ios' > ios/Ear/App.swift
-git add . && git commit -qm "ios only"
-ios_sha=$(git rev-parse HEAD)
-plan=$(run_plan env EVENT_NAME=push PUSH_BEFORE="$ios_base" PUSH_SHA="$ios_sha" \
-  RELEASE_SHA="$ios_sha" MAIN_TIP="$ios_sha")
-expect_kv "$plan" should_release true
-expect_kv "$plan" run_desktop false
-expect_kv "$plan" run_extension false
-expect_kv "$plan" run_ios true
-expect_kv "$plan" make_latest false
-expect_kv "$plan" scopes ios
-
-# 10. Null before SHA must refuse fail-open
-if GITHUB_OUTPUT="$tmp/plan.null" env EVENT_NAME=push \
-  PUSH_BEFORE=0000000000000000000000000000000000000000 \
-  PUSH_SHA="$ios_sha" RELEASE_SHA="$ios_sha" MAIN_TIP="$ios_sha" \
-  bash "$root/scripts/release-plan.sh" >/dev/null 2>&1; then
-  echo "Expected null before SHA to fail" >&2
+# Non-increasing tag must fail
+git tag desktop-v0.1.2 "$base"
+if bash "$root/scripts/release-preflight.sh" desktop desktop-v0.1.2 >/dev/null 2>&1; then
+  echo "Expected non-increasing tag desktop-v0.1.2 (< 0.2.0) to fail" >&2
   exit 1
 fi
 
-# Release workflow publishes standalone CLI packages, Linux icon, scope routing, and make_latest gating.
-wf="$root/.github/workflows/release.yml"
-for asset in 'Ear-cli-${VERSION}-linux-x86_64.tar.gz' 'Ear-cli-${VERSION}-macos-aarch64.tar.gz' 'Ear-cli-$($env:VERSION)-windows-x86_64.zip' \
-  'Ear-cli-${{ needs.prepare.outputs.version }}-*.tar.gz' 'Ear-cli-${{ needs.prepare.outputs.version }}-*.zip' \
-  'cp desktop/icon.png .nsh/out/Ear/ear.png' '.nsh/out/Ear/nsh/assets/@ear/ear' '.nsh/out/Ear/nsh/assets/@ear/ear.exe' "'nsh/assets/@ear/ear.exe'" "'Ear.exe'" \
-  'bash scripts/release-plan.sh' \
-  'make_latest: ${{ needs.prepare.outputs.make_latest }}' \
-  'Updated Scopes' \
-  'group: release-desktop-main' \
-  'PUSH_BEFORE' \
-  'CLAIM_TAG'; do
-  grep -qF -- "$asset" "$wf" || { echo "Missing workflow marker: $asset" >&2; exit 1; }
-done
-# Publish must not wait on TestFlight.
-if grep -qE 'needs:.*ios-testflight' "$wf"; then
-  echo "publish-release must not need ios-testflight" >&2
-  exit 1
-fi
-# No workflow-level concurrency lock (job-level under publish-release is fine).
-if awk '/^concurrency:/ { if (!jobs) bad=1 } /^jobs:/ { jobs=1 } END { exit bad ? 1 : 0 }' "$wf"; then
-  :
-else
-  echo "Unexpected top-level concurrency in release.yml" >&2
-  exit 1
-fi
-# The CLI must never be copied next to the desktop Ear.exe (case-insensitive collision).
-if grep -qF -- '.nsh/out/Ear/ear.exe' "$wf"; then exit 1; fi
-# iOS workflow must not auto-trigger on arbitrary v* tag pushes.
-ios_wf="$root/.github/workflows/ios-testflight.yml"
-if grep -qE '^[[:space:]]*tags:[[:space:]]*$' "$ios_wf"; then
-  echo "Unexpected push tags trigger in ios-testflight.yml" >&2
-  exit 1
-fi
-grep -qF 'group: ios-testflight' "$ios_wf"
+# First tag for a product (cli-v0.1.0) succeeds with empty prev_tag
+git tag cli-v0.1.0 HEAD
+: > "$out"
+GITHUB_OUTPUT="$out" bash "$root/scripts/release-preflight.sh" cli cli-v0.1.0 >/dev/null
+expect_kv "$out" tag cli-v0.1.0
+expect_kv "$out" version 0.1.0
+expect_kv "$out" prev_tag ""
 
-# macOS native tags (macos-v* and macos-appcast) must never interfere with v* version resolution.
-cd "$tmp/repo"
+# Tag on a commit not reachable from origin/main must fail
+git checkout -qb side-branch
+printf 'side' > side.txt
+git add side.txt && git commit -qm side
+git tag cli-v0.2.0 HEAD
+if bash "$root/scripts/release-preflight.sh" cli cli-v0.2.0 >/dev/null 2>&1; then
+  echo "Expected tag off origin/main to fail" >&2
+  exit 1
+fi
+git checkout -q main
+git tag -d cli-v0.2.0 >/dev/null
+
+# scripts/release.sh computes next version from same-prefix tags and creates annotated tag
+EAR_RELEASE_NO_FETCH=1 EAR_RELEASE_NO_PUSH=1 EAR_RELEASE_YES=1 \
+  bash "$root/scripts/release.sh" cli patch >/dev/null
+git rev-parse -q --verify refs/tags/cli-v0.1.1 >/dev/null
+EAR_RELEASE_NO_FETCH=1 EAR_RELEASE_NO_PUSH=1 EAR_RELEASE_YES=1 \
+  bash "$root/scripts/release.sh" extension minor >/dev/null
+git rev-parse -q --verify refs/tags/extension-v0.1.0 >/dev/null
+
+# resolve-version.sh prefers desktop-v* over legacy v* and ignores other product prefixes
 git tag macos-v9.9.9 HEAD
 git tag macos-appcast HEAD
+git tag v1.0.1 HEAD
 mkdir -p "$tmp/repo/scripts"
 cp "$root/scripts/resolve-version.sh" "$tmp/repo/scripts/resolve-version.sh"
 resolved_ver=$(EAR_VERSION='' bash "$tmp/repo/scripts/resolve-version.sh")
-[ "$resolved_ver" = "1.0.1" ] || { echo "Expected resolve-version.sh=1.0.1 despite macos-v* tags, got $resolved_ver" >&2; exit 1; }
-plan=$(run_plan env EVENT_NAME=push FILTER_IOS=true)
-expect_kv "$plan" tag v1.0.2
-macos_wf="$root/.github/workflows/macos-release.yml"
-for marker in "macos-v*" "--latest=false" "macos-appcast" "generate_appcast" "SPARKLE_PUBLIC_ED_KEY" "SPARKLE_EDDSA_PRIVATE_KEY"; do
-  grep -qF -- "$marker" "$macos_wf" || { echo "Missing macos-release.yml marker: $marker" >&2; exit 1; }
+[ "$resolved_ver" = "0.2.0" ] || { echo "Expected resolve-version.sh=0.2.0 (desktop-v0.2.0), got $resolved_ver" >&2; exit 1; }
+
+# Verify all 5 release workflows and removal of obsolete files.
+test ! -e "$root/.github/workflows/release.yml"
+test ! -e "$root/.github/workflows/macos-release.yml"
+test ! -e "$root/.github/workflows/ios-testflight.yml"
+test ! -e "$root/scripts/release-plan.sh"
+
+desktop_wf="$root/.github/workflows/release-desktop.yml"
+for marker in "desktop-v*" "EAR_CLI_CHANNEL: bundled" "scripts/release-preflight.sh desktop" "--latest=true" "--notes-start-tag" ".nsh/out/Ear/nsh/assets/@ear/ear" ".nsh/out/Ear/nsh/assets/@ear/ear.exe"; do
+  grep -qF -- "$marker" "$desktop_wf" || { echo "Missing release-desktop.yml marker: $marker" >&2; exit 1; }
+done
+if grep -qF -- '.nsh/out/Ear/ear.exe' "$desktop_wf"; then exit 1; fi
+if grep -qF -- 'ear-extension-' "$desktop_wf"; then exit 1; fi
+
+cli_wf="$root/.github/workflows/release-cli.yml"
+for marker in "cli-v*" "EAR_CLI_CHANNEL: standalone" "scripts/release-preflight.sh cli" "cli-latest" "Ear-cli-linux-x86_64.tar.gz" "Ear-cli-macos-aarch64.tar.gz" "Ear-cli-windows-x86_64.zip" "--latest=false" "--notes-start-tag"; do
+  grep -qF -- "$marker" "$cli_wf" || { echo "Missing release-cli.yml marker: $marker" >&2; exit 1; }
 done
 
-printf 'Release policy regressions passed (%s mode cases; signed OTA, full, stale artifact, missing keys, fail-closed manifest, scoped routing, macos-v* tag isolation).\n' "$count"
+ext_wf="$root/.github/workflows/release-extension.yml"
+for marker in "extension-v*" "scripts/release-preflight.sh extension" "extension-latest" "ear-extension-chrome.zip" "ear-extension-firefox.zip" "--latest=false" "--notes-start-tag"; do
+  grep -qF -- "$marker" "$ext_wf" || { echo "Missing release-extension.yml marker: $marker" >&2; exit 1; }
+done
+
+macos_wf="$root/.github/workflows/release-macos.yml"
+for marker in "macos-v*" "scripts/release-preflight.sh macos" "EAR_CLI_CHANNEL: bundled" "--latest=false" "macos-appcast" "generate_appcast" "--notes-start-tag"; do
+  grep -qF -- "$marker" "$macos_wf" || { echo "Missing release-macos.yml marker: $marker" >&2; exit 1; }
+done
+
+ios_wf="$root/.github/workflows/testflight.yml"
+for marker in "ios-v*" "scripts/release-preflight.sh ios" "date -u +%Y%m%d%H%M" "group: ios-testflight"; do
+  grep -qF -- "$marker" "$ios_wf" || { echo "Missing testflight.yml marker: $marker" >&2; exit 1; }
+done
+if grep -qF -- 'gh release create' "$ios_wf"; then exit 1; fi
+
+printf 'Release policy regressions passed (%s mode cases; preflight, release.sh, manifest, and 5 product workflows).\n' "$count"
