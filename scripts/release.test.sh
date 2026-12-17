@@ -133,6 +133,7 @@ jq -e 'has("updater") | not' desktop/nsh.json >/dev/null
 if BAD_MANIFEST=true bash "$root/scripts/release-manifest.sh" full 42 >/dev/null 2>&1; then exit 1; fi
 if bash "$root/scripts/release-manifest.sh" invalid 42 >/dev/null 2>&1; then exit 1; fi
 bash "$root/scripts/macos-sign.test.sh"
+bash "$root/scripts/pages-macos-appcast.test.sh"
 
 # Shared preflight guard (scripts/release-preflight.sh) and release helper (scripts/release.sh).
 cd "$tmp/repo"
@@ -234,8 +235,14 @@ for marker in "extension-v*" "scripts/release-preflight.sh extension" "extension
 done
 
 macos_wf="$root/.github/workflows/release-macos.yml"
-for marker in "macos-v*" "scripts/release-preflight.sh macos" "EAR_CLI_CHANNEL: bundled" "--latest=false" "macos-appcast" "generate_appcast" "--notes-start-tag"; do
+for marker in "macos-v*" "scripts/release-preflight.sh macos" "EAR_CLI_CHANNEL: bundled" "--latest=false" "actions: write" "gh workflow run web-deploy.yml --ref main" "generate_appcast" "--notes-start-tag"; do
   grep -qF -- "$marker" "$macos_wf" || { echo "Missing release-macos.yml marker: $marker" >&2; exit 1; }
+done
+if grep -qF -- 'macos-appcast' "$macos_wf"; then exit 1; fi
+
+web_deploy_wf="$root/.github/workflows/web-deploy.yml"
+for marker in "'scripts/pages-macos-appcast.sh'" "bash scripts/pages-macos-appcast.sh web/public/releases/macos"; do
+  grep -qF -- "$marker" "$web_deploy_wf" || { echo "Missing web-deploy.yml marker: $marker" >&2; exit 1; }
 done
 
 ios_wf="$root/.github/workflows/testflight.yml"

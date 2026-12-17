@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: release-macos
@@ -228,7 +229,7 @@ jobs:
 
           (cd "$RUNNER_TEMP/dist" && shasum -a 256 Ear-macos-arm64.zip appcast.xml > checksums.txt)
 
-      - name: Publish macOS GitHub Release and update macos-appcast
+      - name: Publish macOS GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -260,16 +261,11 @@ jobs:
               --target "$COMMIT"
           fi
 
-          if gh release view macos-appcast >/dev/null 2>&1; then
-            gh release upload macos-appcast "$DIST/appcast.xml" --clobber
-          else
-            gh release create macos-appcast \
-              "$DIST/appcast.xml" \
-              --title "Ear macOS Appcast" \
-              --notes "Rolling Sparkle 2 appcast feed for Ear native macOS releases." \
-              --latest=false \
-              --target "$COMMIT"
-          fi
+      - name: Deploy updated appcast to GitHub Pages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run web-deploy.yml --ref main
 
       - name: Clean up sensitive temporary files
         if: always()

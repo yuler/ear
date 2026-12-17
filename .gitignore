@@ -15,6 +15,7 @@ ios/Signing.xcconfig
 macos/Ear.xcodeproj/
 macos/Signing.xcconfig
 extension/dist/
+web/public/releases/
 
 TODOS.md
 tmp
