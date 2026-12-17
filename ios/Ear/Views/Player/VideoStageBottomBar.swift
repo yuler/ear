@@ -35,6 +35,7 @@ struct VideoStageBottomBar: View {
     let onToggleVideoCaptions: () -> Void
     let onToggleBilingual: () -> Void
     let onToggleBlockerTap: () -> Void
+    let onOpenCastSheet: () -> Void
     let onToggleFullscreen: () -> Void
 
     private var hasSentences: Bool { !sentences.isEmpty }
@@ -128,17 +129,14 @@ struct VideoStageBottomBar: View {
                 }
 
                 if !isAudioOnly && hasMedia {
-                    AirPlayRoutePickerButton(
-                        brandColor: brandColor,
+                    barButton(
+                        icon: "airplayvideo",
                         active: isExternalPlaybackActive,
-                        isInteractive: isInteractive
+                        size: btnHeight,
+                        corner: corner,
+                        label: copy.airplay,
+                        action: onOpenCastSheet
                     )
-                    .frame(width: btnHeight, height: btnHeight)
-                    .background(
-                        .white.opacity(isExternalPlaybackActive ? 0.18 : 0.10),
-                        in: RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    )
-                    .accessibilityLabel(copy.airplay)
 
                     barButton(
                         icon: isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",

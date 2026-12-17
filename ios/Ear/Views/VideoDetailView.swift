@@ -36,6 +36,7 @@ struct VideoDetailView: View {
     @State private var fullscreenLockedByButton = false
     @State private var infoPresented = false
     @State private var rawSubsPresented = false
+    @State private var castSheetPresented = false
     @State private var noteSheetSentence: Sentence?
     @State private var stageControlsShown = true
     @State private var topInsetMemory = StableTopInsetMemory()
@@ -50,7 +51,7 @@ struct VideoDetailView: View {
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
     private var shortcutsDisabled: Bool {
-        isEditingInlineNote || infoPresented || rawSubsPresented || noteSheetSentence != nil || isFullscreen
+        isEditingInlineNote || infoPresented || rawSubsPresented || castSheetPresented || noteSheetSentence != nil || isFullscreen
     }
 
     /// Top inset kept stable while the status bar toggles (see StableTopInsetMemory).
@@ -202,8 +203,9 @@ struct VideoDetailView: View {
                     canGoPrevSentence: session.canGoPrevSentence,
                     canGoNextSentence: session.canGoNextSentence,
                     isMuted: session.isMuted,
-                    isExternalPlaybackActive: session.isExternalPlaybackActive,
-                    externalPlaybackDeviceName: session.externalPlaybackDeviceName,
+                    isExternalPlaybackActive: session.isCastingActive,
+                    isDLNACasting: session.dlnaController.isCasting,
+                    externalPlaybackDeviceName: session.castingDeviceName,
                     isBoosted2x: session.isBoosted2x,
                     maskAll: session.maskAll,
                     sentencePause: session.sentencePause,
@@ -243,6 +245,8 @@ struct VideoDetailView: View {
                     onSeekBy: { session.seek(by: $0) },
                     onSetSpeedBoost: { session.setTempSpeedBoost($0) },
                     onToggleMute: { session.toggleMute() },
+                    onOpenCastSheet: { castSheetPresented = true },
+                    onStopCasting: { session.stopCasting() },
                     onToggleFullscreen: { toggleFullscreenByButton() },
                     onToggleLayout: { toggleLayoutMode(current: layout.mode, autoMode: autoMode) },
                     onToggleSubtitles: { toggleSubtitles() },
@@ -291,7 +295,7 @@ struct VideoDetailView: View {
         .modifier(FullscreenEscapeModifier(
             isFullscreen: isFullscreen,
             leadingSafeArea: safeAreaInsets.leading,
-            allowEscapeKey: !infoPresented && !rawSubsPresented && noteSheetSentence == nil,
+            allowEscapeKey: !infoPresented && !rawSubsPresented && !castSheetPresented && noteSheetSentence == nil,
             onExitFullscreen: { exitFullscreen(requestPortrait: true) }
         ))
         .background {
@@ -324,6 +328,27 @@ struct VideoDetailView: View {
             noteSheetSentence: $noteSheetSentence,
             onSaveNote: { idx, updated in session.updateNote(for: idx, text: updated) }
         ))
+        .sheet(isPresented: $castSheetPresented) {
+            CastDeviceSheetView(
+                dlnaController: session.dlnaController,
+                isAirPlayActive: session.isExternalPlaybackActive,
+                airPlayDeviceName: session.externalPlaybackDeviceName,
+                isCastingActive: session.isCastingActive,
+                castingDeviceName: session.castingDeviceName,
+                brandColor: theme.brand,
+                copy: copy,
+                onSelectDLNADevice: { device in
+                    try await session.castToDLNA(device)
+                },
+                onEnableAirPlay: {
+                    session.enableAirPlayExternalPlayback()
+                },
+                onStopCasting: {
+                    session.stopCasting()
+                }
+            )
+            .preferredColorScheme(appColorScheme)
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             handlePhysicalOrientationChange()
         }

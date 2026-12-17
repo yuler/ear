@@ -17,6 +17,7 @@ struct VideoStageView: View {
     let canGoNextSentence: Bool
     let isMuted: Bool
     let isExternalPlaybackActive: Bool
+    let isDLNACasting: Bool
     let externalPlaybackDeviceName: String?
     let isBoosted2x: Bool
     let maskAll: Bool
@@ -53,6 +54,8 @@ struct VideoStageView: View {
     let onSeekBy: (Double) -> Void
     let onSetSpeedBoost: (Bool) -> Void
     let onToggleMute: () -> Void
+    let onOpenCastSheet: () -> Void
+    let onStopCasting: () -> Void
     let onToggleFullscreen: () -> Void
     let onToggleLayout: () -> Void
     let onToggleSubtitles: () -> Void
@@ -90,6 +93,11 @@ struct VideoStageView: View {
     @State var hudHideTask: Task<Void, Never>?
     @State var volumeBridge = SystemVolumeBridge()
 
+    // Inline pinch-out to enter fullscreen state
+    @GestureState private var isPinchEnterActive = false
+    @State private var pinchEnterScale: CGFloat = 1.0
+    @State private var pinchEnterHapticFired = false
+
     private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var hasSentences: Bool { !sentences.isEmpty }
     private var visibleVideoHeight: CGFloat {
@@ -104,8 +112,11 @@ struct VideoStageView: View {
     private var showVideoPoster: Bool {
         !isAudioOnly && !mediaLoadFailed && !isVideoFrameVisible
     }
-    var showOverlay: Bool { !blockerFocused && !captionFocused && !isBoosted2x && controlsVisible }
+    var showOverlay: Bool { isExternalPlaybackActive || (!blockerFocused && !captionFocused && !isBoosted2x && controlsVisible) }
     private var isChromeInteractive: Bool { showOverlay && chromeOpacity > 0.05 }
+    private var canPinchEnterFullscreen: Bool {
+        !isFullscreen && !isAudioOnly && mediaURL != nil && !blockerFocused && !captionFocused && morphProgress <= 0.001
+    }
     /// CC over the video: in fullscreen, or inline while the transcript pane is off.
     private var showsCaptionLayer: Bool {
         showVideoCaptions && hasSentences && morphProgress <= 0.001 && (isFullscreen || !showSubtitles)
@@ -188,10 +199,7 @@ struct VideoStageView: View {
             } else if isExternalPlaybackActive {
                 AirPlayStageCard(
                     thumbURL: thumbURL,
-                    remoteThumbnailURL: item?.thumbnailUrl,
-                    deviceName: externalPlaybackDeviceName,
-                    brandColor: theme.brand,
-                    copy: copy
+                    remoteThumbnailURL: item?.thumbnailUrl
                 )
                 .allowsHitTesting(false)
             }
@@ -218,7 +226,7 @@ struct VideoStageView: View {
             .contentShape(Rectangle())
             .zIndex(2)
 
-            if !isAudioOnly && blockerEnabled {
+            if !isAudioOnly && !isExternalPlaybackActive && blockerEnabled {
                 SubtitleBlockerOverlay(
                     player: player,
                     committedRect: blockerRect,
@@ -281,30 +289,45 @@ struct VideoStageView: View {
                 .zIndex(captionFocused ? 20 : 8)
             }
 
-            if mediaURL != nil && !isCompactStage {
-                VideoStageCenterControls(
-                    isPlaying: isPlaying,
-                    isPlaybackEnded: isPlaybackEnded,
-                    hasSentences: hasSentences,
-                    canGoPrevSentence: canGoPrevSentence,
-                    canGoNextSentence: canGoNextSentence,
-                    isFullscreen: isFullscreen,
-                    isInteractive: isChromeInteractive,
-                    brandColor: theme.brand,
-                    copy: copy,
-                    onPrevSentence: {
-                        onPrevSentence()
-                        bumpAutoHide()
-                    },
-                    onTogglePlay: {
-                        onTogglePlay()
-                        bumpAutoHide()
-                    },
-                    onNextSentence: {
-                        onNextSentence()
-                        bumpAutoHide()
+            if isExternalPlaybackActive || (mediaURL != nil && !isCompactStage) {
+                VStack(spacing: isCompactStage ? 8 : 14) {
+                    if isExternalPlaybackActive {
+                        CastingStatusBanner(
+                            deviceName: externalPlaybackDeviceName,
+                            isDLNA: isDLNACasting,
+                            brandColor: theme.brand,
+                            copy: copy,
+                            onSwitchDevice: onOpenCastSheet,
+                            onStopCasting: onStopCasting
+                        )
                     }
-                )
+
+                    if mediaURL != nil && !isCompactStage {
+                        VideoStageCenterControls(
+                            isPlaying: isPlaying,
+                            isPlaybackEnded: isPlaybackEnded,
+                            hasSentences: hasSentences,
+                            canGoPrevSentence: canGoPrevSentence,
+                            canGoNextSentence: canGoNextSentence,
+                            isFullscreen: isFullscreen,
+                            isInteractive: isChromeInteractive,
+                            brandColor: theme.brand,
+                            copy: copy,
+                            onPrevSentence: {
+                                onPrevSentence()
+                                bumpAutoHide()
+                            },
+                            onTogglePlay: {
+                                onTogglePlay()
+                                bumpAutoHide()
+                            },
+                            onNextSentence: {
+                                onNextSentence()
+                                bumpAutoHide()
+                            }
+                        )
+                    }
+                }
                 .padding(.top, isFullscreen ? 0 : max(0, safeAreaInsets.top))
                 .scaleEffect(showOverlay ? 1.0 : 0.92)
                 .opacity(showOverlay ? chromeOpacity : 0)
@@ -454,6 +477,7 @@ struct VideoStageView: View {
                         }
                         UISelectionFeedbackGenerator().selectionChanged()
                     },
+                    onOpenCastSheet: onOpenCastSheet,
                     onToggleFullscreen: onToggleFullscreen
                 )
                 .background {
@@ -474,8 +498,59 @@ struct VideoStageView: View {
             .zIndex(12)
         }
         .frame(width: width, height: height)
+        .scaleEffect(canPinchEnterFullscreen ? FullscreenEscapeMath.visualEnterScale(forPinchScale: pinchEnterScale) : 1.0)
         .clipped()
         .coordinateSpace(name: "videoStageLocal")
+        .simultaneousGesture(
+            MagnifyGesture()
+                .updating($isPinchEnterActive) { _, state, _ in
+                    state = true
+                }
+                .onChanged { value in
+                    pinchEnterScale = value.magnification
+                    let reached = FullscreenEscapeMath.shouldEnterFullscreenForPinch(scale: value.magnification)
+                    if reached {
+                        if !pinchEnterHapticFired {
+                            pinchEnterHapticFired = true
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                    } else {
+                        pinchEnterHapticFired = false
+                    }
+                }
+                .onEnded { value in
+                    let shouldEnter = FullscreenEscapeMath.shouldEnterFullscreenForPinch(scale: value.magnification)
+                    pinchEnterHapticFired = false
+                    if shouldEnter {
+                        PlayerGestureLog.logger.debug(
+                            "inline pinch-out enter fullscreen magnification=\(Double(value.magnification))"
+                        )
+                        pinchEnterScale = 1.0
+                        onToggleFullscreen()
+                    } else {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                            pinchEnterScale = 1.0
+                        }
+                    }
+                },
+            including: canPinchEnterFullscreen ? .all : .none
+        )
+        .onChange(of: isPinchEnterActive) { _, active in
+            if !active && (pinchEnterScale != 1.0 || pinchEnterHapticFired) {
+                pinchEnterHapticFired = false
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                    pinchEnterScale = 1.0
+                }
+            }
+        }
+        .onChange(of: isExternalPlaybackActive) { _, casting in
+            if casting {
+                hideTask?.cancel()
+                controlsVisible = true
+            } else if isPlaying {
+                scheduleAutoHide()
+            }
+        }
         .onChange(of: showOverlay, initial: true) { _, shown in
             onControlsVisibilityChange(shown)
         }
