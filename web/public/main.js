@@ -2,6 +2,11 @@
 
 const RELEASES_URL = "https://github.com/yuler/ear/releases/latest";
 const RELEASE_API = "https://api.github.com/repos/yuler/ear/releases/latest";
+const RELEASES_LIST_API = "https://api.github.com/repos/yuler/ear/releases?per_page=20";
+const MACOS_NATIVE_FALLBACK = {
+  version: "v0.0.1",
+  url: "https://github.com/yuler/ear/releases/download/macos-v0.0.1/Ear-macos-arm64.zip",
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -12,6 +17,7 @@ const state = {
   lang: savedLang === "en" ? "en" : "zh",
   theme: savedTheme === "light" || savedTheme === "dark" ? savedTheme : (systemLight() ? "light" : "dark"),
   assets: null,
+  macosNative: { ...MACOS_NATIVE_FALLBACK },
 };
 
 // ── 1. Theme Switcher (follows system by default, persisted in localStorage) ──
@@ -89,9 +95,12 @@ function initOsDetection() {
   }
 
   if (ctaLinks) {
+    const { url: nativeUrl, version: nativeVersion } = state.macosNative;
     const iosLabel = en ? "iPhone (TestFlight)" : "iPhone 版 (TestFlight)";
     const otherLabel = en ? "Other platforms" : "其他平台";
     ctaLinks.innerHTML =
+      `<a id="hero-mac-native-link" href="${nativeUrl}">macOS Native · ${nativeVersion}</a>` +
+      `<span class="cta-dot" aria-hidden="true">·</span>` +
       `<a href="${TESTFLIGHT_URL}" target="_blank" rel="noopener noreferrer">${iosLabel}</a>` +
       `<span class="cta-dot" aria-hidden="true">·</span>` +
       `<a href="#download">${otherLabel}</a>`;
@@ -144,11 +153,38 @@ function pickAssets(release) {
   return assets;
 }
 
+function pickMacosNativeRelease(releases) {
+  if (!Array.isArray(releases)) return null;
+  const release = releases.find((r) => r && !r.draft && /^macos-v/i.test(r.tag_name || ""));
+  if (!release) return null;
+  const asset = (release.assets || []).find(
+    ({ name = "" }) => /macos.*\.zip$/i.test(name) || /\.dmg$/i.test(name)
+  );
+  const url = asset?.browser_download_url || release.html_url;
+  if (!url) return null;
+  return {
+    version: release.tag_name.replace(/^macos-/i, ""),
+    url,
+  };
+}
+
+function applyMacosNative() {
+  const { version, url } = state.macosNative;
+  const link = $("dl-mac-native-link");
+  if (link) link.href = url;
+  const meta = $("dl-mac-native-meta");
+  if (meta) meta.textContent = `${version} · Apple Silicon`;
+}
+
 async function syncLatestRelease() {
-  try {
-    const res = await fetch(RELEASE_API, { headers: { Accept: "application/vnd.github+json" } });
-    if (!res.ok) return;
-    const release = await res.json();
+  const headers = { Accept: "application/vnd.github+json" };
+  const [latestRes, listRes] = await Promise.allSettled([
+    fetch(RELEASE_API, { headers }).then((r) => (r.ok ? r.json() : null)),
+    fetch(RELEASES_LIST_API, { headers }).then((r) => (r.ok ? r.json() : null)),
+  ]);
+
+  if (latestRes.status === "fulfilled" && latestRes.value) {
+    const release = latestRes.value;
     const versionEl = $("hero-version");
     if (versionEl && release.tag_name) {
       versionEl.textContent = release.tag_name;
@@ -166,10 +202,17 @@ async function syncLatestRelease() {
       const el = $(id);
       if (el && state.assets[os]) el.href = state.assets[os];
     }
-    initOsDetection();
-  } catch (_) {
-    // Keep GitHub Releases page fallback
   }
+
+  if (listRes.status === "fulfilled" && listRes.value) {
+    const native = pickMacosNativeRelease(listRes.value);
+    if (native) {
+      state.macosNative = native;
+      applyMacosNative();
+    }
+  }
+
+  initOsDetection();
 }
 
 document.addEventListener("DOMContentLoaded", () => {

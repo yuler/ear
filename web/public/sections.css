@@ -275,9 +275,9 @@
 .cta-card .section-title { margin-bottom: 36px; }
 .platform-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
-  max-width: 820px;
+  max-width: 920px;
   margin: 0 auto;
 }
 .install-card {
@@ -371,6 +371,28 @@
 .platform-btn .i { font-size: 28px; margin-bottom: 8px; }
 .platform-btn strong { font-size: 14.5px; font-weight: 650; }
 .platform-btn span { font-family: var(--font-mono); font-size: 11px; color: var(--dim); }
+.platform-btn .platform-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--text);
+}
+.platform-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--brand);
+  background: rgba(var(--brand-rgb), 0.14);
+  border: 1px solid rgba(var(--brand-rgb), 0.3);
+}
 .platform-btn:hover { transform: translateY(-2px); border-color: rgba(var(--brand-rgb), 0.4); background: rgba(var(--brand-rgb), 0.06); }
 .platform-btn.featured { border-color: rgba(var(--brand-rgb), 0.35); background: rgba(var(--brand-rgb), 0.07); }
 .platform-btn.featured .i { color: var(--brand); }
@@ -409,6 +431,7 @@
 @media (max-width: 920px) {
   .tenets { grid-template-columns: 1fr; gap: 40px; }
   .platform-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-grid > .platform-btn:first-child { grid-column: 1 / -1; }
   .faq-inner { grid-template-columns: 1fr; gap: 24px; }
 }
 @media (max-width: 640px) {
