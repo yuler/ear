@@ -54,10 +54,12 @@ public final class ClipboardWatcher {
         guard let rawText = snapshot.text?.trimmingCharacters(in: .whitespacesAndNewlines),
               !rawText.isEmpty,
               let videoId = YouTubeURLParser.extractVideoId(from: rawText, requireURL: true) else {
+            detectedVideo = nil
             return
         }
 
         if dismissedVideoIds.contains(videoId) || existingVideoIds.contains(videoId) || lastHandledVideoId == videoId {
+            detectedVideo = nil
             return
         }
 

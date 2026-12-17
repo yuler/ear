@@ -4,6 +4,7 @@ struct ImportURLSheet: View {
     @Environment(\.dismiss) private var dismiss
     let downloadManager: DownloadManager
     let settings: AppSettings
+    var onDownloadStarted: ((String) -> Void)? = nil
 
     @State private var urlText: String
     @State private var selectedQuality: String
@@ -16,10 +17,12 @@ struct ImportURLSheet: View {
     init(
         initialURL: String = "",
         downloadManager: DownloadManager,
-        settings: AppSettings
+        settings: AppSettings,
+        onDownloadStarted: ((String) -> Void)? = nil
     ) {
         self.downloadManager = downloadManager
         self.settings = settings
+        self.onDownloadStarted = onDownloadStarted
         self._urlText = State(initialValue: initialURL)
         self._selectedQuality = State(initialValue: settings.defaultQuality.rawValue)
     }
@@ -123,6 +126,9 @@ struct ImportURLSheet: View {
                 .keyboardShortcut(.cancelAction)
 
                 Button(String(localized: "action.download")) {
+                    if let videoId = extractedVideoId {
+                        onDownloadStarted?(videoId)
+                    }
                     downloadManager.startDownload(
                         urlOrId: urlText,
                         title: parsed?.title,
