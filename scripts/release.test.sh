@@ -280,4 +280,20 @@ if grep -qE '^[[:space:]]*tags:[[:space:]]*$' "$ios_wf"; then
   exit 1
 fi
 grep -qF 'group: ios-testflight' "$ios_wf"
-printf 'Release policy regressions passed (%s mode cases; signed OTA, full, stale artifact, missing keys, fail-closed manifest, scoped routing).\n' "$count"
+
+# macOS native tags (macos-v* and macos-appcast) must never interfere with v* version resolution.
+cd "$tmp/repo"
+git tag macos-v9.9.9 HEAD
+git tag macos-appcast HEAD
+mkdir -p "$tmp/repo/scripts"
+cp "$root/scripts/resolve-version.sh" "$tmp/repo/scripts/resolve-version.sh"
+resolved_ver=$(EAR_VERSION='' bash "$tmp/repo/scripts/resolve-version.sh")
+[ "$resolved_ver" = "1.0.1" ] || { echo "Expected resolve-version.sh=1.0.1 despite macos-v* tags, got $resolved_ver" >&2; exit 1; }
+plan=$(run_plan env EVENT_NAME=push FILTER_IOS=true)
+expect_kv "$plan" tag v1.0.2
+macos_wf="$root/.github/workflows/macos-release.yml"
+for marker in "macos-v*" "--latest=false" "macos-appcast" "generate_appcast" "SPARKLE_PUBLIC_ED_KEY" "SPARKLE_EDDSA_PRIVATE_KEY"; do
+  grep -qF -- "$marker" "$macos_wf" || { echo "Missing macos-release.yml marker: $marker" >&2; exit 1; }
+done
+
+printf 'Release policy regressions passed (%s mode cases; signed OTA, full, stale artifact, missing keys, fail-closed manifest, scoped routing, macos-v* tag isolation).\n' "$count"

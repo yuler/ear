@@ -120,3 +120,8 @@
 "settings.diagnostics.install_cli" = "Install ear CLI to PATH";
 "settings.diagnostics.reinstall_cli" = "Reinstall ear CLI to PATH";
 "settings.diagnostics.install_hint" = "Install Command";
+"action.check_for_updates" = "Check for Updates…";
+"settings.updates.section" = "Software Updates";
+"settings.updates.auto_check" = "Automatically check for updates";
+"settings.updates.current_version" = "Version";
+"settings.updates.unavailable" = "Automatic updates are only enabled in signed release builds.";

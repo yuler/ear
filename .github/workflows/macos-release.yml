@@ -1,0 +1,291 @@
+name: "macos:release"
+
+on:
+  push:
+    tags:
+      - 'macos-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'macOS release tag (e.g. macos-v0.1.0)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, Notarize & Publish Native macOS
+    runs-on: ${{ vars.CI_USE_SELF_HOSTED_MAC == 'true' && fromJSON('["self-hosted","macOS","ARM64","ear"]') || 'macos-latest' }}
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch tags
+        run: git fetch --tags --force
+
+      - name: Check required secrets
+        shell: bash
+        env:
+          APPLE_DEVELOPER_ID_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          for name in \
+            APPLE_DEVELOPER_ID_P12_BASE64 \
+            APPLE_DEVELOPER_ID_P12_PASSWORD \
+            APP_STORE_CONNECT_KEY_ID \
+            APP_STORE_CONNECT_ISSUER_ID \
+            APP_STORE_CONNECT_API_KEY_BASE64 \
+            SPARKLE_PUBLIC_ED_KEY \
+            SPARKLE_EDDSA_PRIVATE_KEY
+          do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required secret: ${name}"
+              exit 1
+            fi
+          done
+
+      - name: Resolve macOS release version and build number
+        id: version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag || '' }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG=""
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          else
+            TAG="$(git describe --tags --exact-match --match 'macos-v*' HEAD 2>/dev/null || true)"
+          fi
+
+          if [[ ! "$TAG" =~ ^macos-v([0-9]+)\.([0-9]+)\.([0-9]+)(-([0-9A-Za-z.-]+))?$ ]]; then
+            echo "::error::Expected tag matching macos-vX.Y.Z (got '${TAG}'). Pass the tag input when triggering manually."
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          VERSION="${TAG#macos-v}"
+          BUILD=$(( 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH ))
+          [[ "$BUILD" -lt 1 ]] && BUILD=1
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "Releasing Ear macOS ${TAG} (version=${VERSION}, build=${BUILD})"
+
+      - name: Install XcodeGen
+        shell: bash
+        run: |
+          set -euo pipefail
+          if xcodegen --version >/dev/null 2>&1; then
+            echo "Using preinstalled xcodegen: $(command -v xcodegen)"
+            exit 0
+          fi
+          XCODEGEN_VERSION="2.48.0"
+          CACHE_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/xcodegen/$XCODEGEN_VERSION"
+          if [[ ! -x "$CACHE_DIR/xcodegen/bin/xcodegen" ]]; then
+            mkdir -p "$CACHE_DIR"
+            curl -fsSL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/xcodegen.zip" \
+              "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+            unzip -qo "$RUNNER_TEMP/xcodegen.zip" -d "$CACHE_DIR"
+          fi
+          echo "$CACHE_DIR/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Rust Cache
+        if: ${{ vars.CI_USE_SELF_HOSTED_MAC != 'true' }}
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli -> target
+
+      - name: Build Rust ear CLI (aarch64-apple-darwin)
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          awk -v v="$VERSION" '!done && /^version = "/ { $0 = "version = \"" v "\""; done=1 } { print }' \
+            cli/Cargo.toml > cli/Cargo.toml.tmp && mv cli/Cargo.toml.tmp cli/Cargo.toml
+          grep -q "^version = \"$VERSION\"$" cli/Cargo.toml
+          cargo build --release --target aarch64-apple-darwin --manifest-path cli/Cargo.toml
+
+      - name: Generate Xcode project and run unit tests
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          APP_BUILD: ${{ steps.version.outputs.build }}
+          SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          set -euo pipefail
+          bash scripts/macos-xcodegen.sh
+          bash scripts/macos-test.sh
+
+      - name: Archive Ear.app and embed ear CLI
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          APP_BUILD: ${{ steps.version.outputs.build }}
+          SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          set -euo pipefail
+          DERIVED_DATA_ARGS=()
+          if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ] && [ -n "${RUNNER_WORKSPACE:-}" ]; then
+            DERIVED_DATA_ARGS=(-derivedDataPath "$RUNNER_WORKSPACE/_derivedData_macos")
+          fi
+
+          rm -rf "$RUNNER_TEMP/Ear.xcarchive" "$RUNNER_TEMP/Ear.app"
+          xcodebuild archive \
+            -project macos/Ear.xcodeproj \
+            -scheme Ear \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            "${DERIVED_DATA_ARGS[@]}" \
+            -archivePath "$RUNNER_TEMP/Ear.xcarchive" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="$APP_BUILD" \
+            SPARKLE_PUBLIC_ED_KEY="$SPARKLE_PUBLIC_ED_KEY"
+
+          ditto "$RUNNER_TEMP/Ear.xcarchive/Products/Applications/Ear.app" "$RUNNER_TEMP/Ear.app"
+          mkdir -p "$RUNNER_TEMP/Ear.app/Contents/Helpers"
+          cp cli/target/aarch64-apple-darwin/release/ear "$RUNNER_TEMP/Ear.app/Contents/Helpers/ear"
+          chmod +x "$RUNNER_TEMP/Ear.app/Contents/Helpers/ear"
+
+          PLIST="$RUNNER_TEMP/Ear.app/Contents/Info.plist"
+          ACTUAL_KEY="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$PLIST")"
+          if [ -z "$ACTUAL_KEY" ]; then
+            echo "::error::SUPublicEDKey is empty in archived Ear.app/Contents/Info.plist"
+            exit 1
+          fi
+
+      - name: Sign and notarize Ear.app
+        shell: bash
+        env:
+          APPLE_DEVELOPER_ID_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          MACOS_DEVELOPER_ID_G2_CA_BASE64: ${{ secrets.MACOS_DEVELOPER_ID_G2_CA_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dist"
+          bash scripts/macos-sign-and-notarize.sh \
+            "$RUNNER_TEMP/Ear.app" \
+            "$RUNNER_TEMP/dist/Ear-macos-arm64.zip"
+
+      - name: Generate Sparkle appcast.xml
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          SPARKLE_VERSION="2.7.0"
+          SPARKLE_CACHE="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/sparkle/$SPARKLE_VERSION"
+          if [[ ! -x "$SPARKLE_CACHE/bin/generate_appcast" ]]; then
+            mkdir -p "$SPARKLE_CACHE"
+            curl -fsSL --retry 3 --retry-delay 2 -o "$RUNNER_TEMP/Sparkle.tar.xz" \
+              "https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz"
+            tar -xJf "$RUNNER_TEMP/Sparkle.tar.xz" -C "$SPARKLE_CACHE"
+            rm -f "$RUNNER_TEMP/Sparkle.tar.xz"
+          fi
+
+          STAGE_DIR="$RUNNER_TEMP/sparkle-stage"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+          cp "$RUNNER_TEMP/dist/Ear-macos-arm64.zip" "$STAGE_DIR/Ear-macos-arm64.zip"
+
+          KEY_FILE="$RUNNER_TEMP/sparkle_ed_key"
+          printf '%s\n' "$SPARKLE_EDDSA_PRIVATE_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          "$SPARKLE_CACHE/bin/generate_appcast" \
+            --ed-key-file "$KEY_FILE" \
+            --download-url-prefix "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/" \
+            -o "$RUNNER_TEMP/dist/appcast.xml" \
+            "$STAGE_DIR"
+
+          rm -f "$KEY_FILE"
+
+          grep -q 'sparkle:edSignature=' "$RUNNER_TEMP/dist/appcast.xml"
+          grep -q "releases/download/${TAG}/Ear-macos-arm64.zip" "$RUNNER_TEMP/dist/appcast.xml"
+          echo "=== Generated appcast.xml ==="
+          cat "$RUNNER_TEMP/dist/appcast.xml"
+
+          (cd "$RUNNER_TEMP/dist" && shasum -a 256 Ear-macos-arm64.zip appcast.xml > checksums.txt)
+
+      - name: Publish macOS GitHub Release and update macos-appcast
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          DIST="$RUNNER_TEMP/dist"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "$DIST/Ear-macos-arm64.zip" \
+              "$DIST/appcast.xml" \
+              "$DIST/checksums.txt" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              "$DIST/Ear-macos-arm64.zip" \
+              "$DIST/appcast.xml" \
+              "$DIST/checksums.txt" \
+              --title "Ear macOS ${TAG}" \
+              --generate-notes \
+              --latest=false \
+              --target "${GITHUB_SHA}"
+          fi
+
+          if gh release view macos-appcast >/dev/null 2>&1; then
+            gh release upload macos-appcast "$DIST/appcast.xml" --clobber
+          else
+            gh release create macos-appcast \
+              "$DIST/appcast.xml" \
+              --title "Ear macOS Appcast" \
+              --notes "Rolling Sparkle 2 appcast feed for Ear native macOS releases." \
+              --latest=false \
+              --target "${GITHUB_SHA}"
+          fi
+
+      - name: Clean up sensitive temporary files
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/sparkle_ed_key"
