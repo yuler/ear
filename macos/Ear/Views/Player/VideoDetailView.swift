@@ -154,7 +154,7 @@ struct VideoDetailView: View {
 
         switch press.key {
         case .space:
-            controller.togglePlay()
+            controller.handleSpace()
             return .handled
         case .leftArrow:
             if press.modifiers.contains(.shift) {
