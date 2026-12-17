@@ -61,6 +61,8 @@ public final class AppSettings {
         static let showBilingualSubtitles = "ear.showBilingualSubtitles"
         static let sentenceLengthPreset = "ear.sentenceLengthPreset"
         static let showSubtitlesPanel = "ear.showSubtitlesPanel"
+        static let mirrorEnabled = "ear.mirrorEnabled"
+        static let defaultSecondarySubtitleLang = "ear.defaultSecondarySubtitleLang"
     }
 
     private let defaults: UserDefaults
@@ -82,7 +84,10 @@ public final class AppSettings {
     }
 
     public var language: AppLanguage {
-        didSet { defaults.set(language.rawValue, forKey: Keys.language) }
+        didSet {
+            defaults.set(language.rawValue, forKey: Keys.language)
+            Self.applyLanguage(language, defaults: defaults)
+        }
     }
 
     public var subtitleBlockerEnabled: Bool {
@@ -115,6 +120,14 @@ public final class AppSettings {
 
     public var showSubtitlesPanel: Bool {
         didSet { defaults.set(showSubtitlesPanel, forKey: Keys.showSubtitlesPanel) }
+    }
+
+    public var mirrorEnabled: Bool {
+        didSet { defaults.set(mirrorEnabled, forKey: Keys.mirrorEnabled) }
+    }
+
+    public var defaultSecondarySubtitleLang: String {
+        didSet { defaults.set(defaultSecondarySubtitleLang, forKey: Keys.defaultSecondarySubtitleLang) }
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -160,6 +173,9 @@ public final class AppSettings {
         } else {
             self.showSubtitlesPanel = defaults.bool(forKey: Keys.showSubtitlesPanel)
         }
+        self.mirrorEnabled = defaults.bool(forKey: Keys.mirrorEnabled)
+        self.defaultSecondarySubtitleLang = defaults.string(forKey: Keys.defaultSecondarySubtitleLang) ?? "zh-Hans"
+        Self.applyLanguage(language, defaults: defaults)
     }
 
     public func blockerRect(for videoId: String) -> SubtitleBlockerRect {
@@ -179,5 +195,16 @@ public final class AppSettings {
 
     public func effectiveDownloadFolder(paths: DataPaths) -> URL {
         paths.mediaRoot(downloadFolder: downloadFolder.isEmpty ? nil : downloadFolder)
+    }
+
+    /// Persist the in-app language choice for the next launch.
+    /// `String(localized:)` follows `AppleLanguages`, which macOS reads at launch.
+    static func applyLanguage(_ language: AppLanguage, defaults: UserDefaults) {
+        switch language {
+        case .system:
+            defaults.removeObject(forKey: "AppleLanguages")
+        case .zhHans, .en:
+            defaults.set([language.rawValue], forKey: "AppleLanguages")
+        }
     }
 }

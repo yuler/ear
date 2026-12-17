@@ -82,6 +82,10 @@ public final class DownloadManager {
         cancelledIds.remove(videoId)
 
         let chosenQuality = qualityId ?? settings.defaultQuality.rawValue
+        let chosenSecondary = secondaryCaptionTrack ?? {
+            let preferred = settings.defaultSecondarySubtitleLang
+            return preferred.isEmpty ? nil : preferred
+        }()
         let ext = chosenQuality == "audio" ? "m4a" : "mp4"
         let folder = settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
         let outputURL = chosenQuality == "audio"
@@ -96,7 +100,7 @@ public final class DownloadManager {
             thumbnailUrl: thumbnailUrl,
             qualityId: chosenQuality,
             captionTrack: captionTrack,
-            secondaryCaptionTrack: secondaryCaptionTrack,
+            secondaryCaptionTrack: chosenSecondary,
             targetPath: outputURL.path,
             stage: .starting,
             percent: 0
@@ -115,8 +119,8 @@ public final class DownloadManager {
         if let captionTrack, !captionTrack.isEmpty {
             args.append(contentsOf: ["--caption-track", captionTrack])
         }
-        if let secondaryCaptionTrack, !secondaryCaptionTrack.isEmpty {
-            args.append(contentsOf: ["--secondary-caption-track", secondaryCaptionTrack])
+        if let chosenSecondary, !chosenSecondary.isEmpty {
+            args.append(contentsOf: ["--secondary-caption-track", chosenSecondary])
         }
         if force {
             args.append("--force")
