@@ -162,6 +162,27 @@ public final class PlayerController {
         }
     }
 
+    /// Space: with sentence pause on, a paused player moves to the next sentence.
+    /// Matches the desktop player. At the last sentence, replay that sentence.
+    public func handleSpace() {
+        guard mediaURL != nil else { return }
+        if sentences.isEmpty || !sentencePause {
+            togglePlay()
+            return
+        }
+        if activeIndex == 0 && !isPlaying && currentTimeSec < 0.2 {
+            playSentence(sentences[0])
+        } else if !isPlaying {
+            if canGoNextSentence {
+                nextSentence()
+            } else {
+                repeatCurrentSentence()
+            }
+        } else {
+            togglePlay()
+        }
+    }
+
     public func play() {
         guard mediaURL != nil else { return }
         if durationSec > 0 && currentTimeSec >= durationSec - 0.15 {

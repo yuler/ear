@@ -144,11 +144,9 @@ public final class AppSettings {
         self.appearance = AppAppearance(
             rawValue: defaults.string(forKey: Keys.appearance) ?? ""
         ) ?? .dark
-        let initialLanguage = AppLanguage(
+        self.language = AppLanguage(
             rawValue: defaults.string(forKey: Keys.language) ?? ""
         ) ?? .system
-        self.language = initialLanguage
-        Self.applyLanguage(initialLanguage, defaults: defaults)
         self.subtitleBlockerEnabled = defaults.bool(forKey: Keys.subtitleBlockerEnabled)
         if let rectData = defaults.data(forKey: Keys.subtitleBlockerDefaultRect),
            let decoded = try? JSONDecoder().decode(SubtitleBlockerRect.self, from: rectData) {
@@ -177,6 +175,7 @@ public final class AppSettings {
         }
         self.mirrorEnabled = defaults.bool(forKey: Keys.mirrorEnabled)
         self.defaultSecondarySubtitleLang = defaults.string(forKey: Keys.defaultSecondarySubtitleLang) ?? "zh-Hans"
+        Self.applyLanguage(language, defaults: defaults)
     }
 
     public func blockerRect(for videoId: String) -> SubtitleBlockerRect {

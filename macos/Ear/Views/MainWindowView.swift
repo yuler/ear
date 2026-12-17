@@ -41,6 +41,9 @@ struct MainWindowView: View {
         } detail: {
             detailContent
         }
+        .onChange(of: sidebarSelection) { _, _ in
+            openedEntry = nil
+        }
         .searchable(text: $searchText, prompt: String(localized: "search.placeholder"))
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -74,7 +77,10 @@ struct MainWindowView: View {
             ImportURLSheet(
                 initialURL: pendingImportURL,
                 downloadManager: downloadManager,
-                settings: settings
+                settings: settings,
+                onDownloadStarted: { videoId in
+                    clipboardWatcher.markImported(videoId: videoId)
+                }
             )
         }
         .onAppear {
@@ -115,7 +121,6 @@ struct MainWindowView: View {
                     selectedVideoIds: $selectedVideoIds,
                     onOpenEntry: { openedEntry = $0 },
                     onImportClipboard: { detected in
-                        clipboardWatcher.markImported(videoId: detected.videoId)
                         pendingImportURL = detected.rawUrl
                         showImportSheet = true
                     },
