@@ -60,11 +60,28 @@ final class UpdaterControllerTests: XCTestCase {
     }
 
     func testBundleInfoPlistHasAppcastFeedURL() {
-        let feedURL = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String
+        let feedURL = Self.hostAppBundle.object(forInfoDictionaryKey: "SUFeedURL") as? String
         XCTAssertEqual(
             feedURL,
             "https://github.com/yuler/ear/releases/download/macos-appcast/appcast.xml"
         )
+    }
+
+    private static var hostAppBundle: Bundle {
+        if Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil {
+            return .main
+        }
+        let classBundle = Bundle(for: UpdaterController.self)
+        if classBundle.object(forInfoDictionaryKey: "SUFeedURL") != nil {
+            return classBundle
+        }
+        // When launched directly via `xctest` in headless CI, `Bundle.main` is `xctest`
+        // while the test bundle lives at `Ear.app/Contents/PlugIns/EarTests.xctest`.
+        let appURL = Bundle(for: UpdaterControllerTests.self).bundleURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return Bundle(url: appURL) ?? .main
     }
 
     @MainActor
