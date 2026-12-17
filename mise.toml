@@ -172,6 +172,10 @@ run = "bash scripts/setup.sh"
 description = "Select a prototype under prototypes/ and open it in the browser (accepts optional name)"
 run = "./scripts/prototypes.sh"
 
+[tasks.release]
+description = "Interactive release tagger for desktop / cli / extension / macos / ios (pass -- --dry-run to preview)"
+run = "./scripts/release.sh"
+
 [tasks."prod:install"]
 description = "Download and install Production Ear desktop app & CLI from GitHub Releases"
 run = "bash scripts/install-prod.sh"
