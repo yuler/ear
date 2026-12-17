@@ -73,6 +73,7 @@ struct VideoStageView: View {
 
     @State private var isScrubbing = false
     @State private var scrubTimeSec: Double = 0
+    @State private var castPopoverPresented = false
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
@@ -93,7 +94,11 @@ struct VideoStageView: View {
                         }
                 }
 
-                if controller.blockerEnabled && !controller.isAudioOnly && !controller.mediaMissing {
+                if controller.isCastingActive && !controller.mediaMissing {
+                    castingStageOverlay(theme: theme)
+                }
+
+                if controller.blockerEnabled && !controller.isAudioOnly && !controller.mediaMissing && !controller.isCastingActive {
                     SubtitleBlockerOverlay(
                         rect: $blockerRect,
                         onCommit: onCommitBlockerRect,
@@ -133,6 +138,60 @@ struct VideoStageView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             transportBar(theme: theme)
+        }
+    }
+
+    private func castingStageOverlay(theme: EarTheme) -> some View {
+        ZStack {
+            Color.black
+                .overlay {
+                    if let posterURL = controller.posterURL {
+                        PosterThumbnailView(url: posterURL, cornerRadius: 0)
+                            .blur(radius: 26)
+                            .scaleEffect(1.12)
+                            .opacity(0.45)
+                    }
+                }
+                .overlay(Color.black.opacity(0.55))
+                .clipped()
+
+            VStack(spacing: 14) {
+                Image(systemName: controller.dlnaController.isCasting ? "tv" : "airplayvideo")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(theme.brand)
+
+                Text(String(format: String(localized: "cast.casting_to"), controller.castingDeviceName ?? "TV"))
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+
+                HStack(spacing: 10) {
+                    Button {
+                        castPopoverPresented = true
+                    } label: {
+                        Text(String(localized: "cast.switch_device"))
+                            .font(.callout.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button(role: .destructive) {
+                        controller.stopCasting()
+                    } label: {
+                        Text(String(localized: "cast.stop"))
+                            .font(.callout.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(theme.brand)
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 22)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(.white.opacity(0.16), lineWidth: 1)
+            )
+            .environment(\.colorScheme, .dark)
         }
     }
 
@@ -310,10 +369,24 @@ struct VideoStageView: View {
                     .frame(width: 72)
                 }
 
-                // AirPlay Route Picker
-                AirPlayRoutePickerView(player: controller.player)
-                    .frame(width: 24, height: 22)
-                    .help(String(localized: "player.airplay"))
+                // Cast to TV (DLNA + AirPlay)
+                Button {
+                    castPopoverPresented.toggle()
+                } label: {
+                    Image(systemName: "airplayvideo")
+                        .foregroundStyle(controller.isCastingActive ? theme.brand : .primary)
+                        .frame(width: 24, height: 22)
+                }
+                .buttonStyle(.borderless)
+                .disabled(controller.mediaMissing || controller.isAudioOnly)
+                .help(String(localized: "player.airplay"))
+                .popover(isPresented: $castPopoverPresented, arrowEdge: .top) {
+                    CastPopoverView(
+                        controller: controller,
+                        brandColor: theme.brand,
+                        onDismiss: { castPopoverPresented = false }
+                    )
+                }
             }
         }
         .padding(.horizontal, 14)

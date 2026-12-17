@@ -1,3 +1,4 @@
+// Casting (DLNA + AirPlay) helpers: PlayerController+Casting.swift
 import AVFoundation
 import Foundation
 import Observation
@@ -7,6 +8,7 @@ import Observation
 @Observable
 public final class PlayerController {
     public let player = AVPlayer()
+    public let dlnaController = DLNACastController()
 
     public private(set) var entry: LibraryEntry?
     public private(set) var mediaURL: URL?
@@ -14,19 +16,20 @@ public final class PlayerController {
     public private(set) var isAudioOnly = false
     public private(set) var mediaMissing = false
 
-    public private(set) var isPlaying = false
+    public var isPlaying = false
+    public var isExternalPlaybackActive = false
     public private(set) var isMuted = false
     public private(set) var volume: Float = 1.0
     public private(set) var rate: PlaybackRate = .x1_0
-    public private(set) var currentTimeSec: Double = 0
-    public private(set) var durationSec: Double = 0
+    public var currentTimeSec: Double = 0
+    public var durationSec: Double = 0
 
     public private(set) var captionTrack: LocalCaptionTrack?
     public private(set) var secondaryTrack: LocalCaptionTrack?
     public private(set) var rawCues: [CaptionCue] = []
     public private(set) var secondaryCues: [CaptionCue] = []
     public private(set) var sentences: [Sentence] = []
-    public private(set) var activeIndex: Int = 0
+    public var activeIndex: Int = 0
     public private(set) var clipEndMs: Int?
 
     public var sentencePause: Bool = false
@@ -41,6 +44,7 @@ public final class PlayerController {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
+    @ObservationIgnored var externalPlaybackObservation: NSKeyValueObservation?
     @ObservationIgnored private var isSeekInFlight = false
     @ObservationIgnored private var seekGeneration = 0
     @ObservationIgnored private var loadGeneration = 0
@@ -69,7 +73,7 @@ public final class PlayerController {
     }
 
     public init() {
-        player.allowsExternalPlayback = true
+        configureCasting()
         installTimeControlObserver()
     }
 
@@ -139,6 +143,9 @@ public final class PlayerController {
         seekGeneration += 1
         isSeekInFlight = false
         isPlaying = false
+        if dlnaController.isCasting {
+            dlnaController.stopImmediate()
+        }
         player.pause()
         player.replaceCurrentItem(with: nil)
         if let timeObserver {
@@ -194,24 +201,43 @@ public final class PlayerController {
             clipEndMs = nil
         }
         isPlaying = true
-        player.playImmediately(atRate: Float(rate.rawValue))
+        if dlnaController.isCasting {
+            Task { @MainActor [weak self] in
+                await self?.dlnaController.play()
+            }
+        } else {
+            startLocalPlayback()
+        }
     }
 
     public func pause() {
         isPlaying = false
-        player.pause()
+        if dlnaController.isCasting {
+            Task { @MainActor [weak self] in
+                await self?.dlnaController.pause()
+            }
+        } else {
+            player.pause()
+        }
     }
 
     public func seek(to seconds: Double) {
         let clamped = max(0, durationSec > 0 ? min(durationSec, seconds) : seconds)
-        let target = CMTime(seconds: clamped, preferredTimescale: 600)
-        seekGeneration += 1
-        let gen = seekGeneration
-        isSeekInFlight = true
         currentTimeSec = clamped
         activeIndex = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: clamped)
         clipEndMs = (sentencePause || loopSentence) ? currentSentence?.endMs : nil
 
+        if dlnaController.isCasting {
+            Task { @MainActor [weak self] in
+                await self?.dlnaController.seek(to: clamped)
+            }
+            return
+        }
+
+        let target = CMTime(seconds: clamped, preferredTimescale: 600)
+        seekGeneration += 1
+        let gen = seekGeneration
+        isSeekInFlight = true
         player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.seekGeneration == gen else { return }
@@ -262,12 +288,20 @@ public final class PlayerController {
         clipEndMs = (sentencePause || loopSentence) ? sentence.endMs : nil
         let startSec = Double(max(0, sentence.startMs)) / 1000.0
         currentTimeSec = startSec
+        isPlaying = true
+
+        if dlnaController.isCasting {
+            Task { @MainActor [weak self] in
+                await self?.dlnaController.seek(to: startSec)
+                await self?.dlnaController.play()
+            }
+            return
+        }
 
         let target = CMTime(seconds: startSec, preferredTimescale: 600)
         seekGeneration += 1
         let gen = seekGeneration
         isSeekInFlight = true
-        isPlaying = true
 
         player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -275,7 +309,7 @@ public final class PlayerController {
                 self.isSeekInFlight = false
             }
         }
-        player.playImmediately(atRate: Float(rate.rawValue))
+        startLocalPlayback()
     }
 
     public func repeatCurrentSentence() {
@@ -385,7 +419,7 @@ public final class PlayerController {
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] avPlayer, _ in
             let status = avPlayer.timeControlStatus
             Task { @MainActor [weak self] in
-                guard let self, self.mediaURL != nil else { return }
+                guard let self, self.mediaURL != nil, !self.dlnaController.isCasting else { return }
                 switch status {
                 case .playing:
                     if !self.isPlaying { self.isPlaying = true }
@@ -404,7 +438,7 @@ public final class PlayerController {
         let interval = CMTime(seconds: 0.08, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
-                guard let self, !self.isSeekInFlight else { return }
+                guard let self, !self.isSeekInFlight, !self.dlnaController.isCasting else { return }
                 let sec = time.seconds.isFinite ? max(0, time.seconds) : 0
                 self.currentTimeSec = sec
 
