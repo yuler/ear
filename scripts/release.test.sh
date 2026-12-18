@@ -246,9 +246,28 @@ for marker in "'scripts/pages-macos-appcast.sh'" "bash scripts/pages-macos-appca
 done
 
 ios_wf="$root/.github/workflows/testflight.yml"
-for marker in "ios-v*" "scripts/release-preflight.sh ios" "date -u +%Y%m%d%H%M" "group: ios-testflight"; do
+for marker in "ios-v*" "scripts/testflight-version.sh" "date -u +%Y%m%d%H%M" "group: ios-testflight" "pull_request:" "TestFlight"; do
   grep -qF -- "$marker" "$ios_wf" || { echo "Missing testflight.yml marker: $marker" >&2; exit 1; }
 done
+grep -qF -- "release-preflight.sh" "$root/scripts/testflight-version.sh" || { echo "Missing formal preflight call in testflight-version.sh" >&2; exit 1; }
+
+# Manual TestFlight with no tag reuses the latest ios-v* version and builds HEAD.
+git tag ios-v0.0.1 HEAD
+printf 'next\n' > next-ios.txt
+git add next-ios.txt && git commit -qm next-ios
+: > "$out"
+EVENT_NAME=workflow_dispatch INPUT_TAG='' GITHUB_OUTPUT="$out" bash "$root/scripts/testflight-version.sh" >/dev/null
+expect_kv "$out" version 0.0.1
+expect_kv "$out" commit "$(git rev-parse HEAD)"
+
+# No ios-v* tag falls back to ios-v0.0.1 and still builds HEAD.
+git tag -d ios-v0.0.1 >/dev/null
+: > "$out"
+EVENT_NAME=pull_request GITHUB_OUTPUT="$out" bash "$root/scripts/testflight-version.sh" >/dev/null
+expect_kv "$out" tag ios-v0.0.1
+expect_kv "$out" version 0.0.1
+expect_kv "$out" commit "$(git rev-parse HEAD)"
+
 if grep -qF -- 'gh release create' "$ios_wf"; then exit 1; fi
 
 printf 'Release policy regressions passed (%s mode cases; preflight, release.sh, manifest, and 5 product workflows).\n' "$count"
