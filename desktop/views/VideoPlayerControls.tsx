@@ -15,6 +15,7 @@ import { sampleSeekBarTicks } from "./sentenceWindow";
 
 export type VideoPlayerControlsProps = {
   paused: () => boolean;
+  onTogglePlay?: () => void;
   currentTimeSec: () => number;
   durationSec: () => number;
   onSeek: (seconds: number) => void;
@@ -60,37 +61,46 @@ export function shouldShowPlayerControls(
 }
 
 export type PlayerControlsDensity = {
-  /** Collapse text labels on toggle buttons into icon-only + hover tooltip. */
+  /** Bottom control action/toggle buttons are always pure icon-only with hover tooltips. */
   iconOnlyToggles: boolean;
   /** Show only elapsed time (omit "/ total") on ultra-narrow stages (e.g. 800x560 portrait). */
   compactTime: boolean;
 };
 
-/** Progressive single-line density so bottom controls stay on one crisp row across all widths. */
+/** Single-line density: action/toggle buttons are always icon-only; time compacts on ultra-narrow stages. */
 export function resolveControlsDensity(
   videoWidth: number,
-  forceCompact = false,
+  _forceCompact = false,
 ): PlayerControlsDensity {
   return {
-    iconOnlyToggles: forceCompact || videoWidth < 860,
+    iconOnlyToggles: true,
     compactTime: videoWidth > 0 && videoWidth < 480,
   };
+}
+
+function formatRateLabel(rate: number): string {
+  return Number.isInteger(rate) ? `${rate}.0×` : `${rate}×`;
 }
 
 function GlassIconButton(props: {
   icon: IconName;
   label: string;
+  tooltip?: string;
   onPress: () => void;
   active?: boolean;
+  disabled?: boolean;
+  selected?: boolean;
 }) {
-  const active = () => Boolean(props.active);
+  const active = () => Boolean(props.active) && !props.disabled;
   return (
     <Button
       onPress={props.onPress}
+      disabled={props.disabled}
+      selected={props.selected}
       style={GLASS_INTERACTIVE_STYLE}
-      class={`${GLASS_PILL_CLASS} w-7 px-0`}
+      class={`${GLASS_PILL_CLASS} w-7 px-0 ${props.disabled ? "opacity-40" : ""}`}
       accessibilityLabel={props.label}
-      tooltip={<AppTooltip label={props.label} />}
+      tooltip={<AppTooltip label={props.tooltip ?? props.label} />}
     >
       <Icon
         name={props.icon}
@@ -153,10 +163,9 @@ function SeekBar(props: {
 }
 
 /**
- * Liquid Glass bottom control bar aligned with iOS `VideoStageBottomBar`:
- * seek bar above a single row with Repeat/Mute/Time on the left and
- * Rate/SentencePause/Mask/Blocker on the right. Primary transport (Prev/Play/Next)
- * lives in the centered Liquid Glass cluster.
+ * Liquid Glass bottom control bar aligned with `09-desktop`:
+ * seek bar above a single row of pure icon-only buttons with hover tooltips,
+ * keeping only elapsed/total time and the playback rate pill as text.
  */
 export function VideoPlayerControls(props: VideoPlayerControlsProps) {
   const m = () => t(props.language());
@@ -215,6 +224,14 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
 
         <View class="mt-1 flex-row items-center justify-between gap-2">
           <View class="shrink-0 flex-row items-center gap-1.5">
+            <If when={Boolean(props.onTogglePlay)}>
+              <GlassIconButton
+                icon={props.paused() ? "play" : "pause"}
+                label={props.paused() ? m().play : m().pause}
+                tooltip={`${props.paused() ? m().play : m().pause} (Space)`}
+                onPress={() => props.onTogglePlay?.()}
+              />
+            </If>
             <GlassIconButton
               icon="repeat"
               label={`${m().repeatSentenceFull} (R)`}
@@ -266,138 +283,62 @@ export function VideoPlayerControls(props: VideoPlayerControlsProps) {
                   "text-white/90",
                 )}`}
               >
-                {props.casting?.() ? "1x" : `${props.rate()}x`}
+                {props.casting?.() ? "1.0×" : formatRateLabel(props.rate())}
               </Text>
             </Button>
 
-            <Button
+            <GlassIconButton
+              icon="sentence-pause"
+              label={m().sentencePauseToggle}
+              tooltip={
+                props.casting?.()
+                  ? m().castUnsupportedDlna
+                  : props.sentencePause()
+                    ? m().sentencePauseOn
+                    : m().sentencePauseOff
+              }
+              disabled={Boolean(props.casting?.())}
+              active={!props.casting?.() && props.sentencePause()}
+              selected={!props.casting?.() && props.sentencePause()}
               onPress={() => {
                 if (!props.casting?.()) props.onToggleSentencePause();
               }}
-              disabled={Boolean(props.casting?.())}
-              style={GLASS_INTERACTIVE_STYLE}
-              class={`${GLASS_PILL_CLASS} ${props.casting?.() ? "opacity-40" : ""}`}
-              accessibilityLabel={m().sentencePauseToggle}
-              tooltip={
-                <AppTooltip
-                  label={
-                    props.casting?.()
-                      ? m().castUnsupportedDlna
-                      : props.sentencePause()
-                        ? m().sentencePauseOn
-                        : m().sentencePauseOff
-                  }
-                />
-              }
-              selected={!props.casting?.() && props.sentencePause()}
-            >
-              <Icon
-                name="sentence-pause"
-                size={14}
-                tone={!props.casting?.() && props.sentencePause() ? "brand" : undefined}
-                color={
-                  !props.casting?.() && props.sentencePause()
-                    ? undefined
-                    : "rgba(255, 255, 255, 0.92)"
-                }
-              />
-              <If when={!density().iconOnlyToggles}>
-                <Text
-                  class={`text-xs font-medium ${glassControlTextClass(
-                    !props.casting?.() && props.sentencePause(),
-                  )}`}
-                >
-                  {m().sentencePause}
-                </Text>
-              </If>
-            </Button>
+            />
 
             <If when={Boolean(props.hasSecondaryCaptions?.() && props.onToggleBilingual)}>
-              <Button
+              <GlassIconButton
+                icon="languages"
+                label={m().toggleBilingualSubtitles}
+                active={props.showBilingual?.() !== false}
                 onPress={() => props.onToggleBilingual?.()}
-                style={GLASS_INTERACTIVE_STYLE}
-                class={GLASS_PILL_CLASS}
-                accessibilityLabel={m().toggleBilingualSubtitles}
-                tooltip={<AppTooltip label={m().toggleBilingualSubtitles} />}
-              >
-                <Text
-                  class={`text-xs font-semibold ${glassControlTextClass(
-                    props.showBilingual?.() !== false,
-                  )}`}
-                >
-                  {props.showBilingual?.() !== false
-                    ? m().bilingualMode
-                    : m().primaryOnlyMode}
-                </Text>
-              </Button>
+              />
             </If>
 
-            <Button
+            <GlassIconButton
+              icon={props.maskAll() ? "eye-off" : "eye"}
+              label={m().toggleSubtitlesMask}
+              tooltip={`${
+                props.maskAll() ? m().maskedCaptions : m().showCaptions
+              } (M)`}
+              active={props.maskAll()}
               onPress={props.onToggleMask}
-              style={GLASS_INTERACTIVE_STYLE}
-              class={GLASS_PILL_CLASS}
-              accessibilityLabel={m().toggleSubtitlesMask}
-              tooltip={
-                <AppTooltip
-                  label={`${
-                    props.maskAll() ? m().maskedCaptions : m().showCaptions
-                  } (M)`}
-                />
-              }
-            >
-              <Icon
-                name={props.maskAll() ? "eye-off" : "eye"}
-                size={14}
-                tone={props.maskAll() ? "brand" : undefined}
-                color={props.maskAll() ? undefined : "rgba(255, 255, 255, 0.92)"}
-              />
-              <If when={!density().iconOnlyToggles}>
-                <Text
-                  class={`text-xs font-medium ${glassControlTextClass(
-                    props.maskAll(),
-                  )}`}
-                >
-                  {props.maskAll() ? m().masked : m().captions}
-                </Text>
-              </If>
-            </Button>
+            />
 
             <If when={Boolean(props.onToggleBlocker) && !props.casting?.()}>
-              <Button
+              <GlassIconButton
+                icon="subtitle-block"
+                label={m().toggleSubtitleBlocker}
+                active={Boolean(props.blockerEnabled?.())}
                 onPress={() => props.onToggleBlocker?.()}
-                style={GLASS_INTERACTIVE_STYLE}
-                class={GLASS_PILL_CLASS}
-                accessibilityLabel={m().toggleSubtitleBlocker}
-                tooltip={<AppTooltip label={m().toggleSubtitleBlocker} />}
-              >
-                <Icon
-                  name="subtitle-block"
-                  size={14}
-                  tone={props.blockerEnabled?.() ? "brand" : undefined}
-                  color={
-                    props.blockerEnabled?.()
-                      ? undefined
-                      : "rgba(255, 255, 255, 0.92)"
-                  }
-                />
-                <If when={!density().iconOnlyToggles}>
-                  <Text
-                    class={`text-xs font-medium ${glassControlTextClass(
-                      Boolean(props.blockerEnabled?.()),
-                    )}`}
-                  >
-                    {m().subtitleBlocker}
-                  </Text>
-                </If>
-              </Button>
+              />
             </If>
 
             <If when={Boolean(props.canCast?.() && props.onOpenCast)}>
               <GlassIconButton
                 icon="cast"
                 label={m().castToTv}
-                onPress={() => props.onOpenCast?.()}
                 active={Boolean(props.casting?.())}
+                onPress={() => props.onOpenCast?.()}
               />
             </If>
           </View>

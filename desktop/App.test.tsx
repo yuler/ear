@@ -155,25 +155,52 @@ test("a clipboard link pops a card with quality, subtitle options and Download, 
   await app.waitUntil(() => app.texts().every((t) => !t.toLowerCase().includes("primary")));
 });
 
-test("Settings opens as a modal over Library, closes when opening Shortcuts, and Escape returns to Library", async () => {
+test("Settings modal splits into sidebar tabs, ? opens Shortcuts tab, and Escape returns to Library", async () => {
   const app = await open("./App.tsx");
   await app.waitFor("Your library is empty");
 
+  // TopBar Settings button opens SettingsModal on General & Downloads tab.
   await app.press("label:Settings");
   await app.waitFor(MESSAGES.en.settingsDownloadFolder);
-  // Library remains underneath the Settings modal.
   expect(has(app.texts(), "Your library is empty")).toBe(true);
+  expect(has(app.texts(), MESSAGES.en.settingsTabGeneral)).toBe(true);
+  expect(has(app.texts(), MESSAGES.en.settingsTabMirror)).toBe(true);
+  expect(has(app.texts(), MESSAGES.en.settingsTabSystem)).toBe(true);
+  expect(has(app.texts(), MESSAGES.en.settingsTabShortcuts)).toBe(true);
 
-  await app.press(`label:${MESSAGES.en.settingsShortcuts}`);
-  await app.waitFor("Keyboard Shortcuts");
-  // Settings modal closes when navigating to Keyboard Shortcuts.
+  // Switch to LAN Sync tab.
+  await app.press(`label:${MESSAGES.en.settingsTabMirror}`);
   expect(has(app.texts(), MESSAGES.en.settingsDownloadFolder)).toBe(false);
 
-  // Escape closes Shortcuts and returns directly to Library.
+  // Switch to System & Diagnostics tab.
+  await app.press(`label:${MESSAGES.en.settingsTabSystem}`);
+  await app.waitFor(MESSAGES.en.settingsVersion);
+  expect(has(app.texts(), MESSAGES.en.settingsVersion)).toBe(true);
+
+  // Switch to Shortcuts tab inside SettingsModal.
+  await app.press(`label:${MESSAGES.en.settingsTabShortcuts}`);
+  await app.waitFor("Player & Listening");
+  expect(has(app.texts(), "Navigation")).toBe(true);
+  expect(has(app.texts(), MESSAGES.en.settingsVersion)).toBe(false);
+
+  // Escape closes SettingsModal and returns directly to Library.
   await app.keyboard.press("escape");
-  expect(app.texts().every((t) => t !== "Keyboard Shortcuts")).toBe(true);
+  expect(has(app.texts(), "Player & Listening")).toBe(false);
   expect(has(app.texts(), MESSAGES.en.settingsDownloadFolder)).toBe(false);
   expect(has(app.texts(), "Your library is empty")).toBe(true);
+
+  // Pressing '?' opens SettingsModal directly on the Shortcuts tab.
+  await app.keyboard.press("shift+/");
+  await app.waitFor("Player & Listening");
+  expect(has(app.texts(), MESSAGES.en.settingsDownloadFolder)).toBe(false);
+  await app.keyboard.press("escape");
+  expect(has(app.texts(), "Player & Listening")).toBe(false);
+
+  // Pressing mod+, opens SettingsModal on General & Downloads and toggles it closed.
+  await app.keyboard.press("mod+,");
+  await app.waitFor(MESSAGES.en.settingsDownloadFolder);
+  await app.keyboard.press("mod+,");
+  expect(has(app.texts(), MESSAGES.en.settingsDownloadFolder)).toBe(false);
 });
 
 test("quality choices are 360p / 720p / 1080p / audio only, defaulting to 360p", () => {

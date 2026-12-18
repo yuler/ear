@@ -58,11 +58,48 @@ function CategoryCard(props: { category: ShortcutCategory }) {
   );
 }
 
-function ShortcutsModalDialog(props: { onClose: () => void }) {
-  const copy = () => getShortcutsCopy(settings().language);
+export function ShortcutsContent(props?: { singleColumn?: boolean }) {
   const categories = () => getShortcutCategories(settings().language);
   const byKey = (key: ShortcutCategory["key"]) =>
     categories().find((c) => c.key === key);
+
+  if (props?.singleColumn) {
+    return (
+      <View class="flex-col gap-3 pb-2">
+        <If when={byKey("global")}>
+          {(cat) => <CategoryCard category={cat()} />}
+        </If>
+        <If when={byKey("player")}>
+          {(cat) => <CategoryCard category={cat()} />}
+        </If>
+        <If when={byKey("list")}>
+          {(cat) => <CategoryCard category={cat()} />}
+        </If>
+      </View>
+    );
+  }
+
+  return (
+    <View class="flex-col gap-4 pb-2 md:flex-row md:items-start">
+      <View class="flex-1 flex-col gap-4">
+        <If when={byKey("global")}>
+          {(cat) => <CategoryCard category={cat()} />}
+        </If>
+        <If when={byKey("list")}>
+          {(cat) => <CategoryCard category={cat()} />}
+        </If>
+      </View>
+      <View class="flex-1 flex-col gap-4">
+        <If when={byKey("player")}>
+          {(cat) => <CategoryCard category={cat()} />}
+        </If>
+      </View>
+    </View>
+  );
+}
+
+function ShortcutsModalDialog(props: { onClose: () => void }) {
+  const copy = () => getShortcutsCopy(settings().language);
 
   keymap.bind(
     {
@@ -132,21 +169,7 @@ function ShortcutsModalDialog(props: { onClose: () => void }) {
 
         {/* Scrollable Shortcut Categories (2 balanced columns on wide screen) */}
         <Scroll class="min-h-0 flex-1 p-5">
-          <View class="flex-col gap-4 pb-2 md:flex-row md:items-start">
-            <View class="flex-1 flex-col gap-4">
-              <If when={byKey("global")}>
-                {(cat) => <CategoryCard category={cat()} />}
-              </If>
-              <If when={byKey("list")}>
-                {(cat) => <CategoryCard category={cat()} />}
-              </If>
-            </View>
-            <View class="flex-1 flex-col gap-4">
-              <If when={byKey("player")}>
-                {(cat) => <CategoryCard category={cat()} />}
-              </If>
-            </View>
-          </View>
+          <ShortcutsContent />
         </Scroll>
       </View>
     </View>

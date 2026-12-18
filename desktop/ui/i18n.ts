@@ -103,6 +103,10 @@ export interface I18nMessages {
   hideOtherDistros: string;
 
   // SettingsView
+  settingsTabGeneral: string;
+  settingsTabMirror: string;
+  settingsTabSystem: string;
+  settingsTabShortcuts: string;
   settingsDownloadFolder: string;
   settingsLibraryFolder: string;
   settingsOpenFolder: string;
@@ -255,6 +259,10 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     showOtherDistros: "Commands for other distros",
     hideOtherDistros: "Hide other distros",
 
+    settingsTabGeneral: "General & Downloads",
+    settingsTabMirror: "LAN Sync",
+    settingsTabSystem: "System & Diagnostics",
+    settingsTabShortcuts: "Shortcuts",
     settingsDownloadFolder: "Download folder",
     settingsLibraryFolder: "Library metadata folder",
     settingsOpenFolder: "Open",
@@ -404,6 +412,10 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     showOtherDistros: "查看其他发行版命令",
     hideOtherDistros: "收起其他发行版",
 
+    settingsTabGeneral: "通用与下载",
+    settingsTabMirror: "局域网同步",
+    settingsTabSystem: "系统与诊断",
+    settingsTabShortcuts: "快捷键",
     settingsDownloadFolder: "下载目录",
     settingsLibraryFolder: "本地库数据目录",
     settingsOpenFolder: "打开",

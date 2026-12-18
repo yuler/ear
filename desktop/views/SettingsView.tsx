@@ -25,10 +25,13 @@ import type {
 import { t, type I18nMessages } from "../ui/i18n";
 import { Icon } from "../ui/Icon";
 import { settings, updateSettings } from "../ui/settings";
+import { ShortcutsContent } from "../ui/ShortcutsModal";
 import { ffmpegSettingsOpen } from "../ffmpeg/notice";
 import { FfmpegSettingsRow } from "../ui/FfmpegNotice";
 import { cliInstalling, cliState, cliVersion, installCli } from "../cliCheck";
 import { MirrorSettingsCard } from "./MirrorSettingsCard";
+
+export type SettingsTab = "general" | "mirror" | "system" | "shortcuts";
 
 type Option<T> = { value: T; label: string };
 
@@ -190,6 +193,7 @@ function updateDescription(m: I18nMessages): { text: string; tone: string } {
 /** Settings preference list, rendered standalone or embedded inside SettingsModal. */
 export function SettingsView(props?: {
   embedded?: boolean;
+  section?: () => SettingsTab;
   onOpenShortcuts?: () => void;
 }) {
   const m = () => t(settings().language);
@@ -216,6 +220,9 @@ export function SettingsView(props?: {
   const hasUpdate = () =>
     globalUpdateAvailable() && !!globalUpdateResult()?.hasUpdate;
 
+  const showSection = (tab: SettingsTab) =>
+    props?.section ? props.section() === tab : tab !== "shortcuts";
+
   const content = (
     <View
       class={
@@ -224,158 +231,172 @@ export function SettingsView(props?: {
           : "mx-auto w-full max-w-[640px] flex-col px-6 pb-12 pt-4"
       }
     >
-      <Row label={m().settingsDownloadFolder}>
-        <Input
-          value={folderDraft()}
-          onChange={(e) => folderDraft.set(e.value)}
-          onBlur={commitDownloadFolder}
-          onSubmit={commitDownloadFolder}
-          placeholder={defaultDownloadFolder()}
-          autoCapitalize="none"
-          autoCorrect={false}
-          class="w-44 sm:w-56 rounded-lg border border-line bg-well px-3 py-1.5 text-xs text-foreground placeholder:text-dim"
-        />
-        <SecondaryButton
-          label={m().settingsOpenFolder}
-          accessibilityLabel={m().settingsOpenFolderLabel}
-          onPress={() => {
-            commitDownloadFolder();
-            void openDirectoryOrToast(currentMediaDir());
-          }}
-        />
-      </Row>
-
-      <Row
-        label={m().settingsLibraryFolder}
-        description={() => currentLibraryDir()}
-      >
-        <SecondaryButton
-          label={m().settingsOpenFolder}
-          accessibilityLabel={m().settingsOpenLibraryFolderLabel}
-          disabled={!currentLibraryDir()}
-          onPress={() => {
-            const dir = currentLibraryDir();
-            if (dir) void openDirectoryOrToast(dir);
-          }}
-        />
-      </Row>
-
-      <Row label={m().settingsAppearance}>
-        <Segmented
-          options={() => appearanceOptions(m())}
-          value={() => settings().appearance}
-          onChange={(v) => updateSettings({ appearance: v })}
-        />
-      </Row>
-
-      <Row label={m().settingsLanguage}>
-        <Segmented
-          options={() => languageOptions(m())}
-          value={() => settings().language}
-          onChange={(v) => updateSettings({ language: v })}
-        />
-      </Row>
-
-      <Row label={m().settingsDefaultQuality}>
-        <Segmented
-          options={() => qualityOptions(m())}
-          value={() => settings().defaultQuality}
-          onChange={(v) => updateSettings({ defaultQuality: v })}
-        />
-      </Row>
-
-      <Row label={m().settingsSecondarySubtitle}>
-        <Select
-          items={secondarySubtitleItems(m())}
-          value={settings().defaultSecondarySubtitle}
-          onChange={(e) => {
-            if (e.value) {
-              updateSettings({
-                defaultSecondarySubtitle: e.value as SecondarySubtitleLang,
-              });
-            }
-          }}
-          accessibilityLabel={m().settingsSecondarySubtitle}
-          popupClass="w-[200px] rounded-xl border border-line bg-popover p-1 shadow-2xl"
-          listClass="max-h-[240px]"
-          itemClass="rounded-md px-2.5 py-1.5 text-xs text-foreground focus:bg-well selected:bg-brand-soft selected:font-semibold selected:text-brand"
-          trigger={
-            <View class="min-w-[144px] flex-row items-center justify-between gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 transition hover:bg-accent">
-              <Text class="text-xs font-medium text-foreground">
-                {secondarySubtitleItems(m()).find(
-                  (it) => it.value === settings().defaultSecondarySubtitle,
-                )?.title ?? m().settingsSecondaryAuto}
-              </Text>
-              <Icon name="chevron-right" size={12} tone="muted-foreground" />
-            </View>
-          }
-        />
-      </Row>
-
-      <Row label={m().settingsClipboard} description={() => m().settingsClipboardDesc}>
-        <Switch
-          checked={settings().clipboardAuto}
-          onChange={(e) => updateSettings({ clipboardAuto: e.checked })}
-          accessibilityLabel={m().settingsClipboard}
-          trackClass="h-5 w-9 rounded-full bg-line p-0.5 checked:bg-primary"
-          thumbClass="h-4 w-4 rounded-full bg-background transition checked:translate-x-4"
-        />
-      </Row>
-
-      <View class="border-b border-line py-4">
-        <MirrorSettingsCard />
-      </View>
-
-      <If when={ffmpegSettingsOpen()}>
-        <FfmpegSettingsRow />
-      </If>
-
-      <If when={cliState() !== "unavailable"}>
-        <Row label={m().cliTitle} description={() => cliDescription(m())}>
+      <If when={showSection("general")}>
+        <Row label={m().settingsDownloadFolder}>
+          <Input
+            value={folderDraft()}
+            onChange={(e) => folderDraft.set(e.value)}
+            onBlur={commitDownloadFolder}
+            onSubmit={commitDownloadFolder}
+            placeholder={defaultDownloadFolder()}
+            autoCapitalize="none"
+            autoCorrect={false}
+            class="w-40 sm:w-48 rounded-lg border border-line bg-well px-3 py-1.5 text-xs text-foreground placeholder:text-dim"
+          />
           <SecondaryButton
-            primary={cliState() !== "current"}
-            label={cliButtonLabel(m())}
-            disabled={cliInstalling() || cliState() === "checking"}
-            onPress={() => void installCli()}
+            label={m().settingsOpenFolder}
+            accessibilityLabel={m().settingsOpenFolderLabel}
+            onPress={() => {
+              commitDownloadFolder();
+              void openDirectoryOrToast(currentMediaDir());
+            }}
+          />
+        </Row>
+
+        <Row
+          label={m().settingsLibraryFolder}
+          description={() => currentLibraryDir()}
+        >
+          <SecondaryButton
+            label={m().settingsOpenFolder}
+            accessibilityLabel={m().settingsOpenLibraryFolderLabel}
+            disabled={!currentLibraryDir()}
+            onPress={() => {
+              const dir = currentLibraryDir();
+              if (dir) void openDirectoryOrToast(dir);
+            }}
+          />
+        </Row>
+
+        <Row label={m().settingsAppearance}>
+          <Segmented
+            options={() => appearanceOptions(m())}
+            value={() => settings().appearance}
+            onChange={(v) => updateSettings({ appearance: v })}
+          />
+        </Row>
+
+        <Row label={m().settingsLanguage}>
+          <Segmented
+            options={() => languageOptions(m())}
+            value={() => settings().language}
+            onChange={(v) => updateSettings({ language: v })}
+          />
+        </Row>
+
+        <Row label={m().settingsDefaultQuality}>
+          <Segmented
+            options={() => qualityOptions(m())}
+            value={() => settings().defaultQuality}
+            onChange={(v) => updateSettings({ defaultQuality: v })}
+          />
+        </Row>
+
+        <Row label={m().settingsSecondarySubtitle}>
+          <Select
+            items={secondarySubtitleItems(m())}
+            value={settings().defaultSecondarySubtitle}
+            onChange={(e) => {
+              if (e.value) {
+                updateSettings({
+                  defaultSecondarySubtitle: e.value as SecondarySubtitleLang,
+                });
+              }
+            }}
+            accessibilityLabel={m().settingsSecondarySubtitle}
+            popupClass="w-[200px] rounded-xl border border-line bg-popover p-1 shadow-2xl"
+            listClass="max-h-[240px]"
+            itemClass="rounded-md px-2.5 py-1.5 text-xs text-foreground focus:bg-well selected:bg-brand-soft selected:font-semibold selected:text-brand"
+            trigger={
+              <View class="min-w-[144px] flex-row items-center justify-between gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 transition hover:bg-accent">
+                <Text class="text-xs font-medium text-foreground">
+                  {secondarySubtitleItems(m()).find(
+                    (it) => it.value === settings().defaultSecondarySubtitle,
+                  )?.title ?? m().settingsSecondaryAuto}
+                </Text>
+                <Icon name="chevron-right" size={12} tone="muted-foreground" />
+              </View>
+            }
+          />
+        </Row>
+
+        <Row label={m().settingsClipboard} description={() => m().settingsClipboardDesc}>
+          <Switch
+            checked={settings().clipboardAuto}
+            onChange={(e) => updateSettings({ clipboardAuto: e.checked })}
+            accessibilityLabel={m().settingsClipboard}
+            trackClass="h-5 w-9 rounded-full bg-line p-0.5 checked:bg-primary"
+            thumbClass="h-4 w-4 rounded-full bg-background transition checked:translate-x-4"
           />
         </Row>
       </If>
 
-      <Row
-        label={m().settingsVersion}
-        description={() => updateDescription(m()).text}
-        descriptionClass={() => updateDescription(m()).tone}
-      >
-        {hasUpdate() ? (
-          <SecondaryButton
-            primary
-            label={m().settingsViewUpdate}
-            onPress={() => globalUpdateModalOpen.set(true)}
-          />
-        ) : (
-          <SecondaryButton
-            label={
-              globalUpdateChecking()
-                ? m().settingsCheckingUpdates
-                : m().settingsCheckUpdates
-            }
-            disabled={globalUpdateChecking()}
-            onPress={() => void runGlobalUpdateCheck()}
-          />
-        )}
-      </Row>
-
-      <Button
-        onPress={() => props?.onOpenShortcuts?.()}
-        accessibilityLabel={m().settingsShortcuts}
-        class="min-h-14 flex-row items-center justify-between gap-6 py-3 active:opacity-70"
-      >
-        <Text class="text-sm font-medium text-foreground">{m().settingsShortcuts}</Text>
-        <View class="flex-row items-center gap-1">
-          <Text class="text-xs text-muted-foreground">?</Text>
-          <Icon name="chevron-right" size={14} tone="muted-foreground" />
+      <If when={showSection("mirror")}>
+        <View class={props?.section ? "py-3" : "border-b border-line py-4"}>
+          <MirrorSettingsCard />
         </View>
-      </Button>
+      </If>
+
+      <If when={showSection("system")}>
+        <If when={ffmpegSettingsOpen()}>
+          <FfmpegSettingsRow />
+        </If>
+
+        <If when={cliState() !== "unavailable"}>
+          <Row label={m().cliTitle} description={() => cliDescription(m())}>
+            <SecondaryButton
+              primary={cliState() !== "current"}
+              label={cliButtonLabel(m())}
+              disabled={cliInstalling() || cliState() === "checking"}
+              onPress={() => void installCli()}
+            />
+          </Row>
+        </If>
+
+        <Row
+          label={m().settingsVersion}
+          description={() => updateDescription(m()).text}
+          descriptionClass={() => updateDescription(m()).tone}
+        >
+          {hasUpdate() ? (
+            <SecondaryButton
+              primary
+              label={m().settingsViewUpdate}
+              onPress={() => globalUpdateModalOpen.set(true)}
+            />
+          ) : (
+            <SecondaryButton
+              label={
+                globalUpdateChecking()
+                  ? m().settingsCheckingUpdates
+                  : m().settingsCheckUpdates
+              }
+              disabled={globalUpdateChecking()}
+              onPress={() => void runGlobalUpdateCheck()}
+            />
+          )}
+        </Row>
+      </If>
+
+      <If when={showSection("shortcuts")}>
+        <View class="pt-3">
+          <ShortcutsContent singleColumn />
+        </View>
+      </If>
+
+      <If when={!props?.section && Boolean(props?.onOpenShortcuts)}>
+        <Button
+          onPress={() => props?.onOpenShortcuts?.()}
+          accessibilityLabel={m().settingsShortcuts}
+          class="min-h-14 flex-row items-center justify-between gap-6 py-3 active:opacity-70"
+        >
+          <Text class="text-sm font-medium text-foreground">{m().settingsShortcuts}</Text>
+          <View class="flex-row items-center gap-1">
+            <Text class="text-xs text-muted-foreground">?</Text>
+            <Icon name="chevron-right" size={14} tone="muted-foreground" />
+          </View>
+        </Button>
+      </If>
     </View>
   );
 

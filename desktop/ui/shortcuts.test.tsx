@@ -57,10 +57,10 @@ test("formatKeystroke adapts to macOS vs Linux / Windows automatically", () => {
 test("ShortcutsModal traps Space, Enter, Delete, Backspace without affecting background state", async () => {
   const app = await open("../App.tsx");
 
-  // Open shortcuts modal with '?'
+  // Open SettingsModal directly on Shortcuts tab with '?'
   await app.keyboard.press("shift+/");
-  await app.waitFor("Keyboard Shortcuts");
-  expect(app.texts().some((t) => t.includes("Keyboard Shortcuts"))).toBe(true);
+  await app.waitFor("Player & Listening");
+  expect(app.texts().some((t) => t.includes("Navigation"))).toBe(true);
 
   // Pressing Space, Enter, Delete, Backspace while modal is open should not crash or trigger background actions
   await app.keyboard.press("space");
@@ -70,11 +70,11 @@ test("ShortcutsModal traps Space, Enter, Delete, Backspace without affecting bac
   await app.keyboard.press("o");
 
   // Modal remains open and stable
-  expect(app.texts().some((t) => t.includes("Keyboard Shortcuts"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("Player & Listening"))).toBe(true);
 
   // Press Escape to close modal
   await app.keyboard.press("escape");
-  expect(app.texts().every((t) => t !== "Keyboard Shortcuts")).toBe(true);
+  expect(app.texts().every((t) => t !== "Player & Listening")).toBe(true);
 });
 
 test("Overlay hierarchy: guide-over-player Escape closes only modal, and player prevents background deletion", async () => {
@@ -194,13 +194,13 @@ test("Keyboard shortcuts trigger modal via shift+/ and switch Library / Discover
   const app = await open("../App.tsx");
 
   await app.keyboard.press("shift+/");
-  await app.waitFor("Keyboard Shortcuts");
+  await app.waitFor("Player & Listening");
   expect(app.texts().some((t) => t.includes("Navigation"))).toBe(true);
   expect(app.texts().some((t) => t.includes("Library & Cards"))).toBe(true);
   expect(app.texts().some((t) => t.includes("Player & Listening"))).toBe(true);
 
   await app.keyboard.press("escape");
-  expect(app.texts().every((t) => t !== "Keyboard Shortcuts")).toBe(true);
+  expect(app.texts().every((t) => t !== "Player & Listening")).toBe(true);
 
   // Starts on Library; mod+2 opens Discover page.
   await app.waitFor("Your library is empty");

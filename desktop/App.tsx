@@ -34,9 +34,8 @@ import { refreshCliState } from "./cliCheck";
 import { CliPrompt } from "./ui/CliPrompt";
 import { FfmpegBanner } from "./ui/FfmpegNotice";
 import { initSettings, settings } from "./ui/settings";
-import { SettingsModal } from "./ui/SettingsModal";
+import { SettingsModal, type SettingsTab } from "./ui/SettingsModal";
 import { shellT } from "./ui/shellI18n";
-import { ShortcutsModal } from "./ui/ShortcutsModal";
 import { showToast, ToastHost } from "./ui/Toast";
 import { TopBar, type AppPage } from "./ui/TopBar";
 import { UpdateModal } from "./ui/UpdateModal";
@@ -66,8 +65,8 @@ function App() {
   const playingEntry = signal<LibraryEntry | null>(null);
   const playingSrc = signal<string | null>(null);
   const transitionOriginRect = signal<ViewTransitionRect | null>(null);
-  const showSettingsModal = signal(false);
-  const showShortcutsModal = signal(false);
+  const settingsTab = signal<SettingsTab | null>(null);
+  const showSettingsModal = () => settingsTab() !== null;
   const diskSpace = signal<DiskSpaceInfo | null>(null);
   const probedVideoIds = new Set<string>();
   let urlInputRef: InputRef | null = null;
@@ -155,16 +154,11 @@ function App() {
   };
   const toggleSettings = () => {
     if (globalUpdateModalOpen()) return;
-    showSettingsModal.set(!showSettingsModal());
+    settingsTab.set(settingsTab() === null ? "general" : null);
   };
-  const toggleShortcutsModal = () => {
+  const toggleShortcuts = () => {
     if (globalUpdateModalOpen()) return;
-    showShortcutsModal.set(!showShortcutsModal());
-  };
-  const openShortcutsFromSettings = () => {
-    if (globalUpdateModalOpen()) return;
-    showSettingsModal.set(false);
-    showShortcutsModal.set(true);
+    settingsTab.set(settingsTab() === "shortcuts" ? null : "shortcuts");
   };
   const focusLink = () => setTimeout(() => urlInputRef?.focus(), 50);
 
@@ -352,7 +346,6 @@ function App() {
   const isBackgroundDisabled = () =>
     Boolean(playingEntry()) ||
     showSettingsModal() ||
-    showShortcutsModal() ||
     globalUpdateModalOpen();
 
   keymap.bind(
@@ -361,8 +354,8 @@ function App() {
         if (isBackgroundDisabled()) return;
         if (preview.active()) downloadPreview();
       },
-      "shift+/": toggleShortcutsModal,
-      f1: toggleShortcutsModal,
+      "shift+/": toggleShortcuts,
+      f1: toggleShortcuts,
     },
     { when: "notEditing" },
   );
@@ -375,7 +368,7 @@ function App() {
       if (!isBackgroundDisabled()) focusLink();
     },
     "mod+,": () => {
-      if (!playingEntry() && !showShortcutsModal() && !globalUpdateModalOpen()) {
+      if (!playingEntry() && !globalUpdateModalOpen()) {
         toggleSettings();
       }
     },
@@ -390,12 +383,8 @@ function App() {
         dismissGlobalUpdateModal();
         return;
       }
-      if (showShortcutsModal()) {
-        showShortcutsModal.set(false);
-        return;
-      }
       if (showSettingsModal()) {
-        showSettingsModal.set(false);
+        settingsTab.set(null);
         return;
       }
       // The player closes itself with its own transition.
@@ -434,7 +423,7 @@ function App() {
     toggleSettings,
     focusLink: () => urlInputRef?.focus(),
     readClipboard: () => void preview.checkClipboard(true),
-    toggleShortcuts: toggleShortcutsModal,
+    toggleShortcuts,
   });
 
   return (
@@ -549,9 +538,7 @@ function App() {
             src={() => playingSrc()!}
             originRect={() => transitionOriginRect()}
             disabled={() =>
-              showSettingsModal() ||
-              showShortcutsModal() ||
-              globalUpdateModalOpen()
+              showSettingsModal() || globalUpdateModalOpen()
             }
             onMediaDimensions={recordMediaDimensions}
             onClose={() => {
@@ -569,13 +556,9 @@ function App() {
 
       <SettingsModal
         open={showSettingsModal}
-        onClose={() => showSettingsModal.set(false)}
-        onOpenShortcuts={openShortcutsFromSettings}
-      />
-
-      <ShortcutsModal
-        open={showShortcutsModal}
-        onClose={() => showShortcutsModal.set(false)}
+        activeTab={() => settingsTab() ?? "general"}
+        onSelectTab={(tab) => settingsTab.set(tab)}
+        onClose={() => settingsTab.set(null)}
       />
 
       <UpdateModal />
