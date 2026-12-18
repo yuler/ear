@@ -26,7 +26,6 @@ Referenced from [huacnlee/noop](https://github.com/huacnlee/noop):
   - `desktop/player.ts` — Audio/video engine & playback rate controller
   - `desktop/clipboard.ts` — System clipboard monitor
 - `ios/` — Native SwiftUI iOS companion app (`dev.yuler.ear`), mirroring desktop videos and captions over LAN for offline listening (XcodeGen + SwiftUI, see [docs/ios-native-design.md](docs/ios-native-design.md))
-- `ios-legacy/` — Archived Native Shell iOS companion app, kept temporarily for reference (`mise run ios:legacy:{dev,check,test}`)
 - `docs/` — Architecture & learning workflow design specs ([docs/modes-design.md](docs/modes-design.md), [docs/discover-design.md](docs/discover-design.md), [docs/mobile.md](docs/mobile.md), [docs/ios-native-design.md](docs/ios-native-design.md))
 - `api/discover/` — Static zero-backend Discover catalog (`index.json`, `en.json`, `ja.json`)
 - `scripts/` — Environment setup & host installation scripts
