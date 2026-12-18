@@ -56,7 +56,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Ear 使用相机扫描桌面端 Ear 显示的配对二维码。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Ear 通过同一 Wi-Fi 连接电脑上的 Ear，镜像已下载的视频与字幕，供离线精听。</string>
+	<string>Ear 通过同一 Wi-Fi 连接电脑上的 Ear 镜像视频与字幕，并发现局域网内的 DLNA 智能电视以进行投屏播放。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

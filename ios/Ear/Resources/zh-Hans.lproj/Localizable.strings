@@ -202,3 +202,5 @@
 "bilingual_mode" = "双语";
 "primary_only_mode" = "仅主语";
 "toggle_bilingual" = "切换双语 / 仅主语";
+"cast_local_network_denied_title" = "需要本地网络权限";
+"cast_local_network_denied_body" = "请在系统设置中允许 Ear 访问本地网络，以便发现同一 Wi-Fi 下的 DLNA 智能电视。";

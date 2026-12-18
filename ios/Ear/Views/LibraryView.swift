@@ -1,4 +1,4 @@
-// Section grid/list: LibrarySectionView.swift. Top hero/search chrome: Home/LibraryHomeTopSectionView.swift. Toast/selection chrome: LibraryToastBanner.swift. Player overlay: Player/PlayerDismissGestures.swift
+// Section grid/list: LibrarySectionView.swift. Top hero/search chrome: Home/LibraryHomeTopSectionView.swift. Toast/selection chrome: LibraryToastBanner.swift. Player overlay: Player/PlayerOverlayPresentation.swift
 import SwiftUI
 import UIKit
 
@@ -174,6 +174,13 @@ struct LibraryView: View {
                 }
             } message: {
                 Text(copy.batchDeleteAlertMessage(selectedIds.count))
+            }
+            .overlay(alignment: .bottom) {
+                MiniPlayerSlotAnchor(
+                    isRegularWidth: isRegularWidth,
+                    isSearchPresented: isSearchPresented,
+                    onFrameChange: { playerPresentation.updateMiniPlayerTargetFrame($0) }
+                )
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 8) {
@@ -400,11 +407,12 @@ struct LibraryView: View {
                     for: nil
                 )
             }
-            let fromMini = playerSession.videoId == item.videoId && playerSession.showMiniPlayer
+            let fromMini = playerSession.videoId == item.videoId && playerSession.showMiniPlayer && !isSearchPresented
             playerPresentation.present(
                 videoId: item.videoId,
                 fromMiniPlayer: fromMini,
                 sourceFrame: fromMini ? nil : sourceFrame,
+                preferSourceCardOnDismiss: isSearchPresented,
                 session: playerSession
             )
             return

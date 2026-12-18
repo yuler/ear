@@ -202,3 +202,5 @@
 "bilingual_mode" = "Bilingual";
 "primary_only_mode" = "Primary";
 "toggle_bilingual" = "Toggle bilingual subtitles";
+"cast_local_network_denied_title" = "Local Network access required";
+"cast_local_network_denied_body" = "Allow Ear to access your local network in Settings to discover DLNA smart TVs on the same Wi-Fi.";

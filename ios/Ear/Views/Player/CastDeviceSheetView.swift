@@ -52,7 +52,27 @@ struct CastDeviceSheetView: View {
                 }
 
                 Section {
-                    if dlnaController.devices.isEmpty && !dlnaController.isScanning {
+                    if dlnaController.localNetworkPermissionDenied {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "wifi.exclamationmark")
+                                    .foregroundStyle(.orange)
+                                Text(copy.castLocalNetworkDeniedTitle)
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            Text(copy.castLocalNetworkDeniedBody)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button(copy.openSettings) {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                        .padding(.vertical, 4)
+                    } else if dlnaController.devices.isEmpty && !dlnaController.isScanning {
                         Text(copy.castNoDLNADevices)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)

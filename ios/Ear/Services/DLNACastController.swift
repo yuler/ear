@@ -26,6 +26,7 @@ final class DLNACastController {
 
     private(set) var devices: [DLNADevice] = []
     private(set) var isScanning = false
+    private(set) var localNetworkPermissionDenied = false
     private(set) var activeDevice: DLNADevice?
     private(set) var isCasting = false
     private(set) var isPlayingOnDevice = false
@@ -51,39 +52,72 @@ final class DLNACastController {
         rebuildDeviceList()
     }
 
-    // MARK: - Discovery & Remembered Devices
+    // MARK: - Discovery & Remembered Devices (see DLNADiscovery.swift)
 
     func startScan() {
         scanTask?.cancel()
         isScanning = true
+        localNetworkPermissionDenied = false
         lastError = nil
 
         let remembered = rememberedDevices
+        let session = self.session
         scanTask = Task { [weak self] in
             guard let self else { return }
-            async let ssdpLocations = Self.discoverSSDPLocations()
 
-            // Re-verify remembered devices in parallel so they stay fresh even without multicast entitlement.
-            for device in remembered {
-                if let url = URL(string: device.locationURL),
-                   let refreshed = await self.fetchDeviceDescription(from: url, isManual: device.isManual) {
-                    self.upsertRemembered(refreshed)
-                }
-            }
-
-            let locations = await ssdpLocations
-            guard !Task.isCancelled else { return }
-
-            var found: [DLNADevice] = []
-            for loc in locations {
-                if Task.isCancelled { break }
-                if let dev = await self.fetchDeviceDescription(from: loc, isManual: false) {
-                    if !found.contains(where: { $0.id == dev.id }) {
-                        found.append(dev)
+            // Re-verify remembered devices concurrently so saved TVs stay fresh.
+            let refreshTask = Task { [weak self] in
+                guard let self else { return }
+                for device in remembered {
+                    if Task.isCancelled { break }
+                    if let url = URL(string: device.locationURL),
+                       let refreshed = await self.fetchDeviceDescription(from: url, isManual: device.isManual) {
+                        self.localNetworkPermissionDenied = false
+                        self.upsertRemembered(refreshed)
                     }
                 }
             }
-            self.discoveredDevices = found
+
+            var seenURLs = Set<String>()
+            var sawPermissionDenied = false
+            self.discoveredDevices = []
+
+            await withTaskGroup(of: Void.self) { fetchGroup in
+                let stream = DLNADiscovery.discoverLocations()
+                for await event in stream {
+                    if Task.isCancelled { break }
+                    switch event {
+                    case .localNetworkPermissionDenied:
+                        sawPermissionDenied = true
+                        if self.discoveredDevices.isEmpty {
+                            self.localNetworkPermissionDenied = true
+                        }
+                    case .location(let url):
+                        guard seenURLs.insert(url.absoluteString).inserted else { continue }
+                        fetchGroup.addTask { [weak self] in
+                            guard let dev = await Self.fetchDeviceDescriptionStatic(
+                                from: url,
+                                isManual: false,
+                                session: session
+                            ) else { return }
+                            await MainActor.run {
+                                guard let self, !Task.isCancelled else { return }
+                                if !self.discoveredDevices.contains(where: { $0.id == dev.id }) {
+                                    self.discoveredDevices.append(dev)
+                                    self.localNetworkPermissionDenied = false
+                                    self.rebuildDeviceList()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            await refreshTask.value
+            guard !Task.isCancelled else { return }
+            if self.discoveredDevices.isEmpty && sawPermissionDenied {
+                self.localNetworkPermissionDenied = true
+            }
             self.rebuildDeviceList()
             self.isScanning = false
         }
@@ -357,65 +391,5 @@ final class DLNACastController {
         if let data = try? JSONEncoder().encode(list) {
             UserDefaults.standard.set(data, forKey: rememberedKey)
         }
-    }
-
-    /// Best-effort SSDP multicast discovery (`239.255.255.250:1900`). Fails gracefully if iOS
-    /// multicast entitlement is unavailable.
-    private nonisolated static func discoverSSDPLocations() async -> [URL] {
-        await Task.detached(priority: .utility) {
-            let sock = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-            guard sock >= 0 else { return [] }
-            defer { Darwin.close(sock) }
-
-            var reuse: Int32 = 1
-            setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
-
-            var tv = timeval(tv_sec: 0, tv_usec: 350_000)
-            setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-
-            var ttl: UInt8 = 2
-            setsockopt(sock, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, socklen_t(MemoryLayout<UInt8>.size))
-
-            if let wifiIP = LocalMediaHTTPServer.localWiFiIPv4Address() {
-                var ifAddr = in_addr()
-                if inet_pton(AF_INET, wifiIP, &ifAddr) == 1 {
-                    setsockopt(sock, IPPROTO_IP, IP_MULTICAST_IF, &ifAddr, socklen_t(MemoryLayout<in_addr>.size))
-                }
-            }
-
-            var dest = sockaddr_in()
-            dest.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            dest.sin_family = sa_family_t(AF_INET)
-            dest.sin_port = UInt16(1900).bigEndian
-            inet_pton(AF_INET, "239.255.255.250", &dest.sin_addr)
-
-            let payload = Array(DLNAProtocol.ssdpSearchPacket().utf8)
-            let sent = withUnsafePointer(to: &dest) { ptr in
-                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockPtr in
-                    sendto(sock, payload, payload.count, 0, sockPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
-                }
-            }
-            guard sent > 0 else {
-                logger.info("SSDP multicast sendto unavailable (errno=\(errno)); falling back to remembered/manual devices.")
-                return []
-            }
-
-            var locations: [URL] = []
-            var seen = Set<String>()
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            let deadline = Date().addingTimeInterval(2.2)
-            while Date() < deadline {
-                let n = recv(sock, &buffer, buffer.count, 0)
-                if n > 0, let text = String(bytes: buffer[0..<n], encoding: .utf8),
-                   let loc = DLNAProtocol.parseSSDPLocation(from: text) {
-                    if seen.insert(loc.absoluteString).inserted {
-                        locations.append(loc)
-                    }
-                } else if n < 0 && errno != EAGAIN && errno != EWOULDBLOCK {
-                    break
-                }
-            }
-            return locations
-        }.value
     }
 }

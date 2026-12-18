@@ -145,4 +145,46 @@ final class PlayerMorphTransitionMathTests: XCTestCase {
         XCTAssertGreaterThan(PlayerMorphTransitionMath.miniBarRevealOpacity(progress: 0.82), 0.4)
         XCTAssertEqual(PlayerMorphTransitionMath.miniBarRevealOpacity(progress: 1.0), 1.0, accuracy: 0.01)
     }
+
+    func testResolveMiniBarTargetRectPrefersMeasuredSearchBarShiftedFrame() {
+        let screen = CGSize(width: 393, height: 852)
+        let insets = EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0)
+        // Simulated iOS 26 frame shifted upward above the bottom `.searchable` bar.
+        let shifted = CGRect(x: 12, y: 688, width: 369, height: 66.5)
+
+        let resolved = PlayerMorphTransitionMath.resolveMiniBarTargetRect(
+            measuredFrame: shifted,
+            screenSize: screen,
+            safeAreaInsets: insets,
+            isRegularWidth: false
+        )
+        XCTAssertEqual(resolved, shifted)
+
+        let endCard = PlayerMorphTransitionMath.cardGeometry(
+            progress: 1.0,
+            screenSize: screen,
+            safeAreaInsets: insets,
+            isRegularWidth: false,
+            targetRect: resolved,
+            targetCornerRadius: PlayerMorphTransitionMath.miniBarCornerRadius
+        )
+        XCTAssertEqual(endCard.rect, shifted)
+        XCTAssertEqual(endCard.cornerRadius, PlayerMorphTransitionMath.miniBarCornerRadius, accuracy: 0.01)
+
+        // Falls back cleanly when unmeasured or degenerate.
+        let fallback = PlayerMorphTransitionMath.resolveMiniBarTargetRect(
+            measuredFrame: .zero,
+            screenSize: screen,
+            safeAreaInsets: insets,
+            isRegularWidth: false
+        )
+        XCTAssertEqual(
+            fallback,
+            PlayerMorphTransitionMath.miniBarFrame(
+                screenSize: screen,
+                safeAreaInsets: insets,
+                isRegularWidth: false
+            )
+        )
+    }
 }

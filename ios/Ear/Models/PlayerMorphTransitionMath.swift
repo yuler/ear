@@ -44,6 +44,30 @@ public enum PlayerMorphTransitionMath {
         return CGRect(x: x, y: y, width: width, height: miniBarHeight)
     }
 
+    /// Prefers a live-measured mini-player frame (which reflects iOS 26's bottom `.searchable` bar
+    /// and any dynamic bottom chrome inside `NavigationStack`) and falls back to `miniBarFrame(...)`.
+    public static func resolveMiniBarTargetRect(
+        measuredFrame: CGRect?,
+        screenSize: CGSize,
+        safeAreaInsets: EdgeInsets,
+        isRegularWidth: Bool
+    ) -> CGRect {
+        if let frame = measuredFrame,
+           frame.origin.x.isFinite,
+           frame.origin.y.isFinite,
+           frame.size.width.isFinite,
+           frame.size.height.isFinite,
+           frame.width > 40,
+           frame.height > 20 {
+            return frame
+        }
+        return miniBarFrame(
+            screenSize: screenSize,
+            safeAreaInsets: safeAreaInsets,
+            isRegularWidth: isRegularWidth
+        )
+    }
+
     /// Interpolates the outer detail card container between full screen (`p = 0`)
     /// and the collapsed target rect (`p = 1`, either mini-player bar or tapped home card).
     public static func cardGeometry(
