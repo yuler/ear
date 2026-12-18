@@ -74,7 +74,7 @@ struct SubtitleStudioView: View {
     private func sideSplit(theme: EarTheme) -> some View {
         VSplitView {
             transcriptStream(theme: theme)
-                .frame(minHeight: 180, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
             inspectorPane
                 .frame(minHeight: 180, idealHeight: 240, maxHeight: 360)
         }
