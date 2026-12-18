@@ -15,6 +15,8 @@ import film from "./icons/film.svg";
 import folder from "./icons/folder.svg";
 import headphones from "./icons/headphones.svg";
 import helpCircle from "./icons/help-circle.svg";
+import keyboard from "./icons/keyboard.svg";
+import languages from "./icons/languages.svg";
 import layoutSide from "./icons/layout-side.svg";
 import layoutStacked from "./icons/layout-stacked.svg";
 import link from "./icons/link.svg";
@@ -30,10 +32,13 @@ import sentencePause from "./icons/sentence-pause.svg";
 import settingsIcon from "./icons/settings.svg";
 import skipBack from "./icons/skip-back.svg";
 import skipForward from "./icons/skip-forward.svg";
+import sliders from "./icons/sliders.svg";
+import smartphone from "./icons/smartphone.svg";
 import sparkles from "./icons/sparkles.svg";
 import star from "./icons/star.svg";
 import subtitles from "./icons/subtitles.svg";
 import subtitleBlock from "./icons/subtitle-block.svg";
+import terminal from "./icons/terminal.svg";
 import trash from "./icons/trash.svg";
 import videoLandscape from "./icons/video-landscape.svg";
 import videoPortrait from "./icons/video-portrait.svg";
@@ -58,6 +63,8 @@ const ICONS = {
   folder,
   headphones,
   "help-circle": helpCircle,
+  keyboard,
+  languages,
   "layout-side": layoutSide,
   "layout-stacked": layoutStacked,
   link,
@@ -73,10 +80,13 @@ const ICONS = {
   settings: settingsIcon,
   "skip-back": skipBack,
   "skip-forward": skipForward,
+  sliders,
+  smartphone,
   sparkles,
   star,
   subtitles,
   "subtitle-block": subtitleBlock,
+  terminal,
   trash,
   "video-landscape": videoLandscape,
   "video-portrait": videoPortrait,

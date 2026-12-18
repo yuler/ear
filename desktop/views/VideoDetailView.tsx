@@ -377,6 +377,7 @@ export function VideoDetailView(props: VideoDetailViewProps) {
       </If>
       <VideoPlayerControls
         paused={cast.paused}
+        onTogglePlay={cast.togglePlay}
         currentTimeSec={ctl.currentTimeSec}
         durationSec={ctl.durationSec}
         onSeek={cast.seek}

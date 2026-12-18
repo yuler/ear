@@ -74,6 +74,10 @@ test("normalizeSettings drops retired keys and keeps blocker positions", () => {
 test("settings strings exist in both locales", () => {
   for (const locale of ["en", "zh"] as const) {
     const m = MESSAGES[locale];
+    expect(m.settingsTabGeneral.length > 0).toBe(true);
+    expect(m.settingsTabMirror.length > 0).toBe(true);
+    expect(m.settingsTabSystem.length > 0).toBe(true);
+    expect(m.settingsTabShortcuts.length > 0).toBe(true);
     expect(m.settingsDownloadFolder.length > 0).toBe(true);
     expect(m.settingsDefaultQuality.length > 0).toBe(true);
     expect(m.settingsShortcuts.length > 0).toBe(true);

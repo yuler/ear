@@ -361,9 +361,9 @@ test("VideoPlayerControls hides while playing unless hovered or focused", () => 
   expect(shouldShowPlayerControls(false, false, true)).toBe(true);
   expect(shouldShowPlayerControls(true, false, false)).toBe(true);
 
-  // Progressive single-line density prevents wrapping on portrait and minimum-size stages.
+  // All bottom toggle buttons stay pure icon-only across all widths; time compacts on ultra-narrow stages.
   expect(resolveControlsDensity(1200)).toEqual({
-    iconOnlyToggles: false,
+    iconOnlyToggles: true,
     compactTime: false,
   });
   expect(resolveControlsDensity(800)).toEqual({
@@ -541,7 +541,7 @@ test("resolveStageClickZone splits video stage into backward / center / forward 
   expect(resolveStageClickZone(50, 0)).toBe("center");
 });
 
-test("VideoPlayerControls active state uses neutral glass pill with brand icon/text highlight", () => {
+test("VideoPlayerControls active state uses neutral glass pill and renders pure icon-only controls at wide width", async () => {
   expect(GLASS_PILL_CLASS).toContain("bg-black/30");
   expect(GLASS_PILL_CLASS).toContain("border-white/15");
   expect(GLASS_PILL_CLASS).not.toContain("bg-brand");
@@ -552,28 +552,28 @@ test("VideoPlayerControls active state uses neutral glass pill with brand icon/t
   expect(glassControlTextClass(true, "text-white/90")).toBe("text-brand");
   expect(glassControlTextClass(false, "text-white/90")).toBe("text-white/90");
 
-  const activeControls = VideoPlayerControls({
-    paused: () => true,
-    currentTimeSec: () => 5,
-    durationSec: () => 60,
-    onSeek: () => {},
-    sentences: () => sentences,
-    onRepeatSentence: () => {},
-    rate: () => 1.5,
-    onCycleRate: () => {},
-    muted: () => true,
-    onToggleMute: () => {},
-    sentencePause: () => true,
-    onToggleSentencePause: () => {},
-    maskAll: () => true,
-    onToggleMask: () => {},
-    blockerEnabled: () => true,
-    onToggleBlocker: () => {},
-    language: () => "en",
-    videoWidth: () => 1200,
-  });
+  const app = await open("./videoPlayerControlsFixture.tsx", { width: 1200, height: 400 });
+  await app.waitFor("1.5×");
 
-  expect(activeControls).toBeDefined();
+  // Only elapsed/total time and the playback rate pill appear as visible text.
+  const texts = app.texts();
+  expect(texts).toEqual(["0:05", "/", "1:00", "1.5×"]);
+
+  // All action/toggle buttons are present as icon-only controls with accessible labels.
+  const en = t("en");
+  expect(app.shows(`label:${en.play}`)).toBe(true);
+  expect(app.shows(`label:${en.repeatSentenceFull} (R)`)).toBe(true);
+  expect(app.shows(`label:${en.unmute}`)).toBe(true);
+  expect(app.shows(`label:${en.playbackSpeed}`)).toBe(true);
+  expect(app.shows(`label:${en.sentencePauseToggle}`)).toBe(true);
+  expect(app.shows(`label:${en.toggleBilingualSubtitles}`)).toBe(true);
+  expect(app.shows(`label:${en.toggleSubtitlesMask}`)).toBe(true);
+  expect(app.shows(`label:${en.toggleSubtitleBlocker}`)).toBe(true);
+  expect(app.shows(`label:${en.castToTv}`)).toBe(true);
+
+  // Toggling Play switches the button to Pause cleanly.
+  await app.press(`label:${en.play}`);
+  expect(app.shows(`label:${en.pause}`)).toBe(true);
 });
 
 test("VideoDetailHeader renders valid element with macOS window drag support", () => {
