@@ -1,148 +1,186 @@
+// Header, Mirror device panel, and floating batch bar live in `LibraryChromeViews.swift`.
 import AppKit
 import SwiftUI
 
-public enum LibraryDisplayMode: String, CaseIterable {
-    case grid
-    case list
-}
-
 struct LibraryView: View {
     @Environment(\.colorScheme) private var colorScheme
+
     let libraryStore: LibraryStore
     let downloadManager: DownloadManager
-    let clipboardWatcher: ClipboardWatcher
+    let discoverService: DiscoverService
+    let mirrorService: MirrorService
     let settings: AppSettings
     let searchText: String
-    let displayMode: LibraryDisplayMode
+
+    @Binding var selectionMode: Bool
     @Binding var selectedVideoIds: Set<String>
+
     let onOpenEntry: (LibraryEntry) -> Void
-    let onImportClipboard: (DetectedClipboardVideo) -> Void
-    let onAddURL: () -> Void
+    let onSelectDiscoverItem: (DiscoverItem) -> Void
+    let onBrowseDiscover: () -> Void
+    let onFocusOmnibar: () -> Void
+
+    @State private var activeSourceId: String = "local"
+
+    private var trimmedSearch: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isSearching: Bool { !trimmedSearch.isEmpty }
+
+    private var pairedDevices: [MirrorDevice] {
+        mirrorService.snapshot?.devices ?? []
+    }
+
+    private var activeDevice: MirrorDevice? {
+        guard activeSourceId != "local" else { return nil }
+        return pairedDevices.first { $0.id == activeSourceId }
+    }
 
     private var filteredEntries: [LibraryEntry] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return libraryStore.entries }
+        guard isSearching else { return libraryStore.entries }
         return libraryStore.entries.filter { entry in
-            entry.title.localizedCaseInsensitiveContains(query)
-                || entry.videoId.localizedCaseInsensitiveContains(query)
-                || (entry.subtitleLabel?.localizedCaseInsensitiveContains(query) ?? false)
+            entry.title.localizedCaseInsensitiveContains(trimmedSearch)
+                || entry.videoId.localizedCaseInsensitiveContains(trimmedSearch)
+                || (entry.subtitleLabel?.localizedCaseInsensitiveContains(trimmedSearch) ?? false)
         }
     }
 
+    private var filteredDownloads: [DownloadTaskItem] {
+        guard isSearching else { return downloadManager.sortedTasks }
+        return downloadManager.sortedTasks.filter { task in
+            task.title.localizedCaseInsensitiveContains(trimmedSearch)
+                || task.videoId.localizedCaseInsensitiveContains(trimmedSearch)
+        }
+    }
+
+    private var allVisibleSelected: Bool {
+        !filteredEntries.isEmpty && filteredEntries.allSatisfy { selectedVideoIds.contains($0.videoId) }
+    }
+
     private let gridColumns = [
-        GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 16),
+        GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 14),
     ]
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
+        let totalCount = activeDevice?.syncedCount ?? (libraryStore.entries.count + downloadManager.activeCount)
+        let folderURL = settings.effectiveDownloadFolder(paths: libraryStore.paths)
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if let detected = clipboardWatcher.detectedVideo {
-                    clipboardBanner(detected, theme: theme)
-                }
-
-                if !downloadManager.sortedTasks.isEmpty {
-                    downloadsSection
-                }
-
-                if !selectedVideoIds.isEmpty {
-                    batchSelectionBar(theme: theme)
-                }
-
-                if filteredEntries.isEmpty {
-                    emptyStateView
-                } else if displayMode == .grid {
-                    LazyVGrid(columns: gridColumns, spacing: 16) {
-                        ForEach(filteredEntries) { entry in
-                            LibraryGridCard(
-                                entry: entry,
-                                posterURL: libraryStore.resolvedPosterURL(for: entry),
-                                isSelected: selectedVideoIds.contains(entry.videoId)
-                            )
-                            .onTapGesture(count: 2) {
-                                onOpenEntry(entry)
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        LibraryHeaderView(
+                            totalCount: totalCount,
+                            pairedDevices: pairedDevices,
+                            activeSourceId: $activeSourceId,
+                            selectionMode: $selectionMode,
+                            allVisibleSelected: allVisibleSelected,
+                            folderURL: folderURL,
+                            onToggleSelectionMode: {
+                                selectionMode.toggle()
+                                if !selectionMode { selectedVideoIds.removeAll() }
+                            },
+                            onToggleSelectAll: {
+                                if allVisibleSelected {
+                                    selectedVideoIds.removeAll()
+                                } else {
+                                    selectedVideoIds = Set(filteredEntries.map(\.videoId))
+                                }
+                            },
+                            onFinishSelection: {
+                                selectionMode = false
+                                selectedVideoIds.removeAll()
                             }
-                            .onTapGesture {
-                                handleSelectionTap(entry.videoId)
+                        )
+
+                        if let device = activeDevice {
+                            LibraryMirrorDevicePanel(device: device)
+                        } else {
+                            if !filteredDownloads.isEmpty {
+                                activeDownloadsSection(theme: theme)
                             }
-                            .contextMenu {
-                                entryContextMenu(for: entry)
+
+                            if filteredEntries.isEmpty && filteredDownloads.isEmpty {
+                                emptyStateView(theme: theme)
+                            } else if !filteredEntries.isEmpty {
+                                LazyVGrid(columns: gridColumns, spacing: 16) {
+                                    ForEach(filteredEntries) { entry in
+                                        LibraryGridCard(
+                                            entry: entry,
+                                            posterURL: libraryStore.resolvedPosterURL(for: entry),
+                                            selectionMode: selectionMode,
+                                            isSelected: selectedVideoIds.contains(entry.videoId)
+                                        )
+                                        .onTapGesture {
+                                            if selectionMode {
+                                                toggleSelection(entry.videoId)
+                                            } else {
+                                                onOpenEntry(entry)
+                                            }
+                                        }
+                                        .contextMenu {
+                                            entryContextMenu(for: entry)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                } else {
-                    LazyVStack(spacing: 8) {
-                        ForEach(filteredEntries) { entry in
-                            LibraryListRow(
-                                entry: entry,
-                                posterURL: libraryStore.resolvedPosterURL(for: entry),
-                                isSelected: selectedVideoIds.contains(entry.videoId)
-                            )
-                            .onTapGesture(count: 2) {
-                                onOpenEntry(entry)
-                            }
-                            .onTapGesture {
-                                handleSelectionTap(entry.videoId)
-                            }
-                            .contextMenu {
-                                entryContextMenu(for: entry)
-                            }
-                        }
-                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
+                    .padding(.bottom, selectionMode ? 80 : 20)
+                }
+
+                // Fixed bottom Discover strip (hidden while searching or in batch-selection mode)
+                if !isSearching && !selectionMode && activeDevice == nil && (!discoverService.items.isEmpty || discoverService.isLoading) {
+                    LibraryDiscoverStrip(
+                        items: discoverService.items,
+                        isLoading: discoverService.isLoading,
+                        libraryStore: libraryStore,
+                        downloadManager: downloadManager,
+                        onBrowseAll: onBrowseDiscover,
+                        onSelectItem: onSelectDiscoverItem,
+                        onOpenEntry: onOpenEntry
+                    )
                 }
             }
-            .padding(20)
+            .background(theme.ground)
+
+            if selectionMode {
+                LibraryBatchBar(
+                    selectedCount: selectedVideoIds.count,
+                    onDeleteLibraryOnly: { deleteSelected(deleteMediaFile: false) },
+                    onDeleteWithMedia: { deleteSelected(deleteMediaFile: true) }
+                )
+                .padding(.bottom, 18)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
-        .background(theme.groupedGround)
+        .animation(.easeInOut(duration: 0.18), value: selectionMode)
+        .onChange(of: pairedDevices) { _, devices in
+            if activeSourceId != "local" && !devices.contains(where: { $0.id == activeSourceId }) {
+                activeSourceId = "local"
+            }
+        }
+        .onChange(of: activeSourceId) { _, newId in
+            if newId != "local" {
+                selectedVideoIds.removeAll()
+            }
+        }
+        .task {
+            await discoverService.loadIfNeeded()
+        }
     }
 
-    @ViewBuilder
-    private func clipboardBanner(_ detected: DetectedClipboardVideo, theme: EarTheme) -> some View {
-        HStack(spacing: 12) {
-            PosterThumbnailView(url: URL(string: detected.thumbnailUrl), cornerRadius: 6)
-                .frame(width: 72, height: 40)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "clipboard.detected_title"))
-                    .font(.callout.weight(.semibold))
-                Text(detected.rawUrl)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer()
-
-            Button(String(localized: "action.import")) {
-                onImportClipboard(detected)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-
-            Button {
-                clipboardWatcher.dismissCurrent()
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.borderless)
-            .help(String(localized: "action.dismiss"))
-        }
-        .padding(12)
-        .background(theme.brandSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(theme.brand.opacity(0.35), lineWidth: 1)
-        )
-    }
-
-    private var downloadsSection: some View {
+    private func activeDownloadsSection(theme: EarTheme) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(String(localized: "downloads.section_title"))
-                .font(.headline)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(theme.muted)
 
-            ForEach(downloadManager.sortedTasks) { task in
+            ForEach(filteredDownloads) { task in
                 DownloadTaskRow(
                     task: task,
                     onCancel: { downloadManager.cancel(videoId: task.videoId) },
@@ -153,50 +191,22 @@ struct LibraryView: View {
         }
     }
 
-    private func batchSelectionBar(theme: EarTheme) -> some View {
-        HStack(spacing: 12) {
-            Text("\(selectedVideoIds.count) \(String(localized: "library.selected_suffix"))")
-                .font(.callout.weight(.medium))
-
-            Spacer()
-
-            Button(String(localized: "action.clear_selection")) {
-                selectedVideoIds.removeAll()
-            }
-            .buttonStyle(.borderless)
-
-            Button(String(localized: "action.delete_selected"), role: .destructive) {
-                let ids = selectedVideoIds
-                selectedVideoIds.removeAll()
-                libraryStore.delete(
-                    videoIds: ids,
-                    deleteMediaFile: false,
-                    downloadFolder: settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
-                )
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(theme.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
     @ViewBuilder
-    private var emptyStateView: some View {
-        if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            ContentUnavailableView.search(text: searchText)
-                .frame(maxWidth: .infinity, minHeight: 280)
+    private func emptyStateView(theme: EarTheme) -> some View {
+        if isSearching {
+            ContentUnavailableView.search(text: trimmedSearch)
+                .frame(maxWidth: .infinity, minHeight: 260)
         } else {
             ContentUnavailableView {
                 Label(String(localized: "library.empty_title"), systemImage: "ear.badge.waveform")
             } description: {
                 Text(String(localized: "library.empty_subtitle"))
             } actions: {
-                Button(String(localized: "action.add_url"), action: onAddURL)
+                Button(String(localized: "action.add_url"), action: onFocusOmnibar)
                     .buttonStyle(.borderedProminent)
+                    .tint(theme.brand)
             }
-            .frame(maxWidth: .infinity, minHeight: 320)
+            .frame(maxWidth: .infinity, minHeight: 280)
         }
     }
 
@@ -251,16 +261,22 @@ struct LibraryView: View {
         }
     }
 
-    private func handleSelectionTap(_ videoId: String) {
-        let isMultiSelect = NSEvent.modifierFlags.contains(.command)
-        if isMultiSelect {
-            if selectedVideoIds.contains(videoId) {
-                selectedVideoIds.remove(videoId)
-            } else {
-                selectedVideoIds.insert(videoId)
-            }
+    private func toggleSelection(_ videoId: String) {
+        if selectedVideoIds.contains(videoId) {
+            selectedVideoIds.remove(videoId)
         } else {
-            selectedVideoIds = [videoId]
+            selectedVideoIds.insert(videoId)
         }
+    }
+
+    private func deleteSelected(deleteMediaFile: Bool) {
+        let ids = selectedVideoIds
+        selectedVideoIds.removeAll()
+        selectionMode = false
+        libraryStore.delete(
+            videoIds: ids,
+            deleteMediaFile: deleteMediaFile,
+            downloadFolder: settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
+        )
     }
 }

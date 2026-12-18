@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// iOS LAN Mirror settings tab: start/stop `ear serve`, QR code, 4-digit pairing code, and paired devices.
+/// LAN Sync (Ear Mirror) settings pane aligned with `09-desktop` 04b.
 struct MirrorSettingsTab: View {
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var settings: AppSettings
@@ -13,100 +13,43 @@ struct MirrorSettingsTab: View {
         let theme = EarTheme(colorScheme: colorScheme)
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // Header & Toggle
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(String(localized: "settings.mirror.title"))
-                            .font(.headline)
-                        Text(String(localized: "settings.mirror.subtitle"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { mirrorService.isRunning || mirrorService.isStarting },
-                            set: { enabled in
-                                if enabled {
-                                    mirrorService.start()
-                                } else {
-                                    mirrorService.stop()
-                                }
-                            }
-                        )
-                    )
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                }
+            VStack(alignment: .leading, spacing: 14) {
+                // Hero Mirror status + QR card
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Text(String(localized: "settings.mirror.title"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(theme.foreground)
 
-                Toggle(String(localized: "settings.mirror.autostart"), isOn: $settings.mirrorEnabled)
-                    .font(.callout)
-
-                if let error = mirrorService.errorMessage, !error.isEmpty {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(theme.danger)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.dangerSoft, in: RoundedRectangle(cornerRadius: 8))
-                }
-
-                if mirrorService.isStarting && mirrorService.snapshot == nil {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(String(localized: "settings.mirror.starting"))
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if mirrorService.isRunning, let snap = mirrorService.snapshot {
-                    Divider()
-
-                    HStack(alignment: .top, spacing: 20) {
-                        // QR Code
-                        Group {
-                            if let qr = mirrorService.qrImage {
-                                Image(nsImage: qr)
-                                    .interpolation(.none)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 136, height: 136)
-                                    .padding(8)
-                                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
-                            } else {
-                                RoundedRectangle(cornerRadius: 10)
-                                    .fill(theme.well)
-                                    .frame(width: 152, height: 152)
+                            if mirrorService.isRunning, let snap = mirrorService.snapshot {
+                                Text("\(String(localized: "settings.mirror.running")) · \(snap.code)")
+                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(theme.brand)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(theme.brandSoft, in: Capsule())
+                            } else if mirrorService.isStarting {
+                                ProgressView().controlSize(.mini)
                             }
                         }
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(String(localized: "settings.mirror.pair_code"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text(snap.code)
-                                    .font(.system(size: 28, weight: .bold, design: .monospaced))
-                                    .tracking(4)
-                            }
+                        Text(String(localized: "settings.mirror.subtitle"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(theme.muted)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(String(localized: "settings.mirror.lan_address"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text(snap.lanAddress)
-                                    .font(.callout.monospaced())
-                                    .textSelection(.enabled)
-                            }
+                        if mirrorService.isRunning, let snap = mirrorService.snapshot {
+                            Text(snap.lanAddress)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(theme.muted)
+                                .textSelection(.enabled)
 
-                            HStack(spacing: 8) {
+                            HStack(spacing: 6) {
                                 Button {
                                     mirrorService.refreshCode()
                                 } label: {
                                     Label(String(localized: "settings.mirror.refresh_code"), systemImage: "arrow.clockwise")
+                                        .font(.caption.weight(.medium))
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
@@ -126,48 +69,146 @@ struct MirrorSettingsTab: View {
                                             : String(localized: "settings.mirror.copy_pair_url"),
                                         systemImage: copiedURL ? "checkmark" : "doc.on.doc"
                                     )
+                                    .font(.caption.weight(.medium))
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                             }
+                            .padding(.top, 2)
                         }
                     }
 
-                    if !snap.devices.isEmpty {
-                        Divider()
-                        Text(String(localized: "settings.mirror.paired_devices"))
-                            .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 8)
 
-                        VStack(spacing: 8) {
-                            ForEach(snap.devices) { device in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Text(device.name)
-                                                .font(.callout.weight(.medium))
-                                            Circle()
-                                                .fill(device.online ? theme.ready : theme.dim)
-                                                .frame(width: 7, height: 7)
-                                        }
-                                        Text("\(device.syncedCount) / \(device.totalCount)")
-                                            .font(.caption.monospacedDigit())
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Button(String(localized: "settings.mirror.remove_device"), role: .destructive) {
-                                        mirrorService.removeDevice(id: device.id)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
+                    if mirrorService.isRunning, let qr = mirrorService.qrImage {
+                        Image(nsImage: qr)
+                            .interpolation(.none)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 88, height: 88)
+                            .padding(6)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(theme.line, lineWidth: 1)
+                            )
+                    }
+                }
+                .padding(14)
+                .background(theme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
+
+                if let error = mirrorService.errorMessage, !error.isEmpty {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(theme.danger)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(theme.dangerSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+
+                // Service power row
+                settingsRow(
+                    title: String(localized: "settings.mirror.service_toggle"),
+                    subtitle: String(localized: "settings.mirror.service_subtitle"),
+                    theme: theme
+                ) {
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { mirrorService.isRunning || mirrorService.isStarting },
+                            set: { enabled in
+                                if enabled {
+                                    mirrorService.start()
+                                } else {
+                                    mirrorService.stop()
                                 }
-                                .padding(10)
-                                .background(theme.well, in: RoundedRectangle(cornerRadius: 8))
                             }
+                        )
+                    )
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .controlSize(.small)
+                }
+
+                // Autostart row
+                settingsRow(
+                    title: String(localized: "settings.mirror.autostart"),
+                    subtitle: nil,
+                    theme: theme
+                ) {
+                    Toggle("", isOn: $settings.mirrorEnabled)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                        .controlSize(.small)
+                }
+
+                // Paired devices list
+                if let snap = mirrorService.snapshot, !snap.devices.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(String(localized: "settings.mirror.paired_devices"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(theme.muted)
+                            .padding(.top, 4)
+
+                        ForEach(snap.devices) { device in
+                            HStack(spacing: 10) {
+                                Circle()
+                                    .fill(device.online ? theme.ready : theme.dim)
+                                    .frame(width: 7, height: 7)
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(device.name)
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(theme.foreground)
+                                    Text("\(device.syncedCount) / \(device.totalCount)")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(theme.muted)
+                                }
+
+                                Spacer()
+
+                                Button(String(localized: "settings.mirror.remove_device"), role: .destructive) {
+                                    mirrorService.removeDevice(id: device.id)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                            .padding(10)
+                            .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
                         }
                     }
                 }
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+        }
+    }
+
+    private func settingsRow<Control: View>(
+        title: String,
+        subtitle: String?,
+        theme: EarTheme,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(theme.foreground)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.muted)
+                }
+            }
+            Spacer(minLength: 8)
+            control()
+        }
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(theme.line).frame(height: 1)
         }
     }
 }

@@ -1,21 +1,29 @@
 import AppKit
 import SwiftUI
 
-/// Intensive listening Subtitle Studio panel with Blind Flow, Loop Dojo,
-/// single-sentence pause, sentence segmentation picker, bilingual toggle, and Raw Subtitles modal.
+/// Dual-Zone Subtitle Studio (`09-desktop` 03a/03b):
+/// - In `.stacked` layout: horizontal split (transcript stream left + active sentence inspector right).
+/// - In `.side` layout: vertical split (transcript stream top + active sentence inspector bottom).
 struct SubtitleStudioView: View {
     @Environment(\.colorScheme) private var colorScheme
     let controller: PlayerController
+    let layoutMode: PlayerLayoutMode
 
     @State private var showRawSubtitles = false
     @State private var copiedSentenceIndex: Int?
+    @State private var bookmarkedIndices: Set<Int> = []
+    @State private var notesByIndex: [Int: String] = [:]
+    @State private var starredWordsByIndex: [Int: Set<Int>] = [:]
+    @State private var revealedWordsByIndex: [Int: Set<Int>] = [:]
+
+    private var videoId: String {
+        controller.entry?.videoId ?? ""
+    }
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
 
-        VStack(spacing: 0) {
-            studioHeader(theme: theme)
-
+        Group {
             if controller.sentences.isEmpty {
                 ContentUnavailableView {
                     Label(String(localized: "studio.no_subtitles_title"), systemImage: "captions.bubble")
@@ -23,11 +31,37 @@ struct SubtitleStudioView: View {
                     Text(String(localized: "studio.no_subtitles_subtitle"))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(theme.ground)
+            } else if layoutMode == .stacked {
+                HSplitView {
+                    transcriptStream(theme: theme)
+                        .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+                    inspectorPane
+                        .frame(minWidth: 280, idealWidth: 380, maxWidth: 540, maxHeight: .infinity)
+                }
             } else {
-                sentenceList(theme: theme)
+                VSplitView {
+                    transcriptStream(theme: theme)
+                        .frame(minHeight: 180, maxWidth: .infinity, maxHeight: .infinity)
+                    inspectorPane
+                        .frame(minHeight: 180, idealHeight: 240, maxHeight: 360)
+                }
             }
         }
-        .background(theme.groupedGround)
+        .background(theme.ground)
+        .onAppear {
+            loadStudyState(for: videoId)
+        }
+        .onChange(of: videoId) { _, newId in
+            revealedWordsByIndex = [:]
+            loadStudyState(for: newId)
+        }
+        .onChange(of: bookmarkedIndices) { _, newValue in
+            saveBookmarks(newValue, for: videoId)
+        }
+        .onChange(of: notesByIndex) { _, newValue in
+            saveNotes(newValue, for: videoId)
+        }
         .sheet(isPresented: $showRawSubtitles) {
             RawSubtitlesSheet(
                 title: controller.entry?.title ?? "",
@@ -37,103 +71,37 @@ struct SubtitleStudioView: View {
         }
     }
 
-    private func studioHeader(theme: EarTheme) -> some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                // Blind Flow toggle
-                TogglePillButton(
-                    title: String(localized: "studio.blind_flow"),
-                    systemImage: controller.maskAll ? "eye.slash.fill" : "eye",
-                    isActive: controller.maskAll,
-                    tint: theme.brand
-                ) {
-                    controller.toggleMaskAll()
+    private var inspectorPane: some View {
+        let cur = controller.currentSentence
+        let masked = cur.map { controller.isSentenceMasked($0) } ?? false
+
+        return ActiveSentenceInspectorView(
+            videoId: videoId,
+            sentence: cur,
+            totalCount: controller.sentences.count,
+            isMasked: masked,
+            showBilingual: controller.showBilingual,
+            sentenceLengthPreset: controller.sentenceLengthPreset,
+            hasRawCues: !controller.rawCues.isEmpty,
+            bookmarkedIndices: $bookmarkedIndices,
+            notesByIndex: $notesByIndex,
+            starredWordsByIndex: $starredWordsByIndex,
+            revealedWordsByIndex: $revealedWordsByIndex,
+            onSelectLength: { controller.setSentenceLengthPreset($0) },
+            onToggleRevealSentence: {
+                if let cur {
+                    controller.toggleRevealSentence(cur.index)
                 }
-                .help(String(localized: "studio.blind_flow_hint"))
-
-                // Single-sentence pause
-                TogglePillButton(
-                    title: String(localized: "studio.sentence_pause"),
-                    systemImage: "pause.circle",
-                    isActive: controller.sentencePause,
-                    tint: theme.amber
-                ) {
-                    controller.toggleSentencePause()
-                }
-                .help(String(localized: "studio.sentence_pause_hint"))
-
-                // Loop Dojo
-                TogglePillButton(
-                    title: String(localized: "studio.loop_dojo"),
-                    systemImage: "repeat.1",
-                    isActive: controller.loopSentence,
-                    tint: theme.ready
-                ) {
-                    controller.toggleLoopSentence()
-                }
-                .help(String(localized: "studio.loop_dojo_hint"))
-
-                Spacer()
-
-                // Raw subtitles modal button
-                Button {
-                    showRawSubtitles = true
-                } label: {
-                    Image(systemName: "doc.plaintext")
-                }
-                .buttonStyle(.borderless)
-                .disabled(controller.rawCues.isEmpty)
-                .help(String(localized: "studio.raw_subtitles"))
-            }
-
-            HStack(spacing: 8) {
-                Picker(
-                    String(localized: "studio.sentence_length"),
-                    selection: Binding(
-                        get: { controller.sentenceLengthPreset },
-                        set: { controller.setSentenceLengthPreset($0) }
-                    )
-                ) {
-                    Text(String(localized: "studio.length.short")).tag(SentenceLengthPreset.short)
-                    Text(String(localized: "studio.length.medium")).tag(SentenceLengthPreset.medium)
-                    Text(String(localized: "studio.length.long")).tag(SentenceLengthPreset.long)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-
-                if controller.hasSecondaryCaptions {
-                    TogglePillButton(
-                        title: String(localized: "studio.bilingual"),
-                        systemImage: "character.book.closed",
-                        isActive: controller.showBilingual,
-                        tint: theme.brand
-                    ) {
-                        controller.toggleBilingual()
-                    }
-                }
-
-                Spacer(minLength: 0)
-
-                if !controller.sentences.isEmpty {
-                    Text("\(controller.activeIndex + 1) / \(controller.sentences.count)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(theme.well)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(theme.line).frame(height: 1)
-        }
+            },
+            onRepeatSentence: { controller.repeatCurrentSentence() },
+            onOpenRawSubtitles: { showRawSubtitles = true }
+        )
     }
 
-    private func sentenceList(theme: EarTheme) -> some View {
+    private func transcriptStream(theme: EarTheme) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 6) {
+                LazyVStack(spacing: 5) {
                     ForEach(controller.sentences) { sentence in
                         let isActive = sentence.index == controller.activeIndex
                         let isMasked = controller.isSentenceMasked(sentence)
@@ -142,6 +110,8 @@ struct SubtitleStudioView: View {
                             sentence: sentence,
                             isActive: isActive,
                             isMasked: isMasked,
+                            isBookmarked: bookmarkedIndices.contains(sentence.index),
+                            hasNote: !(notesByIndex[sentence.index]?.isEmpty ?? true),
                             showBilingual: controller.showBilingual,
                             justCopied: copiedSentenceIndex == sentence.index,
                             theme: theme,
@@ -154,6 +124,7 @@ struct SubtitleStudioView: View {
                 }
                 .padding(10)
             }
+            .background(theme.ground)
             .onChange(of: controller.activeIndex) { _, newIndex in
                 withAnimation(.easeInOut(duration: 0.2)) {
                     proxy.scrollTo(newIndex, anchor: .center)
@@ -173,12 +144,48 @@ struct SubtitleStudioView: View {
             }
         }
     }
+
+    // MARK: - Local Study State Persistence
+
+    private func loadStudyState(for id: String) {
+        guard !id.isEmpty else {
+            bookmarkedIndices = []
+            notesByIndex = [:]
+            return
+        }
+        let defaults = UserDefaults.standard
+        if let savedBookmarks = defaults.array(forKey: "ear.bookmarks.\(id)") as? [Int] {
+            bookmarkedIndices = Set(savedBookmarks)
+        } else {
+            bookmarkedIndices = []
+        }
+        if let data = defaults.data(forKey: "ear.notes.\(id)"),
+           let decoded = try? JSONDecoder().decode([Int: String].self, from: data) {
+            notesByIndex = decoded
+        } else {
+            notesByIndex = [:]
+        }
+    }
+
+    private func saveBookmarks(_ set: Set<Int>, for id: String) {
+        guard !id.isEmpty else { return }
+        UserDefaults.standard.set(Array(set).sorted(), forKey: "ear.bookmarks.\(id)")
+    }
+
+    private func saveNotes(_ dict: [Int: String], for id: String) {
+        guard !id.isEmpty else { return }
+        if let data = try? JSONEncoder().encode(dict) {
+            UserDefaults.standard.set(data, forKey: "ear.notes.\(id)")
+        }
+    }
 }
 
 private struct SentenceRowView: View {
     let sentence: Sentence
     let isActive: Bool
     let isMasked: Bool
+    let isBookmarked: Bool
+    let hasNote: Bool
     let showBilingual: Bool
     let justCopied: Bool
     let theme: EarTheme
@@ -189,22 +196,23 @@ private struct SentenceRowView: View {
     @State private var isHovered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(CaptionPlayback.formatTime(sentence.startMs))
                     .font(.caption2.monospacedDigit().weight(.medium))
-                    .foregroundStyle(isActive ? theme.brand : .secondary)
+                    .foregroundStyle(isActive ? theme.brand : theme.muted)
 
-                Text(sentence.difficulty.rawValue)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(difficultyColor)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(difficultyColor.opacity(0.14), in: Capsule())
+                if isBookmarked {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(theme.amber)
+                }
 
-                Text("\(sentence.wpm) wpm")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                if hasNote {
+                    Image(systemName: "note.text")
+                        .font(.system(size: 9))
+                        .foregroundStyle(theme.brand)
+                }
 
                 Spacer()
 
@@ -219,7 +227,7 @@ private struct SentenceRowView: View {
                     Button(action: onCopy) {
                         Image(systemName: justCopied ? "checkmark" : "doc.on.doc")
                             .font(.caption)
-                            .foregroundStyle(justCopied ? theme.ready : .secondary)
+                            .foregroundStyle(justCopied ? theme.ready : theme.muted)
                     }
                     .buttonStyle(.borderless)
                     .help(String(localized: "studio.copy_sentence"))
@@ -228,27 +236,27 @@ private struct SentenceRowView: View {
 
             if isMasked {
                 Text(CaptionPlayback.displaySentenceText(sentence.text, isMasked: true, isRevealed: false))
-                    .font(.body)
-                    .foregroundStyle(.secondary.opacity(0.55))
-                    .lineSpacing(3)
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.dim)
+                    .lineSpacing(2)
                     .textSelection(.disabled)
             } else {
                 Text(sentence.text)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .lineSpacing(3)
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.foreground)
+                    .lineSpacing(2)
                     .textSelection(.enabled)
 
                 if showBilingual, let secondary = sentence.secondaryText, !secondary.isEmpty {
                     Text(secondary)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.muted)
                         .lineSpacing(2)
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -256,45 +264,11 @@ private struct SentenceRowView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isActive ? theme.brand.opacity(0.6) : theme.line, lineWidth: isActive ? 1.5 : 1)
+                .strokeBorder(isActive ? theme.brand.opacity(0.6) : theme.line, lineWidth: isActive ? 1.2 : 1)
         )
         .contentShape(Rectangle())
         .onTapGesture(perform: onPlay)
         .onHover { isHovered = $0 }
-    }
-
-    private var difficultyColor: Color {
-        switch sentence.difficulty {
-        case .easy: return theme.ready
-        case .optimal: return theme.brand
-        case .hard: return theme.amber
-        }
-    }
-}
-
-private struct TogglePillButton: View {
-    let title: String
-    let systemImage: String
-    let isActive: Bool
-    let tint: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: systemImage)
-                    .font(.caption.weight(.semibold))
-                Text(title)
-                    .font(.caption.weight(.medium))
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(isActive ? .white : .secondary)
-            .background(
-                Capsule().fill(isActive ? tint : Color.primary.opacity(0.08))
-            )
-        }
-        .buttonStyle(.plain)
     }
 }
 
