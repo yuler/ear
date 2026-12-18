@@ -12,8 +12,12 @@ struct EarApp: App {
     @State private var mirrorService: MirrorService
     @State private var diagnosticsService: CLIDiagnosticsService
     @State private var updaterController: UpdaterController
-    @State private var showImportSheet = false
+
     @State private var pendingImportURL = ""
+    @State private var showSettingsModal = false
+    @State private var settingsTab: SettingsTab = .general
+    @State private var fallbackSettingsTab: SettingsTab = .general
+    @State private var focusOmnibarTrigger = 0
 
     init() {
         let resolvedPaths = DataPaths.current()
@@ -40,16 +44,22 @@ struct EarApp: App {
     var body: some Scene {
         WindowGroup {
             MainWindowView(
+                paths: paths,
                 libraryStore: libraryStore,
                 downloadManager: downloadManager,
                 clipboardWatcher: clipboardWatcher,
                 discoverService: discoverService,
+                mirrorService: mirrorService,
+                diagnosticsService: diagnosticsService,
+                updaterController: updaterController,
                 settings: settings,
-                showImportSheet: $showImportSheet,
-                pendingImportURL: $pendingImportURL
+                pendingImportURL: $pendingImportURL,
+                showSettingsModal: $showSettingsModal,
+                settingsTab: $settingsTab,
+                focusOmnibarTrigger: $focusOmnibarTrigger
             )
             .preferredColorScheme(settings.appearance.colorScheme)
-            .frame(minWidth: 820, minHeight: 540)
+            .frame(minWidth: 860, minHeight: 560)
             .onAppear {
                 if settings.mirrorEnabled && !mirrorService.isRunning && !mirrorService.isStarting {
                     mirrorService.start()
@@ -62,6 +72,7 @@ struct EarApp: App {
                 handleIncomingURL(url)
             }
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1120, height: 740)
         .commands {
             CommandGroup(after: .appInfo) {
@@ -71,10 +82,22 @@ struct EarApp: App {
                 .disabled(!updaterController.canCheckForUpdates)
             }
 
+            CommandGroup(replacing: .appSettings) {
+                Button(String(localized: "settings.title")) {
+                    settingsTab = .general
+                    showSettingsModal.toggle()
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
+
             CommandGroup(replacing: .newItem) {
+                Button(String(localized: "shortcuts.focus_omnibar")) {
+                    focusOmnibarTrigger += 1
+                }
+                .keyboardShortcut("l", modifiers: .command)
+
                 Button(String(localized: "action.add_url")) {
-                    pendingImportURL = ""
-                    showImportSheet = true
+                    focusOmnibarTrigger += 1
                 }
                 .keyboardShortcut("n", modifiers: .command)
 
@@ -91,7 +114,8 @@ struct EarApp: App {
                 paths: paths,
                 mirrorService: mirrorService,
                 diagnosticsService: diagnosticsService,
-                updaterController: updaterController
+                updaterController: updaterController,
+                selectedTab: $fallbackSettingsTab
             )
             .preferredColorScheme(settings.appearance.colorScheme)
         }
@@ -103,7 +127,6 @@ struct EarApp: App {
            let target = components.queryItems?.first(where: { $0.name == "url" || $0.name == "v" })?.value,
            !target.isEmpty {
             pendingImportURL = target
-            showImportSheet = true
         }
     }
 }

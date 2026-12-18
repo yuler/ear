@@ -44,118 +44,120 @@ struct PosterThumbnailView: View {
     }
 }
 
+/// 16:9 poster card matching `09-desktop` Library grid cards.
 struct LibraryGridCard: View {
     @Environment(\.colorScheme) private var colorScheme
     let entry: LibraryEntry
     let posterURL: URL?
+    let selectionMode: Bool
     let isSelected: Bool
+
+    @State private var isHovered = false
+
+    private var badgeText: String? {
+        let isAudio = (entry.videoPath?.isEmpty ?? true) && !(entry.audioPath?.isEmpty ?? true)
+        if isAudio { return "Audio" }
+        if let primary = entry.subtitleLabel, !primary.isEmpty {
+            if let secondary = entry.secondarySubtitleLabel, !secondary.isEmpty {
+                return "\(primary) · \(secondary)"
+            }
+            return primary
+        }
+        return entry.quality
+    }
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
 
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .bottomTrailing) {
-                PosterThumbnailView(url: posterURL, cornerRadius: 8)
+        VStack(alignment: .leading, spacing: 7) {
+            ZStack {
+                PosterThumbnailView(url: posterURL, cornerRadius: 10)
 
-                if let duration = entry.formattedDuration {
-                    Text(duration)
-                        .font(.caption2.monospacedDigit().weight(.medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .padding(6)
+                // Top row: selection checkbox (left) + subtitle/audio badge (right)
+                VStack {
+                    HStack(alignment: .top) {
+                        if selectionMode {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(isSelected ? theme.brand : Color.black.opacity(0.55))
+                                    .frame(width: 20, height: 20)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(isSelected ? theme.brand : Color.white.opacity(0.65), lineWidth: 1.5)
+                                    )
+                                if isSelected {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                        }
+
+                        Spacer(minLength: 0)
+
+                        if let badge = badgeText, !badge.isEmpty {
+                            Text(badge)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2.5)
+                                .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+
+                    HStack {
+                        Spacer(minLength: 0)
+                        if let duration = entry.formattedDuration {
+                            Text(duration)
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        }
+                    }
                 }
+                .padding(7)
             }
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        isSelected
+                            ? theme.brand
+                            : (isHovered ? theme.brand.opacity(0.55) : theme.line),
+                        lineWidth: isSelected ? 2 : 1
+                    )
+            )
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2.5) {
                 Text(entry.title)
-                    .font(.callout.weight(.medium))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(theme.foreground)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
 
-                HStack(spacing: 6) {
-                    if let quality = entry.quality, !quality.isEmpty {
-                        MetaBadge(text: quality, tint: theme.brand, background: theme.brandSoft)
-                    }
-                    if let subtitle = entry.subtitleLabel, !subtitle.isEmpty {
-                        MetaBadge(
-                            text: subtitle,
-                            tint: entry.subtitleIsAuto == true ? theme.amber : theme.ready,
-                            background: entry.subtitleIsAuto == true ? theme.amberSoft : theme.readySoft
-                        )
-                    }
-                    Spacer(minLength: 0)
+                HStack(spacing: 5) {
+                    Text(entry.site)
                     if let size = entry.formattedSize {
+                        Text("·")
                         Text(size)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .padding(10)
-        .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(isSelected ? theme.brand : theme.line, lineWidth: isSelected ? 2 : 1)
-        )
-    }
-}
-
-struct LibraryListRow: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let entry: LibraryEntry
-    let posterURL: URL?
-    let isSelected: Bool
-
-    var body: some View {
-        let theme = EarTheme(colorScheme: colorScheme)
-
-        HStack(spacing: 12) {
-            PosterThumbnailView(url: posterURL, cornerRadius: 6)
-                .frame(width: 96, height: 54)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
-
-                HStack(spacing: 8) {
-                    if let duration = entry.formattedDuration {
-                        Text(duration)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
                     }
                     if let quality = entry.quality, !quality.isEmpty {
-                        MetaBadge(text: quality, tint: theme.brand, background: theme.brandSoft)
-                    }
-                    if let subtitle = entry.subtitleLabel, !subtitle.isEmpty {
-                        MetaBadge(
-                            text: subtitle,
-                            tint: entry.subtitleIsAuto == true ? theme.amber : theme.ready,
-                            background: entry.subtitleIsAuto == true ? theme.amberSoft : theme.readySoft
-                        )
-                    }
-                    if let size = entry.formattedSize {
-                        Text(size)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text("·")
+                        Text(quality)
                     }
                 }
+                .font(.system(size: 11))
+                .foregroundStyle(theme.muted)
+                .lineLimit(1)
             }
-
-            Spacer(minLength: 0)
-
-            StateIndicatorDot(state: entry.state, theme: theme)
+            .padding(.horizontal, 2)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(isSelected ? theme.brandSoft : theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isSelected ? theme.brand : theme.line, lineWidth: 1)
-        )
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
     }
 }
 
@@ -176,12 +178,13 @@ struct DownloadTaskRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(task.title)
-                        .font(.callout.weight(.medium))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(theme.foreground)
                         .lineLimit(1)
                     Spacer()
                     Text(task.qualityLabel)
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.muted)
                 }
 
                 if task.stage == .error {
@@ -190,29 +193,35 @@ struct DownloadTaskRow: View {
                         .foregroundStyle(theme.danger)
                         .lineLimit(2)
                 } else {
-                    ProgressView(value: min(max(task.percent, 0), 100), total: 100)
-                        .progressViewStyle(.linear)
-                        .tint(theme.brand)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(theme.line)
+                            Capsule()
+                                .fill(theme.brand)
+                                .frame(width: max(4, geo.size.width * CGFloat(min(max(task.percent, 0), 100) / 100.0)))
+                        }
+                    }
+                    .frame(height: 4)
 
                     HStack(spacing: 8) {
                         Text(stageLabel)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.muted)
 
                         Text(String(format: "%.0f%%", task.percent))
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.muted)
 
                         if task.speedBps > 0 {
                             Text(MediaFormatters.formatSpeed(bps: task.speedBps))
                                 .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(theme.muted)
                         }
 
                         if let eta = task.etaSeconds, eta > 0 {
                             Text("ETA \(MediaFormatters.formatETA(seconds: eta))")
                                 .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(theme.muted)
                         }
                     }
                 }
@@ -222,6 +231,7 @@ struct DownloadTaskRow: View {
                 if task.stage == .error {
                     Button(String(localized: "action.retry"), action: onRetry)
                         .buttonStyle(.borderedProminent)
+                        .tint(theme.brand)
                         .controlSize(.small)
                     Button(role: .cancel, action: onDismiss) {
                         Image(systemName: "xmark")
@@ -231,7 +241,7 @@ struct DownloadTaskRow: View {
                 } else {
                     Button(action: onCancel) {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(theme.muted)
                     }
                     .buttonStyle(.borderless)
                     .help(String(localized: "action.cancel"))
@@ -239,7 +249,7 @@ struct DownloadTaskRow: View {
             }
         }
         .padding(10)
-        .background(theme.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(theme.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(task.stage == .error ? theme.danger.opacity(0.6) : theme.line, lineWidth: 1)
@@ -271,26 +281,5 @@ struct MetaBadge: View {
             .padding(.vertical, 2)
             .background(background, in: Capsule())
             .lineLimit(1)
-    }
-}
-
-private struct StateIndicatorDot: View {
-    let state: LibraryEntryState
-    let theme: EarTheme
-
-    var body: some View {
-        Circle()
-            .fill(color)
-            .frame(width: 8, height: 8)
-            .help(state.rawValue)
-    }
-
-    private var color: Color {
-        switch state {
-        case .ready: return theme.ready
-        case .downloading: return theme.brand
-        case .paused, .pending: return theme.amber
-        case .error: return theme.danger
-        }
     }
 }

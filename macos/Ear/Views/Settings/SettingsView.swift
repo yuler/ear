@@ -1,271 +1,212 @@
-import AppKit
+// General & System settings panes and shared row helpers live in `SettingsPanes.swift`.
 import SwiftUI
 
-/// Native macOS Settings scene (`Cmd+,`) with General, Subtitles, iOS Mirror, and Diagnostics tabs.
+public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
+    case general
+    case mirror
+    case system
+    case shortcuts
+
+    public var id: String { rawValue }
+}
+
+/// Split Settings modal (`680×500`) aligned with `09-desktop` 04a/04b/04c.
+/// Displayed as an in-window modal overlay (`onClose != nil`) or in the fallback macOS Settings scene.
 struct SettingsView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     @Bindable var settings: AppSettings
     let paths: DataPaths
     let mirrorService: MirrorService
     let diagnosticsService: CLIDiagnosticsService
     @Bindable var updaterController: UpdaterController
 
+    @Binding var selectedTab: SettingsTab
+    var onClose: (() -> Void)? = nil
+
     var body: some View {
-        TabView {
-            generalTab
-                .tabItem {
-                    Label(String(localized: "settings.tab.general"), systemImage: "gearshape")
-                }
+        let theme = EarTheme(colorScheme: colorScheme)
 
-            subtitlesTab
-                .tabItem {
-                    Label(String(localized: "settings.tab.subtitles"), systemImage: "captions.bubble")
-                }
-
-            MirrorSettingsTab(settings: settings, mirrorService: mirrorService)
-                .tabItem {
-                    Label(String(localized: "settings.tab.mirror"), systemImage: "iphone.radiowaves.left.and.right")
-                }
-
-            diagnosticsTab
-                .tabItem {
-                    Label(String(localized: "settings.tab.diagnostics"), systemImage: "stethoscope")
-                }
+        HStack(spacing: 0) {
+            sidebar(theme: theme)
+            mainPane(theme: theme)
         }
-        .frame(width: 560, height: 480)
+        .frame(width: 680, height: 500)
+        .background(theme.ground)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(theme.line, lineWidth: 1)
+        )
+        .shadow(color: theme.shadow, radius: 30, y: 14)
     }
 
-    private var generalTab: some View {
-        Form {
-            Picker(String(localized: "settings.general.appearance"), selection: $settings.appearance) {
-                Text(String(localized: "settings.appearance.system")).tag(AppAppearance.system)
-                Text(String(localized: "settings.appearance.dark")).tag(AppAppearance.dark)
-                Text(String(localized: "settings.appearance.light")).tag(AppAppearance.light)
+    private func sidebar(theme: EarTheme) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.foreground)
+                Text(String(localized: "settings.title"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.foreground)
             }
+            .padding(.horizontal, 8)
+            .padding(.top, 2)
+            .padding(.bottom, 4)
 
-            Picker(String(localized: "settings.general.language"), selection: $settings.language) {
-                Text(String(localized: "settings.language.system")).tag(AppLanguage.system)
-                Text("简体中文").tag(AppLanguage.zhHans)
-                Text("English").tag(AppLanguage.en)
-            }
-            Text(String(localized: "settings.language.restart"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Toggle(String(localized: "settings.general.clipboard"), isOn: $settings.clipboardAutoDetect)
-
-            Picker(String(localized: "settings.general.quality"), selection: $settings.defaultQuality) {
-                ForEach(VideoQualityPreset.allCases) { preset in
-                    Text(preset.label).tag(preset)
-                }
-            }
-
-            LabeledContent(String(localized: "settings.general.download_folder")) {
-                HStack(spacing: 8) {
-                    Text(settings.effectiveDownloadFolder(paths: paths).path)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    Button(String(localized: "settings.general.choose_folder")) {
-                        chooseDownloadFolder()
-                    }
-                    .controlSize(.small)
-
-                    if !settings.downloadFolder.isEmpty {
-                        Button(String(localized: "settings.general.reset")) {
-                            settings.downloadFolder = ""
-                        }
-                        .controlSize(.small)
-                    }
-                }
-            }
-
-            Section(String(localized: "settings.updates.section")) {
-                Toggle(
-                    String(localized: "settings.updates.auto_check"),
-                    isOn: $updaterController.automaticallyChecksForUpdates
+            VStack(spacing: 3) {
+                navItem(
+                    tab: .general,
+                    icon: "slider.horizontal.3",
+                    label: String(localized: "settings.nav.general"),
+                    theme: theme
                 )
-                .disabled(!updaterController.isAvailable)
+                navItem(
+                    tab: .mirror,
+                    icon: "iphone.radiowaves.left.and.right",
+                    label: String(localized: "settings.nav.mirror"),
+                    theme: theme
+                )
+                navItem(
+                    tab: .system,
+                    icon: "terminal",
+                    label: String(localized: "settings.nav.system"),
+                    showDot: updaterController.canCheckForUpdates && updaterController.isAvailable,
+                    theme: theme
+                )
+                navItem(
+                    tab: .shortcuts,
+                    icon: "keyboard",
+                    label: String(localized: "settings.nav.shortcuts"),
+                    kbd: "?",
+                    theme: theme
+                )
+            }
 
-                LabeledContent(String(localized: "settings.updates.current_version")) {
-                    HStack(spacing: 10) {
-                        Text(appVersionLabel)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
 
-                        Button(String(localized: "action.check_for_updates")) {
-                            updaterController.checkForUpdates()
-                        }
-                        .controlSize(.small)
-                        .disabled(!updaterController.canCheckForUpdates)
-                    }
+            Text("Ear v\(appShortVersion)")
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(theme.dim)
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 14)
+        .frame(width: 184)
+        .frame(maxHeight: .infinity)
+        .background(theme.well)
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(theme.line).frame(width: 1)
+        }
+    }
+
+    private func navItem(
+        tab: SettingsTab,
+        icon: String,
+        label: String,
+        showDot: Bool = false,
+        kbd: String? = nil,
+        theme: EarTheme
+    ) -> some View {
+        let isOn = selectedTab == tab
+        return Button {
+            selectedTab = tab
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .frame(width: 16)
+                Text(label)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if showDot {
+                    Circle()
+                        .fill(theme.brand)
+                        .frame(width: 6, height: 6)
                 }
-
-                if !updaterController.isAvailable {
-                    Text(String(localized: "settings.updates.unavailable"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                if let kbd {
+                    KeycapBadge(kbd, highlighted: isOn)
                 }
             }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .foregroundStyle(isOn ? theme.brand : theme.muted)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isOn ? theme.brandSoft : Color.clear)
+            )
+            .contentShape(Rectangle())
         }
-        .formStyle(.grouped)
-        .padding(8)
+        .buttonStyle(.plain)
+    }
+
+    private func mainPane(theme: EarTheme) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(sectionTitle(for: selectedTab))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(theme.foreground)
+                Spacer()
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(theme.muted)
+                            .frame(width: 28, height: 28)
+                            .background(theme.well, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "action.dismiss"))
+                }
+            }
+            .padding(.horizontal, 18)
+            .frame(height: 48)
+            .background(theme.ground)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(theme.line).frame(height: 1)
+            }
+
+            Group {
+                switch selectedTab {
+                case .general:
+                    GeneralSettingsPane(settings: settings, paths: paths)
+                case .mirror:
+                    MirrorSettingsTab(settings: settings, mirrorService: mirrorService)
+                case .system:
+                    SystemSettingsPane(
+                        settings: settings,
+                        diagnosticsService: diagnosticsService,
+                        updaterController: updaterController,
+                        appVersionLabel: appVersionLabel
+                    )
+                case .shortcuts:
+                    ShortcutsSettingsTab()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(theme.ground)
+    }
+
+    private func sectionTitle(for tab: SettingsTab) -> String {
+        switch tab {
+        case .general: return String(localized: "settings.nav.general")
+        case .mirror: return "\(String(localized: "settings.nav.mirror")) · Ear Mirror"
+        case .system: return String(localized: "settings.nav.system")
+        case .shortcuts: return String(localized: "settings.nav.shortcuts")
+        }
+    }
+
+    private var appShortVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
     }
 
     private var appVersionLabel: String {
-        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
         let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "\(shortVersion) (\(buildNumber))"
-    }
-
-    private var subtitlesTab: some View {
-        Form {
-            Picker(
-                String(localized: "settings.subtitles.secondary_lang"),
-                selection: $settings.defaultSecondarySubtitleLang
-            ) {
-                Text(String(localized: "settings.subtitles.none")).tag("")
-                Text("简体中文 (zh-Hans)").tag("zh-Hans")
-                Text("繁體中文 (zh-Hant)").tag("zh-Hant")
-                Text("English (en)").tag("en")
-                Text("日本語 (ja)").tag("ja")
-                Text("한국어 (ko)").tag("ko")
-            }
-
-            Toggle(String(localized: "settings.subtitles.bilingual_default"), isOn: $settings.showBilingualSubtitles)
-
-            Picker(String(localized: "studio.sentence_length"), selection: $settings.sentenceLengthPreset) {
-                Text(String(localized: "studio.length.short")).tag(SentenceLengthPreset.short)
-                Text(String(localized: "studio.length.medium")).tag(SentenceLengthPreset.medium)
-                Text(String(localized: "studio.length.long")).tag(SentenceLengthPreset.long)
-            }
-
-            Toggle(String(localized: "settings.subtitles.blocker_default"), isOn: $settings.subtitleBlockerEnabled)
-
-            LabeledContent(String(localized: "settings.subtitles.blocker_position")) {
-                Button(String(localized: "player.blocker.reset")) {
-                    settings.subtitleBlockerDefaultRect = .defaultRect
-                }
-                .controlSize(.small)
-            }
-        }
-        .formStyle(.grouped)
-        .padding(8)
-    }
-
-    private var diagnosticsTab: some View {
-        let report = diagnosticsService.report
-
-        return Form {
-            Section(String(localized: "settings.diagnostics.cli_section")) {
-                LabeledContent(String(localized: "settings.diagnostics.status")) {
-                    Label(
-                        report.cliFound
-                            ? String(localized: "settings.diagnostics.available")
-                            : String(localized: "settings.diagnostics.missing"),
-                        systemImage: report.cliFound ? "checkmark.circle.fill" : "xmark.circle.fill"
-                    )
-                    .foregroundStyle(report.cliFound ? .green : .red)
-                }
-
-                if let path = report.cliPath {
-                    LabeledContent(String(localized: "settings.diagnostics.path")) {
-                        Text(path)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
-                }
-
-                if let version = report.cliVersion {
-                    LabeledContent(String(localized: "settings.diagnostics.version")) {
-                        Text(version)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                HStack {
-                    Button {
-                        Task { await diagnosticsService.installCLI() }
-                    } label: {
-                        Label(
-                            report.isInstalledInLocalBin
-                                ? String(localized: "settings.diagnostics.reinstall_cli")
-                                : String(localized: "settings.diagnostics.install_cli"),
-                            systemImage: "terminal"
-                        )
-                    }
-                    .disabled(!report.cliFound || diagnosticsService.isInstallingCLI)
-
-                    if diagnosticsService.isInstallingCLI {
-                        ProgressView().controlSize(.small)
-                    }
-                }
-
-                if let msg = diagnosticsService.installMessage {
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Section("ffmpeg") {
-                LabeledContent(String(localized: "settings.diagnostics.status")) {
-                    Label(
-                        report.ffmpeg.ok
-                            ? String(localized: "settings.diagnostics.available")
-                            : String(localized: "settings.diagnostics.missing"),
-                        systemImage: report.ffmpeg.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-                    )
-                    .foregroundStyle(report.ffmpeg.ok ? .green : .orange)
-                }
-
-                if let path = report.ffmpeg.path {
-                    LabeledContent(String(localized: "settings.diagnostics.path")) {
-                        Text(path)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
-                }
-
-                if !report.ffmpeg.ok, let cmd = report.ffmpeg.installCommand {
-                    LabeledContent(String(localized: "settings.diagnostics.install_hint")) {
-                        Text(cmd)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                    }
-                }
-            }
-
-            HStack {
-                Spacer()
-                Button {
-                    Task { await diagnosticsService.refresh() }
-                } label: {
-                    Label(String(localized: "action.refresh"), systemImage: "arrow.clockwise")
-                }
-                .disabled(diagnosticsService.isChecking)
-            }
-        }
-        .formStyle(.grouped)
-        .padding(8)
-        .task {
-            await diagnosticsService.refresh()
-        }
-    }
-
-    private func chooseDownloadFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = settings.effectiveDownloadFolder(paths: paths)
-        if panel.runModal() == .OK, let url = panel.url {
-            settings.downloadFolder = url.path
-        }
+        return "\(appShortVersion) (\(buildNumber))"
     }
 }
