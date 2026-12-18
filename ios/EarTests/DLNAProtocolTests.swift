@@ -78,6 +78,23 @@ final class DLNAProtocolTests: XCTestCase {
         XCTAssertTrue(ipOnly.count >= 5)
     }
 
+    func testSubnetHostIPsAndSearchTargets() {
+        let hosts = DLNAProtocol.subnetHostIPs(for: "192.168.50.42")
+        XCTAssertEqual(hosts.count, 253)
+        XCTAssertTrue(hosts.contains("192.168.50.1"))
+        XCTAssertTrue(hosts.contains("192.168.50.254"))
+        XCTAssertFalse(hosts.contains("192.168.50.42"))
+        XCTAssertFalse(hosts.contains("192.168.50.0"))
+        XCTAssertFalse(hosts.contains("192.168.50.255"))
+        XCTAssertTrue(DLNAProtocol.subnetHostIPs(for: "not-an-ip").isEmpty)
+
+        XCTAssertTrue(DLNAProtocol.ssdpSearchTargets.contains(DLNAProtocol.mediaRendererDeviceType))
+        XCTAssertTrue(DLNAProtocol.ssdpSearchTargets.contains(DLNAProtocol.avTransportServiceType))
+        XCTAssertTrue(DLNAProtocol.ssdpSearchPacket(st: "ssdp:all").contains("ST: ssdp:all"))
+        XCTAssertTrue(DLNAProtocol.commonProbePorts.contains(1902))
+        XCTAssertTrue(DLNAProtocol.probePaths(forPort: 49152).contains("/description.xml"))
+    }
+
     func testLocalHTTPByteRangeParsing() {
         let full = LocalHTTPByteRange.parse(rangeHeader: nil, fileSize: 1000)
         XCTAssertEqual(full, LocalHTTPByteRange(start: 0, end: 999, isPartial: false))

@@ -30,25 +30,64 @@ public struct DLNADevice: Identifiable, Codable, Hashable, Sendable {
 public enum DLNAProtocol {
     public static let avTransportServiceType = "urn:schemas-upnp-org:service:AVTransport:1"
 
+    public static let mediaRendererDeviceType = "urn:schemas-upnp-org:device:MediaRenderer:1"
+
+    public static let ssdpSearchTargets: [String] = [
+        mediaRendererDeviceType,
+        avTransportServiceType,
+        "ssdp:all",
+    ]
+
     public static let commonProbePaths: [(port: Int, path: String)] = [
         (1902, "/"),
         (1434, "/"),
         (49152, "/description.xml"),
         (49152, "/dmr.xml"),
+        (49152, "/upnp/renderdesc.xml"),
+        (49152, "/MediaRenderer/desc.xml"),
         (49153, "/description.xml"),
+        (49154, "/description.xml"),
         (8200, "/rootDesc.xml"),
         (38400, "/description.xml"),
         (57645, "/description.xml"),
         (9999, "/description.xml"),
         (52235, "/dmr/SamsungMRDesc.xml"),
+        (1567, "/description.xml"),
+        (1990, "/"),
+        (55000, "/dmr/SamsungMRDesc.xml"),
     ]
 
-    public static func ssdpSearchPacket() -> String {
+    /// Unique DLNA ports ordered by popularity for fast LAN TCP pre-filtering.
+    public static var commonProbePorts: [Int] {
+        var seen = Set<Int>()
+        return commonProbePaths.compactMap { entry in
+            seen.insert(entry.port).inserted ? entry.port : nil
+        }
+    }
+
+    public static func probePaths(forPort port: Int) -> [String] {
+        commonProbePaths.filter { $0.port == port }.map(\.path)
+    }
+
+    public static func ssdpSearchPacket(st: String = avTransportServiceType, host: String = "239.255.255.250:1900") -> String {
         "M-SEARCH * HTTP/1.1\r\n" +
-        "HOST: 239.255.255.250:1900\r\n" +
+        "HOST: \(host)\r\n" +
         "MAN: \"ssdp:discover\"\r\n" +
         "MX: 2\r\n" +
-        "ST: \(avTransportServiceType)\r\n\r\n"
+        "ST: \(st)\r\n\r\n"
+    }
+
+    /// Generates the 253 peer IPv4 addresses on the same `/24` subnet as `localIP` (excluding `.0`, `.255`, and `localIP`).
+    public static func subnetHostIPs(for localIP: String) -> [String] {
+        let parts = localIP.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4, parts.allSatisfy({ (0...255).contains($0) }) else {
+            return []
+        }
+        let prefix = "\(parts[0]).\(parts[1]).\(parts[2])"
+        let selfOctet = parts[3]
+        return (1...254).compactMap { octet in
+            octet == selfOctet ? nil : "\(prefix).\(octet)"
+        }
     }
 
     public static func parseSSDPLocation(from packet: String) -> URL? {

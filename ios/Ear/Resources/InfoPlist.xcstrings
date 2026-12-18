@@ -24,13 +24,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ear 通过同一 Wi-Fi 连接电脑上的 Ear，镜像已下载的视频与字幕，供离线精听。"
+            "value": "Ear 通过同一 Wi-Fi 连接电脑上的 Ear 镜像视频与字幕，并发现局域网内的 DLNA 智能电视以进行投屏播放。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ear connects to Ear on your Mac or PC over the same Wi-Fi to mirror downloaded videos and captions for offline listening."
+            "value": "Ear uses your local Wi-Fi network to mirror downloaded videos and captions from Ear on your Mac or PC, and to discover DLNA smart TVs for casting."
           }
         }
       }

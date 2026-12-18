@@ -249,6 +249,8 @@ public struct AppCopy: Sendable {
     public var castDLNASection: String { t("cast_dlna_section") }
     public var castDLNAFooter: String { t("cast_dlna_footer") }
     public var castNoDLNADevices: String { t("cast_no_dlna_devices") }
+    public var castLocalNetworkDeniedTitle: String { t("cast_local_network_denied_title") }
+    public var castLocalNetworkDeniedBody: String { t("cast_local_network_denied_body") }
     public var castRescan: String { t("cast_rescan") }
     public var castManualIPPlaceholder: String { t("cast_manual_ip_placeholder") }
     public var castAddAndConnect: String { t("cast_add_and_connect") }
