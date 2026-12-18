@@ -1,14 +1,14 @@
 # Ear iOS 原生（SwiftUI）架构与实施计划
 
-状态：已对齐决策，准备分 PR 落地。旧版 Native Shell iOS 已归档至 `ios-legacy/`（`mise run ios:legacy:{dev,check,test}`），桌面端 `desktop/` 继续保持 Native Shell 跨端方案。
+状态：已落地。Native Shell iOS 旧版已移除；桌面端 `desktop/` 继续保持 Native Shell 跨端方案。
 
 ## 1. 迁移背景与收益
 
-旧版 `ios-legacy/`（约 10,690 行代码）暴露了两个核心痛点：
+旧版 Native Shell iOS（曾归档为 `ios-legacy/`，约 10,000 行代码）暴露了两个核心痛点：
 1. **UI 与交互落后**：无法直接享受 Xcode 新 SDK 的系统级原生材质与控件（如 iOS 26+ Liquid Glass 导航栏、原生 Sheet、原生左滑手势与触感反馈）。
 2. **大量框架适配胶水代码**：
-   - `ios-legacy/ext/ear-scanner/` 用约 1,284 行 Rust 手写 Objective-C runtime FFI，仅用于实现相机扫码与文件拼接。
-   - 受限于 NSH `fs/promises.writeFile` 的 8 MiB 单次写入上限，被迫将媒体切成 4 MiB `.part` 分片后再调用 Rust 拼回完整文件。
+    - 曾用约 1,284 行 Rust 手写 Objective-C runtime FFI，仅用于实现相机扫码与文件拼接。
+    - 受限于 NSH `fs/promises.writeFile` 的 8 MiB 单次写入上限，被迫将媒体切成 4 MiB `.part` 分片后再调用 Rust 拼回完整文件。
 
 切到纯原生 **Swift + SwiftUI**（复用 `yuler/dustlight` 工程体系）后，核心业务代码预计缩减约 **60%**（约 **3,400 行 Swift 业务代码 + ~1,200 行单元测试**），并原生获得系统级外观、流式写盘与后台音频能力。
 
@@ -16,7 +16,7 @@
 
 | 维度           | 决策结论                                                                                       |
 | -------------- | ---------------------------------------------------------------------------------------------- |
-| Legacy 归档    | `ios/` 重命名为 `ios-legacy/`；`mise` 任务改为 `ios:legacy:{dev,check,test}` 并从默认 CI/发布解耦 |
+| Legacy 迁移    | 旧版曾归档为 `ios-legacy/` 并与默认 CI/发布解耦；迁移完成后目录已删除（可从 git 历史找回）     |
 | 首版产品边界   | 1:1 聚焦「局域网镜像伴侣 + 离线精听」，补齐锁屏/控制中心后台播放与耳机线控；手机端不做 YouTube 下载 |
 | 系统与视觉语言 | `iOS 17.0+` 部署目标 + `Xcode 27` 编译；原生 SwiftUI 系统控件优先（iOS 26/27 自动呈现 Liquid Glass） |
 | 设备与方向     | iPhone 竖屏为主（`TARGETED_DEVICE_FAMILY: "1"`），视频播放器支持点击全屏按钮横屏观看          |
@@ -70,7 +70,7 @@ ios/
 ```
 
 ### 3.1 `mise` 与脚本复用
-待原生脚手架落地后，在 `mise.toml` 启用以下任务（复用 Dustlight 同款脚本）：
+`mise.toml` 中已启用以下任务（复用 Dustlight 同款脚本）：
 - `ios:gen`：`./scripts/ios-xcodegen.sh`（按 `scripts/resolve-version.sh` 注入 `APP_VERSION` / `APP_BUILD`）
 - `ios:open`：生成并用 Xcode 打开 `ios/Ear.xcodeproj`
 - `ios:test`：`./scripts/ios-test.sh`（自动挑选可用 iPhone 模拟器运行 `xcodebuild test`）
@@ -79,7 +79,7 @@ ios/
 ## 4. 关键技术实现要点
 
 ### 4.1 协议兼容（零改动桌面端）
-原生客户端完全复用现有桌面端 LAN Mirror HTTP 协议（见 `ios-legacy/mirror/client.ts`）：
+原生客户端完全复用现有 LAN Mirror HTTP 协议（服务端见 `cli/src/commands/serve/http.rs`，客户端见 `ios/Ear/Services/MirrorAPIClient.swift`）：
 - `POST /v1/pair`：提交 `{ code, deviceName, deviceId }`，校验响应并保存 Token 至 Keychain。
 - `GET /v1/library`：携带 `Authorization: Bearer <token>` 轮询各已配对电脑目录，按 `videoId` 去重合并来源标签。
 - `GET /v1/videos/:id/media`：发送 `Range: bytes=<offset>-<end>` 与 `If-Match: "sha256:<digest>"`，严格校验 `206 Partial Content`、`Content-Range` 与 `ETag`，流式写入 `media.<ext>.part`；完成后用 `CryptoKit.SHA256` 流式校验并原子 `moveItem` 为 `media.<ext>`。
@@ -92,10 +92,10 @@ ios/
 
 ## 5. 分步 PR 实施路线
 
-| 阶段 | PR 范围                            | 核心交付与验收标准                                                               |
-| ---- | ---------------------------------- | -------------------------------------------------------------------------------- |
-| PR 0 | 归档旧版与设计文档（本 PR）        | `ios` -> `ios-legacy`，`mise` 改 `ios:legacy:*`，解耦旧 CI/发布，沉淀本设计文档  |
-| PR 1 | 原生 XcodeGen 工程脚手架与 CI 接入 | `ios/project.yml`、空 SwiftUI 壳、`ios:gen`/`ios:test` 脚本、`ci.yml` 跑通模拟器测试 |
-| PR 2 | 局域网镜像引擎与字幕核心层         | `MirrorAPIClient` / `MirrorFileStore` / `KeychainTokenStore` / `MirrorEngine` / `CaptionSegmentation` + 完整单测 |
-| PR 3 | 媒体库、扫码配对与设置界面         | `LibraryView`、`QRScannerView`、`PairSheetView`、`SettingsSheetView`、`Localizable.xcstrings` |
-| PR 4 | 精听播放器、锁屏控制与 TestFlight  | `VideoDetailView` + `AudioSessionController` + 重建原生 `ios-release.yml` 并完成真机联调（验收后删除 `ios-legacy/`） |
+| 阶段 | PR 范围                            | 核心交付与验收标准                                                                 | 状态   |
+| ---- | ---------------------------------- | ---------------------------------------------------------------------------------- | ------ |
+| PR 0 | 归档旧版与设计文档                 | 旧 `ios` -> `ios-legacy`，`mise` 改 `ios:legacy:*`，解耦旧 CI/发布，沉淀本设计文档 | 已完成 |
+| PR 1 | 原生 XcodeGen 工程脚手架与 CI 接入 | `ios/project.yml`、空 SwiftUI 壳、`ios:gen`/`ios:test` 脚本、`ci.yml` 跑通模拟器测试 | 已完成 |
+| PR 2 | 局域网镜像引擎与字幕核心层         | `MirrorAPIClient` / `MirrorFileStore` / `KeychainTokenStore` / `MirrorEngine` / `CaptionSegmentation` + 完整单测 | 已完成 |
+| PR 3 | 媒体库、扫码配对与设置界面         | `LibraryView`、`QRScannerView`、`PairSheetView`、`SettingsSheetView`、`Localizable.xcstrings` | 已完成 |
+| PR 4 | 精听播放器、锁屏控制与 TestFlight  | `VideoDetailView` + `AudioSessionController` + TestFlight 发布路径；验收后删除旧版目录 | 已完成 |

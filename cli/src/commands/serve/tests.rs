@@ -346,7 +346,7 @@ fn pairing_lockout_stays_locked_until_manual_recovery_and_migrates_legacy_tokens
             "serverId": "srv-legacy",
             "serverName": "Lockout Test Mac",
             "devices": [{
-                "id": "ios-legacy",
+                "id": "paired-device",
                 "name": "Old iPhone",
                 "token": legacy_token,
                 "pairedAt": 1,
@@ -369,7 +369,7 @@ fn pairing_lockout_stays_locked_until_manual_recovery_and_migrates_legacy_tokens
     .unwrap();
 
     // Legacy token still authenticates via its migrated SHA-256 digest, and plaintext is gone from disk.
-    assert_eq!(st.verify_token(legacy_token).as_deref(), Some("ios-legacy"));
+    assert_eq!(st.verify_token(legacy_token).as_deref(), Some("paired-device"));
     let persisted = fs::read_to_string(&state_path).unwrap();
     assert!(!persisted.contains(legacy_token));
     assert!(persisted.contains("tokenSha256"));

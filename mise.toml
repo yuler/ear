@@ -106,18 +106,6 @@ run = "bash scripts/ci-mac-runner.sh hosted"
 description = "Show CI_USE_SELF_HOSTED_MAC state (remote + .env) and Mac mini runner status"
 run = "bash scripts/ci-mac-runner.sh status"
 
-[tasks."ios:legacy:dev"]
-description = "Run archived Native Shell iOS app in development host (use --target ios on macOS)"
-run = "nsh run ios-legacy --target ios"
-
-[tasks."ios:legacy:check"]
-description = "Run TypeScript and styling checks on archived Native Shell iOS app"
-run = "nsh check ios-legacy"
-
-[tasks."ios:legacy:test"]
-description = "Run headless tests on archived Native Shell iOS app"
-run = "nsh test ios-legacy"
-
 [tasks."extension:build"]
 description = "Build Chrome & Firefox MV3 browser extension bundles"
 dir = "extension"
@@ -180,12 +168,12 @@ description = "Remove web publish artifacts (web/public/releases)"
 run = "rm -rf web/public/releases"
 
 [tasks.test]
-description = "Run all tests across active subprojects (CLI + Desktop + Extension)"
-depends = ["cli:test", "desktop:test", "extension:test"]
+description = "Run all *:test tasks (CLI, Desktop, Extension, macOS, iOS)"
+depends = ["*:test"]
 
 [tasks.clean]
-description = "Remove build artifacts across CLI, Desktop, Extension, Web, macOS, and iOS"
-depends = ["cli:clean", "desktop:clean", "extension:clean", "web:clean", "macos:clean", "ios:clean"]
+description = "Remove build artifacts across all *:clean tasks (CLI, Desktop, Extension, Web, macOS, iOS)"
+depends = ["*:clean"]
 
 [tasks.doctor]
 description = "Check system dependencies (WebKitGTK, GStreamer, ffmpeg)"
