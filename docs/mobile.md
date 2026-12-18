@@ -1,6 +1,6 @@
 # 手机端:局域网镜像设计
 
-状态:原型阶段。交互原型在 `prototypes/ios/`,确认后再用 nsh 的 iOS/Android 目标实现。
+状态:原型阶段。交互原型在 `prototypes/03-ios/`,确认后再用 nsh 的 iOS/Android 目标实现。
 
 本版只做手机端。电脑端(桌面 App)怎么接入,放到「待决定」里,不在这一版范围内。原型右侧画的电脑面板只是为了模拟对端。
 
@@ -132,7 +132,7 @@
 
 ## 原型
 
-用浏览器直接打开 `prototypes/ios/ios-mvp.html`,不需要构建,所有状态只保存在内存里。
+用浏览器直接打开 `prototypes/03-ios/ios-mvp.html`,不需要构建,所有状态只保存在内存里。
 
 **文件:**
 - `ios-transport.js`:`Transport` 接口(只有 LAN,预留了 `TODO(relay)`)
@@ -145,7 +145,7 @@
 - `ios-scan.js`:配对页(系统权限、扫码、手动输入配对码)
 - `ios-mvp.js`:媒体库、手势、提示(含撤销)、启动
 - `ios-mvp.css` / `ios-mirror.css`:基础样式 / 镜像、设置、扫码、转场样式
-- `ios-mvp.test.cjs`:引擎回归测试,用 `node --test prototypes/ios/*.test.cjs` 运行,CI 也会跑
+- `ios-mvp.test.cjs`:引擎回归测试,用 `node --test prototypes/03-ios/*.test.cjs` 运行,CI 也会跑
 
 **顶栏的模拟按钮:**
 - 手机 Wi-Fi:在家里 / 公司 / 外出之间切换。

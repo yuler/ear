@@ -1,0 +1,682 @@
+/* Ear Desktop — Layout Board styles
+ * Tokens mirrored directly from desktop/theme.json (light & dark).
+ */
+
+/* ---------- Ear theme tokens ---------- */
+body {
+  --ear-bg: #0a0a0a;
+  --ear-fg: #fafafa;
+  --ear-card: #111111;
+  --ear-popover: #141414;
+  --ear-raised: #141414;
+  --ear-well: #111111;
+  --ear-accent: #1c1c1c;
+  --ear-line: #262626;
+  --ear-muted: #a1a1aa;
+  --ear-dim: #636363;
+  --ear-primary: #fafafa;
+  --ear-primary-fg: #0a0a0a;
+  --ear-brand: #2f7cf6;
+  --ear-brand-fg: #ffffff;
+  --ear-brand-soft: #13223a;
+  --ear-ready: #86b896;
+  --ear-ready-soft: #14201a;
+  --ear-amber: #e2a94b;
+  --ear-amber-soft: #241d11;
+  --ear-danger: #d0806f;
+  --ear-danger-soft: #241614;
+  --ear-poster-a: #1c222d;
+  --ear-poster-b: #16181f;
+  --ear-shadow: rgba(0, 0, 0, 0.55);
+}
+
+body.light {
+  --ear-bg: #ffffff;
+  --ear-fg: #0a0a0a;
+  --ear-card: #ffffff;
+  --ear-popover: #ffffff;
+  --ear-raised: #fafafa;
+  --ear-well: #f4f4f5;
+  --ear-accent: #e4e4e7;
+  --ear-line: #e4e4e7;
+  --ear-muted: #71717a;
+  --ear-dim: #a1a1aa;
+  --ear-primary: #0a0a0a;
+  --ear-primary-fg: #fafafa;
+  --ear-brand: #2f7cf6;
+  --ear-brand-fg: #ffffff;
+  --ear-brand-soft: #e8f0fe;
+  --ear-ready: #3f7a52;
+  --ear-ready-soft: #edf3ee;
+  --ear-amber: #b4781f;
+  --ear-amber-soft: #f8f0e2;
+  --ear-danger: #b4473a;
+  --ear-danger-soft: #f6ecea;
+  --ear-poster-a: #e8edf5;
+  --ear-poster-b: #dde3ec;
+  --ear-shadow: rgba(0, 0, 0, 0.14);
+}
+
+/* ---------- Frame override: macOS 16:10 desktop window ---------- */
+.bf-desktop {
+  width: 960px;
+  height: 600px;
+  border-radius: 14px;
+  border: 1px solid var(--ear-line);
+  background: var(--ear-bg);
+  box-shadow: 0 20px 50px var(--ear-shadow);
+}
+
+.ear-win {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--ear-bg);
+  color: var(--ear-fg);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+}
+.svg-ico {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+}
+
+/* ---------- macOS Traffic Lights ---------- */
+.mac-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+.mac-dots i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  display: block;
+}
+.mac-dots .r { background: #ff5f57; }
+.mac-dots .y { background: #febc2e; }
+.mac-dots .g { background: #28c840; }
+
+/* ---------- Global TopBar (48px) ---------- */
+.ear-topbar {
+  position: relative;
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 16px;
+  background: var(--ear-bg);
+  z-index: 10;
+}
+
+.ear-logo-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  border: 1px solid var(--ear-line);
+  background: var(--ear-well);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ear-fg);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.ear-omnibar {
+  position: relative;
+  flex: 1;
+  max-width: 680px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--ear-line);
+  background: var(--ear-well);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  min-width: 0;
+}
+.ear-omnibar.active {
+  border-color: var(--ear-brand);
+  box-shadow: 0 0 0 2px var(--ear-brand-soft);
+}
+.ear-omnibar .ob-icon {
+  color: var(--ear-muted);
+  font-size: 12px;
+  flex: none;
+}
+.ear-omnibar .ob-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ear-dim);
+}
+.ear-omnibar .ob-text.filled {
+  color: var(--ear-fg);
+}
+.ear-kbd {
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ear-dim);
+  border: 1px solid var(--ear-line);
+  background: var(--ear-bg);
+  border-radius: 4px;
+  padding: 3px 5px;
+  flex: none;
+}
+.ear-kbd-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+}
+.ear-kbd.brand {
+  color: var(--ear-brand);
+  border-color: color-mix(in srgb, var(--ear-brand) 40%, transparent);
+  background: var(--ear-brand-soft);
+}
+
+.ear-settings-btn {
+  position: relative;
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ear-muted);
+  font-size: 15px;
+}
+.ear-settings-btn.on {
+  background: var(--ear-well);
+  color: var(--ear-brand);
+}
+.ear-update-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ear-brand);
+}
+
+/* ---------- Library Main & Header ---------- */
+.ear-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ear-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 18px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.lib-head {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lib-head-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lib-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ear-fg);
+}
+.lib-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ear-dim);
+}
+.lib-sub {
+  font-size: 11px;
+  color: var(--ear-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seg-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--ear-line);
+  background: var(--ear-well);
+}
+.seg-pill {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ear-muted);
+  padding: 2px 8px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.seg-pill.on {
+  background: var(--ear-bg);
+  color: var(--ear-fg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.online-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ear-ready);
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ear-line);
+  background: var(--ear-well);
+  color: var(--ear-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.chip-btn.on {
+  border-color: color-mix(in srgb, var(--ear-brand) 45%, transparent);
+  background: var(--ear-brand-soft);
+  color: var(--ear-brand);
+}
+
+/* ---------- Poster Cards Grid ---------- */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.v-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.v-poster {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--ear-poster-a), var(--ear-poster-b));
+  border: 1px solid var(--ear-line);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.v-card.selected .v-poster {
+  border-color: var(--ear-brand);
+  box-shadow: 0 0 0 2px var(--ear-brand-soft);
+}
+.v-poster-ph {
+  width: 34%;
+  height: 3px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ear-fg) 10%, transparent);
+}
+.v-dur {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+}
+.v-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #e4e4e7;
+}
+.v-badge.ready {
+  background: var(--ear-ready-soft);
+  color: var(--ear-ready);
+  border: 1px solid color-mix(in srgb, var(--ear-ready) 30%, transparent);
+}
+.v-badge.brand {
+  background: var(--ear-brand);
+  color: #fff;
+}
+.v-check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.v-check.on {
+  background: var(--ear-brand);
+  border-color: var(--ear-brand);
+}
+.v-dl-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.v-dl-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ear-brand);
+}
+
+.v-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ear-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v-meta {
+  font-size: 10.5px;
+  color: var(--ear-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Bottom Discover Strip on Library ---------- */
+.discover-strip {
+  position: relative;
+  flex: none;
+  border-top: 1px solid var(--ear-line);
+  background: var(--ear-bg);
+  padding: 10px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.strip-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ear-muted);
+}
+.strip-title span {
+  font-weight: 400;
+  color: var(--ear-dim);
+}
+.strip-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ear-muted);
+}
+.strip-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.strip-scrollbar {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--ear-well);
+  padding: 1px;
+}
+.strip-scrollbar i {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--ear-dim);
+}
+
+/* ---------- Active Download Row ---------- */
+.dl-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ear-line);
+  background: var(--ear-raised);
+}
+.dl-thumb {
+  width: 68px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--ear-poster-a), var(--ear-poster-b));
+  flex: none;
+}
+.dl-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dl-track {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--ear-well);
+  overflow: hidden;
+}
+.dl-track i {
+  display: block;
+  height: 100%;
+  background: var(--ear-brand);
+}
+.dl-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* ---------- ClipboardCard Popover (anchored under TopBar) ---------- */
+.clip-backdrop {
+  position: absolute;
+  top: 48px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+.clip-card {
+  position: absolute;
+  top: 6px;
+  left: 112px;
+  width: 660px;
+  border-radius: 12px;
+  border: 1px solid var(--ear-line);
+  background: var(--ear-popover);
+  box-shadow: 0 18px 42px var(--ear-shadow);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.clip-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.clip-thumb {
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--ear-poster-a), var(--ear-poster-b));
+  border: 1px solid var(--ear-line);
+  flex: none;
+  position: relative;
+}
+.clip-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.clip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.clip-label {
+  width: 58px;
+  font-size: 11px;
+  color: var(--ear-muted);
+  flex: none;
+}
+
+.btn-pri {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--ear-brand);
+  color: var(--ear-brand-fg);
+  font-size: 11.5px;
+  font-weight: 600;
+  flex: none;
+}
+.btn-sec {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ear-line);
+  background: var(--ear-raised);
+  color: var(--ear-fg);
+  font-size: 11px;
+  font-weight: 500;
+  flex: none;
+}
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--ear-danger) 40%, transparent);
+  background: var(--ear-danger-soft);
+  color: var(--ear-danger);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* ---------- Floating Batch Bar ---------- */
+.batch-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ear-line);
+  background: var(--ear-popover);
+  box-shadow: 0 12px 32px var(--ear-shadow);
+  z-index: 15;
+}
+
+/* ---------- Discover Toolbar ---------- */
+.disc-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.disc-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.disc-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--ear-line);
+}
+.badge-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--ear-brand);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+
+/* Player, Subtitle Studio, Settings Modal & annotations: ./screens-overlays.css */

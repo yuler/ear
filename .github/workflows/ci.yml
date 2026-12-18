@@ -242,7 +242,7 @@ jobs:
         run: bash scripts/release.test.sh
 
       - name: iOS prototype regressions
-        run: node --test prototypes/ios/*.test.cjs
+        run: node --test prototypes/03-ios/*.test.cjs
 
       - name: Evaluate status
         run: |
