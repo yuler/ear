@@ -142,6 +142,8 @@ struct VideoStageView: View {
                 )
             }
             .opacity(showChrome ? 1 : 0)
+            // Invisible chrome must not swallow clicks meant for the video (e.g. tap to play/pause).
+            .allowsHitTesting(showChrome)
             .animation(.easeInOut(duration: 0.2), value: showChrome)
         }
         .coordinateSpace(name: "blockerStage")

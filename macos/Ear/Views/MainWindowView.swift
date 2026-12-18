@@ -49,13 +49,14 @@ struct MainWindowView: View {
     @State private var selectedSecondaryLang: String = "zh-Hans"
     @State private var parseTask: Task<Void, Never>?
 
+    /// Only URL-looking text counts as a link, so plain 11-letter search words are not treated as video IDs.
     private var isOmnibarLink: Bool {
-        YouTubeURLParser.isLinkText(omnibarText) || YouTubeURLParser.extractVideoId(from: omnibarText) != nil
+        YouTubeURLParser.isLinkText(omnibarText)
     }
 
-    /// Search query passed to Library / Discover (empty when Omnibar holds a YouTube URL).
+    /// Search query passed to Library / Discover (empty when Omnibar holds a YouTube URL or a preview is open).
     private var activeSearchQuery: String {
-        isOmnibarLink ? "" : omnibarText
+        (isOmnibarLink || previewVideoId != nil) ? "" : omnibarText
     }
 
     var body: some View {
@@ -151,6 +152,7 @@ struct MainWindowView: View {
                             Color.black.opacity(0.001)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
+                                    clipboardWatcher.dismissCurrent()
                                     dismissPreview(clearOmnibar: false)
                                 }
 
@@ -209,6 +211,13 @@ struct MainWindowView: View {
                         selectedTab: $settingsTab,
                         onClose: { showSettingsModal = false }
                     )
+
+                    // Esc closes Settings even when the Player (which handles Esc itself) has focus.
+                    Button("") { showSettingsModal = false }
+                        .keyboardShortcut(.cancelAction)
+                        .opacity(0)
+                        .frame(width: 0, height: 0)
+                        .accessibilityHidden(true)
                 }
                 .transition(.opacity)
                 .zIndex(30)
@@ -232,18 +241,8 @@ struct MainWindowView: View {
                 openURLPreview(url: trimmed, videoId: videoId, updateOmnibar: false)
             }
         }
-        .onChange(of: pendingImportURL) { _, newURL in
-            guard !newURL.isEmpty else { return }
-            let target = newURL
-            pendingImportURL = ""
-            if let videoId = YouTubeURLParser.extractVideoId(from: target) {
-                openedEntry = nil
-                openURLPreview(url: target, videoId: videoId)
-            } else {
-                openedEntry = nil
-                omnibarText = target
-                isOmnibarFocused = true
-            }
+        .onChange(of: pendingImportURL) { _, _ in
+            consumePendingImportURL()
         }
         .onChange(of: focusOmnibarTrigger) { _, _ in
             if openedEntry == nil {
@@ -251,6 +250,7 @@ struct MainWindowView: View {
             }
         }
         .onAppear {
+            consumePendingImportURL()
             selectedQuality = settings.defaultQuality.rawValue
             selectedSecondaryLang = settings.defaultSecondarySubtitleLang
             libraryStore.reload()
@@ -283,17 +283,23 @@ struct MainWindowView: View {
             return .ignored
         }
 
+        // "?" is typed with Shift on most layouts, so accept it before the bare-modifier check.
+        if press.characters == "?",
+           !isOmnibarFocused,
+           openedEntry == nil,
+           !showSettingsModal,
+           press.modifiers.subtracting(.shift).isEmpty {
+            settingsTab = .shortcuts
+            showSettingsModal = true
+            return .handled
+        }
+
         // Do not intercept bare character keys while typing in Omnibar or inside Player
         guard !isOmnibarFocused, openedEntry == nil, !showSettingsModal else {
             return .ignored
         }
 
         if press.modifiers.isEmpty {
-            if press.characters == "?" {
-                settingsTab = .shortcuts
-                showSettingsModal = true
-                return .handled
-            }
             if press.characters.lowercased() == "x", currentPage == .library {
                 selectionMode.toggle()
                 if !selectionMode {
@@ -342,6 +348,21 @@ struct MainWindowView: View {
            let detected = clipboardWatcher.detectedVideo,
            previewVideoId != detected.videoId {
             openURLPreview(url: detected.rawUrl, videoId: detected.videoId, updateOmnibar: true)
+        }
+    }
+
+    /// Handles `ear://` deep links, including ones delivered before this view appeared.
+    private func consumePendingImportURL() {
+        let target = pendingImportURL
+        guard !target.isEmpty else { return }
+        pendingImportURL = ""
+        if let videoId = YouTubeURLParser.extractVideoId(from: target) {
+            openedEntry = nil
+            openURLPreview(url: target, videoId: videoId)
+        } else {
+            openedEntry = nil
+            omnibarText = target
+            isOmnibarFocused = true
         }
     }
 

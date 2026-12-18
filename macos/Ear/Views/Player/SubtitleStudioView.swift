@@ -33,19 +33,9 @@ struct SubtitleStudioView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(theme.ground)
             } else if layoutMode == .stacked {
-                HSplitView {
-                    transcriptStream(theme: theme)
-                        .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
-                    inspectorPane
-                        .frame(minWidth: 280, idealWidth: 380, maxWidth: 540, maxHeight: .infinity)
-                }
+                stackedSplit(theme: theme)
             } else {
-                VSplitView {
-                    transcriptStream(theme: theme)
-                        .frame(minHeight: 180, maxWidth: .infinity, maxHeight: .infinity)
-                    inspectorPane
-                        .frame(minHeight: 180, idealHeight: 240, maxHeight: 360)
-                }
+                sideSplit(theme: theme)
             }
         }
         .background(theme.ground)
@@ -54,6 +44,7 @@ struct SubtitleStudioView: View {
         }
         .onChange(of: videoId) { _, newId in
             revealedWordsByIndex = [:]
+            starredWordsByIndex = [:]
             loadStudyState(for: newId)
         }
         .onChange(of: bookmarkedIndices) { _, newValue in
@@ -68,6 +59,24 @@ struct SubtitleStudioView: View {
                 track: controller.captionTrack,
                 cues: controller.rawCues
             )
+        }
+    }
+
+    private func stackedSplit(theme: EarTheme) -> some View {
+        HSplitView {
+            transcriptStream(theme: theme)
+                .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
+            inspectorPane
+                .frame(minWidth: 280, idealWidth: 380, maxWidth: 540, maxHeight: .infinity)
+        }
+    }
+
+    private func sideSplit(theme: EarTheme) -> some View {
+        VSplitView {
+            transcriptStream(theme: theme)
+                .frame(minHeight: 180, maxWidth: .infinity, maxHeight: .infinity)
+            inspectorPane
+                .frame(minHeight: 180, idealHeight: 240, maxHeight: 360)
         }
     }
 

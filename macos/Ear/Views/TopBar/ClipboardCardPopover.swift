@@ -147,7 +147,7 @@ struct ClipboardCardPopover: View {
                                 selectedCaptionTrack = ""
                             }
 
-                            ForEach(parsed.captionTracks.prefix(8)) { track in
+                            ForEach(parsed.captionTracks) { track in
                                 pillButton(
                                     title: track.displayLabel,
                                     isSelected: selectedCaptionTrack == track.trackId,
