@@ -21,6 +21,10 @@ run = "cargo build --manifest-path cli/Cargo.toml"
 description = "Run Ear CLI Rust test suite"
 run = "cargo test --manifest-path cli/Cargo.toml"
 
+[tasks."cli:clean"]
+description = "Remove Ear CLI Cargo build artifacts (cli/target)"
+run = "cargo clean --manifest-path cli/Cargo.toml"
+
 [tasks."desktop:dev"]
 description = "Rebuild CLI (debug) then start native host"
 alias = ["run"]
@@ -40,6 +44,10 @@ run = "nsh check desktop"
 description = "Run tests on Native Shell desktop app"
 run = "nsh test desktop"
 
+[tasks."desktop:clean"]
+description = "Remove Native Shell desktop caches and package output (desktop/.nsh, .nsh)"
+run = "rm -rf desktop/.nsh .nsh"
+
 [tasks."ios:gen"]
 description = "Generate ios/Ear.xcodeproj from ios/project.yml with the resolved version"
 run = "bash scripts/ios-xcodegen.sh"
@@ -52,6 +60,10 @@ run = "open ios/Ear.xcodeproj"
 [tasks."ios:test"]
 description = "Run native iOS unit tests on an available iPhone Simulator"
 run = "bash scripts/ios-test.sh"
+
+[tasks."ios:clean"]
+description = "Remove iOS DerivedData under .build/ios"
+run = "rm -rf .build/ios"
 
 [tasks."macos:gen"]
 description = "Generate macos/Ear.xcodeproj from macos/project.yml with the resolved version"
@@ -73,6 +85,10 @@ run = "bash scripts/macos-run.sh"
 [tasks."macos:test"]
 description = "Run native macOS unit tests (EarTests)"
 run = "bash scripts/macos-test.sh"
+
+[tasks."macos:clean"]
+description = "Remove macOS DerivedData under .build/macos"
+run = "rm -rf .build/macos"
 
 [tasks."ios:testflight:check"]
 description = "Check TestFlight tooling (asc, gh), .env secrets, and ASC_APP_ID"
@@ -127,6 +143,10 @@ description = "Run browser extension unit and build tests"
 dir = "extension"
 run = "bun test"
 
+[tasks."extension:clean"]
+description = "Remove browser extension build output (extension/dist)"
+run = "rm -rf extension/dist"
+
 [tasks."web:dev"]
 description = "Preview the static website locally (deployed to GitHub Pages by CI)"
 alias = ["www:dev"]
@@ -155,9 +175,17 @@ console.log("Previewing web/public at " + s.url);
 '
 '''
 
+[tasks."web:clean"]
+description = "Remove web publish artifacts (web/public/releases)"
+run = "rm -rf web/public/releases"
+
 [tasks.test]
 description = "Run all tests across active subprojects (CLI + Desktop + Extension)"
 depends = ["cli:test", "desktop:test", "extension:test"]
+
+[tasks.clean]
+description = "Remove build artifacts across CLI, Desktop, Extension, Web, macOS, and iOS"
+depends = ["cli:clean", "desktop:clean", "extension:clean", "web:clean", "macos:clean", "ios:clean"]
 
 [tasks.doctor]
 description = "Check system dependencies (WebKitGTK, GStreamer, ffmpeg)"
