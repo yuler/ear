@@ -4,6 +4,7 @@ use crate::emit::emit_json;
 use serde_json::json;
 use std::env;
 use std::fs;
+#[cfg(target_os = "linux")]
 use std::path::Path;
 use std::process::Command;
 

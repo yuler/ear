@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import Network
+import os
 import OSLog
 
 /// Parsed inclusive HTTP byte range (`bytes=start-end`).
@@ -109,24 +110,28 @@ final class LocalMediaHTTPServer: @unchecked Sendable {
         }
 
         let boundPort: UInt16 = try await withCheckedThrowingContinuation { continuation in
-            var resumed = false
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            let finish: @Sendable (Result<UInt16, Error>) -> Void = { result in
+                let shouldResume = resumed.withLock { alreadyResumed -> Bool in
+                    guard !alreadyResumed else { return false }
+                    alreadyResumed = true
+                    return true
+                }
+                guard shouldResume else { return }
+                continuation.resume(with: result)
+            }
             newListener.stateUpdateHandler = { state in
-                guard !resumed else { return }
                 switch state {
                 case .ready:
                     if let port = newListener.port?.rawValue, port > 0 {
-                        resumed = true
-                        continuation.resume(returning: port)
+                        finish(.success(port))
                     } else {
-                        resumed = true
-                        continuation.resume(throwing: LocalMediaHTTPServerError.listenerFailed("Port unavailable"))
+                        finish(.failure(LocalMediaHTTPServerError.listenerFailed("Port unavailable")))
                     }
                 case .failed(let err):
-                    resumed = true
-                    continuation.resume(throwing: LocalMediaHTTPServerError.listenerFailed(err.localizedDescription))
+                    finish(.failure(LocalMediaHTTPServerError.listenerFailed(err.localizedDescription)))
                 case .cancelled:
-                    resumed = true
-                    continuation.resume(throwing: LocalMediaHTTPServerError.listenerFailed("Cancelled"))
+                    finish(.failure(LocalMediaHTTPServerError.listenerFailed("Cancelled")))
                 default:
                     break
                 }

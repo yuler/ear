@@ -53,6 +53,7 @@ fn resolve_library_dir_from(
     if let Some(home) = home {
         #[cfg(target_os = "macos")]
         {
+            let _ = (xdg_data_home, app_data);
             let mac_dir = PathBuf::from(home).join("Library/Application Support/dev.yuler.ear/library");
             return Some(mac_dir);
         }
@@ -64,18 +65,21 @@ fn resolve_library_dir_from(
             }
         }
 
-        let _ = app_data;
-        let xdg_data = xdg_data_home
-            .filter(|d| !d.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(home).join(".local/share"));
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = app_data;
+            let xdg_data = xdg_data_home
+                .filter(|d| !d.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(home).join(".local/share"));
 
-        let primary = xdg_data.join("dev.yuler.ear").join("library");
-        let fallback = xdg_data.join("ear").join("library");
-        if primary.exists() || !fallback.exists() {
-            return Some(primary);
+            let primary = xdg_data.join("dev.yuler.ear").join("library");
+            let fallback = xdg_data.join("ear").join("library");
+            if primary.exists() || !fallback.exists() {
+                return Some(primary);
+            }
+            return Some(fallback);
         }
-        return Some(fallback);
     }
     None
 }

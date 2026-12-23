@@ -14,7 +14,7 @@ use crate::emit::emit_json;
 use serde_json::{json, Value};
 use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub const NATIVE_HOST_NAME: &str = "dev.yuler.ear";
 pub const DEFAULT_CHROME_EXTENSION_ID: &str = "lffjnhinhgajghpabghgnjckiepbmgkn";
@@ -466,6 +466,7 @@ fn cmd_status(as_json: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn builds_chromium_and_firefox_manifests() {
