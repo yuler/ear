@@ -82,11 +82,13 @@ struct VideoStageBottomBar: View {
                             onToggleBilingual()
                             UISelectionFeedbackGenerator().selectionChanged()
                         } label: {
-                            Text(showBilingual ? copy.bilingualMode : copy.primaryOnlyMode)
-                                .font(.system(size: isFullscreen ? 12 : 11, weight: .semibold))
+                            Image("languages")
+                                .renderingMode(.template)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: isFullscreen ? 15 : 14, height: isFullscreen ? 15 : 14)
                                 .foregroundStyle(showBilingual ? brandColor : .white.opacity(0.92))
-                                .padding(.horizontal, 8)
-                                .frame(minHeight: btnHeight, maxHeight: btnHeight)
+                                .frame(width: btnHeight, height: btnHeight)
                                 .background(
                                     .white.opacity(showBilingual ? 0.18 : 0.10),
                                     in: RoundedRectangle(cornerRadius: corner, style: .continuous)
@@ -94,6 +96,7 @@ struct VideoStageBottomBar: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(copy.toggleBilingual)
+                        .accessibilityValue(showBilingual ? copy.bilingualMode : copy.primaryOnlyMode)
                     }
 
                     barButton(
