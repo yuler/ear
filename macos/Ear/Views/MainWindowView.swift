@@ -6,11 +6,7 @@ public enum AppPage: Hashable, Sendable {
     case discover
 }
 
-/// Main window shell aligned with `09-desktop`:
-/// - Unified 48pt TopBar (hidden when viewing immersive Player)
-/// - Anchored `ClipboardCardPopover` directly under Omnibar
-/// - Library (with bottom Discover strip) & Discover pages
-/// - In-window centered `680×500` split Settings modal (`⌘,` / `?` / `Esc`)
+/// Main window shell aligned with Desktop (`desktop/App.tsx`).
 struct MainWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -28,8 +24,12 @@ struct MainWindowView: View {
     @Binding var showSettingsModal: Bool
     @Binding var settingsTab: SettingsTab
     @Binding var focusOmnibarTrigger: Int
+    @Binding var currentPage: AppPage
 
-    @State private var currentPage: AppPage = .library
+    @Namespace private var heroNamespace
+    @State private var backfillService: SubtitleBackfillService?
+    @State private var mergeCoordinator = DownloadMergeCoordinator()
+    @State private var ffmpegBannerDismissed = false
     @State private var omnibarText: String = ""
     @FocusState private var isOmnibarFocused: Bool
 
@@ -49,20 +49,18 @@ struct MainWindowView: View {
     @State private var selectedSecondaryLang: String = "zh-Hans"
     @State private var parseTask: Task<Void, Never>?
 
-    /// Only URL-looking text counts as a link, so plain 11-letter search words are not treated as video IDs.
-    private var isOmnibarLink: Bool {
-        YouTubeURLParser.isLinkText(omnibarText)
-    }
-
-    /// Search query passed to Library / Discover (empty when Omnibar holds a YouTube URL or a preview is open).
-    private var activeSearchQuery: String {
-        (isOmnibarLink || previewVideoId != nil) ? "" : omnibarText
-    }
+    private var isOmnibarLink: Bool { YouTubeURLParser.isLinkText(omnibarText) }
+    private var activeSearchQuery: String { (isOmnibarLink || previewVideoId != nil) ? "" : omnibarText }
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
+        let resolvedBackfill = backfillService ?? SubtitleBackfillService(
+            paths: paths,
+            libraryStore: libraryStore,
+            settings: settings
+        )
 
-        ZStack {
+        ZStack(alignment: .topLeading) {
             if let entry = openedEntry {
                 VideoDetailView(
                     entry: entry,
@@ -73,8 +71,15 @@ struct MainWindowView: View {
                     ),
                     paths: paths,
                     settings: settings,
-                    onBack: { openedEntry = nil }
+                    heroNamespace: heroNamespace,
+                    onBack: {
+                        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.26)) {
+                            openedEntry = nil
+                        }
+                    }
                 )
+                .transition(.opacity)
+                .zIndex(10)
             } else {
                 VStack(spacing: 0) {
                     TopBarView(
@@ -84,10 +89,10 @@ struct MainWindowView: View {
                         isParsing: isParsing,
                         showClipboardPasteButton: !settings.clipboardAutoDetect,
                         isSettingsOpen: showSettingsModal,
-                        hasUpdateDot: updaterController.canCheckForUpdates && updaterController.isAvailable,
+                        hasUpdateDot: updaterController.hasAvailableUpdate,
                         placeholder: currentPage == .discover
-                            ? String(localized: "topbar.placeholder.discover")
-                            : String(localized: "topbar.placeholder.library"),
+                            ? L("topbar.placeholder.discover")
+                            : L("topbar.placeholder.library"),
                         onLogoPress: {
                             currentPage = .library
                             dismissPreview(clearOmnibar: false)
@@ -104,6 +109,17 @@ struct MainWindowView: View {
                         }
                     )
 
+                    // Diagnostic banners live in `Views/Chrome/ShellBannersView.swift`.
+                    ShellDiagnosticBanners(
+                        diagnosticsService: diagnosticsService,
+                        settings: settings,
+                        ffmpegBannerDismissed: $ffmpegBannerDismissed,
+                        onOpenSystemSettings: {
+                            settingsTab = .system
+                            showSettingsModal = true
+                        }
+                    )
+
                     ZStack(alignment: .top) {
                         Group {
                             switch currentPage {
@@ -113,11 +129,18 @@ struct MainWindowView: View {
                                     downloadManager: downloadManager,
                                     discoverService: discoverService,
                                     mirrorService: mirrorService,
+                                    backfillService: resolvedBackfill,
+                                    mergeCoordinator: mergeCoordinator,
                                     settings: settings,
                                     searchText: activeSearchQuery,
+                                    heroNamespace: heroNamespace,
                                     selectionMode: $selectionMode,
                                     selectedVideoIds: $selectedVideoIds,
-                                    onOpenEntry: { openedEntry = $0 },
+                                    onOpenEntry: { entry in
+                                        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)) {
+                                            openedEntry = entry
+                                        }
+                                    },
                                     onSelectDiscoverItem: { item in
                                         openURLPreview(url: item.youtubeURL, videoId: item.videoId)
                                     },
@@ -141,13 +164,16 @@ struct MainWindowView: View {
                                     onSelectItem: { item in
                                         openURLPreview(url: item.youtubeURL, videoId: item.videoId)
                                     },
-                                    onOpenEntry: { openedEntry = $0 }
+                                    onOpenEntry: { entry in
+                                        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)) {
+                                            openedEntry = entry
+                                        }
+                                    }
                                 )
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                        // Anchored ClipboardCardPopover directly below Omnibar
                         if let videoId = previewVideoId {
                             Color.black.opacity(0.001)
                                 .contentShape(Rectangle())
@@ -168,12 +194,8 @@ struct MainWindowView: View {
                                 selectedQuality: $selectedQuality,
                                 selectedCaptionTrack: $selectedCaptionTrack,
                                 selectedSecondaryLang: $selectedSecondaryLang,
-                                onRetryParse: {
-                                    startParse(url: previewRawURL, videoId: videoId)
-                                },
-                                onDownload: { force in
-                                    startPreviewDownload(videoId: videoId, force: force)
-                                },
+                                onRetryParse: { startParse(url: previewRawURL, videoId: videoId) },
+                                onDownload: { startPreviewDownload(videoId: videoId, force: $0) },
                                 onOpenExisting: { entry in
                                     dismissPreview(clearOmnibar: true)
                                     openedEntry = entry
@@ -193,35 +215,26 @@ struct MainWindowView: View {
                 .background(theme.ground)
             }
 
-            // In-window centered Settings split modal (680x500) over dimmed backdrop
+            // In-window centered Settings split modal (680x500); backdrop lives in `ShellBannersView.swift`.
             if showSettingsModal {
-                ZStack {
-                    Color.black.opacity(0.56)
-                        .ignoresSafeArea()
-                        .onTapGesture {
-                            showSettingsModal = false
-                        }
-
-                    SettingsView(
-                        settings: settings,
-                        paths: paths,
-                        mirrorService: mirrorService,
-                        diagnosticsService: diagnosticsService,
-                        updaterController: updaterController,
-                        selectedTab: $settingsTab,
-                        onClose: { showSettingsModal = false }
-                    )
-
-                    // Esc closes Settings even when the Player (which handles Esc itself) has focus.
-                    Button("") { showSettingsModal = false }
-                        .keyboardShortcut(.cancelAction)
-                        .opacity(0)
-                        .frame(width: 0, height: 0)
-                        .accessibilityHidden(true)
-                }
-                .transition(.opacity)
+                SettingsModalBackdrop(
+                    settings: settings,
+                    paths: paths,
+                    mirrorService: mirrorService,
+                    diagnosticsService: diagnosticsService,
+                    updaterController: updaterController,
+                    selectedTab: $settingsTab,
+                    onClose: { showSettingsModal = false }
+                )
                 .zIndex(30)
             }
+            // Dev corner ribbon (`desktop/ui/DevRibbon.tsx`)
+            DevRibbonView()
+                .zIndex(40)
+
+            // Bottom-centered Toast host (`desktop/ui/Toast.tsx`)
+            ToastHostView(toastCenter: ToastCenter.shared)
+                .zIndex(50)
         }
         .animation(.easeInOut(duration: 0.16), value: showSettingsModal)
         .onKeyPress { press in
@@ -250,11 +263,26 @@ struct MainWindowView: View {
             }
         }
         .onAppear {
+            if backfillService == nil {
+                backfillService = SubtitleBackfillService(
+                    paths: paths,
+                    libraryStore: libraryStore,
+                    settings: settings
+                )
+            }
+            downloadManager.onBeforeMergeCompletion = { [mergeCoordinator] task in
+                mergeCoordinator.captureBeforeMerge(task: task)
+            }
             consumePendingImportURL()
             selectedQuality = settings.defaultQuality.rawValue
             selectedSecondaryLang = settings.defaultSecondarySubtitleLang
             libraryStore.reload()
+            libraryStore.startWatching()
             checkClipboardNow()
+            Task { await diagnosticsService.refresh() }
+        }
+        .onDisappear {
+            libraryStore.stopWatching()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             libraryStore.reload()

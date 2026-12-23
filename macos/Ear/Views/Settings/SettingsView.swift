@@ -44,10 +44,9 @@ struct SettingsView: View {
     private func sidebar(theme: EarTheme) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 7) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 13, weight: .semibold))
+                EarIcon(.settings, size: 14)
                     .foregroundStyle(theme.foreground)
-                Text(String(localized: "settings.title"))
+                Text(L("settings.title"))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(theme.foreground)
             }
@@ -58,27 +57,27 @@ struct SettingsView: View {
             VStack(spacing: 3) {
                 navItem(
                     tab: .general,
-                    icon: "slider.horizontal.3",
-                    label: String(localized: "settings.nav.general"),
+                    icon: .sliders,
+                    label: L("settings.nav.general"),
                     theme: theme
                 )
                 navItem(
                     tab: .mirror,
-                    icon: "iphone.radiowaves.left.and.right",
-                    label: String(localized: "settings.nav.mirror"),
+                    icon: .smartphone,
+                    label: L("settings.nav.mirror"),
                     theme: theme
                 )
                 navItem(
                     tab: .system,
-                    icon: "terminal",
-                    label: String(localized: "settings.nav.system"),
-                    showDot: updaterController.canCheckForUpdates && updaterController.isAvailable,
+                    icon: .terminal,
+                    label: L("settings.nav.system"),
+                    showDot: updaterController.hasAvailableUpdate,
                     theme: theme
                 )
                 navItem(
                     tab: .shortcuts,
-                    icon: "keyboard",
-                    label: String(localized: "settings.nav.shortcuts"),
+                    icon: .keyboard,
+                    label: L("settings.nav.shortcuts"),
                     kbd: "?",
                     theme: theme
                 )
@@ -104,7 +103,7 @@ struct SettingsView: View {
 
     private func navItem(
         tab: SettingsTab,
-        icon: String,
+        icon: EarIconName,
         label: String,
         showDot: Bool = false,
         kbd: String? = nil,
@@ -115,8 +114,7 @@ struct SettingsView: View {
             selectedTab = tab
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 12.5, weight: .medium))
+                EarIcon(icon, size: 13.5)
                     .frame(width: 16)
                 Text(label)
                     .font(.system(size: 12, weight: .medium))
@@ -152,15 +150,14 @@ struct SettingsView: View {
                 Spacer()
                 if let onClose {
                     Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .semibold))
+                        EarIcon(.x, size: 12)
                             .foregroundStyle(theme.muted)
                             .frame(width: 28, height: 28)
                             .background(theme.well, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
-                    .help(String(localized: "action.dismiss"))
+                    .help(L("action.dismiss"))
                 }
             }
             .padding(.horizontal, 18)

@@ -63,6 +63,9 @@ public final class AppSettings {
         static let showSubtitlesPanel = "ear.showSubtitlesPanel"
         static let mirrorEnabled = "ear.mirrorEnabled"
         static let defaultSecondarySubtitleLang = "ear.defaultSecondarySubtitleLang"
+        static let subtitleBlockerIntensity = "ear.subtitleBlockerIntensity"
+        static let cliPromptDismissed = "ear.cliPromptDismissed"
+        static let starredWordsPrefix = "ear.starredWords."
     }
 
     private let defaults: UserDefaults
@@ -87,7 +90,23 @@ public final class AppSettings {
         didSet {
             defaults.set(language.rawValue, forKey: Keys.language)
             Self.applyLanguage(language, defaults: defaults)
+            AppLocalization.shared.update(language: language)
         }
+    }
+
+    public var subtitleBlockerIntensity: Double {
+        didSet {
+            let clamped = max(10, min(100, subtitleBlockerIntensity))
+            if clamped != subtitleBlockerIntensity {
+                subtitleBlockerIntensity = clamped
+                return
+            }
+            defaults.set(clamped, forKey: Keys.subtitleBlockerIntensity)
+        }
+    }
+
+    public var cliPromptDismissed: Bool {
+        didSet { defaults.set(cliPromptDismissed, forKey: Keys.cliPromptDismissed) }
     }
 
     public var subtitleBlockerEnabled: Bool {
@@ -175,7 +194,38 @@ public final class AppSettings {
         }
         self.mirrorEnabled = defaults.bool(forKey: Keys.mirrorEnabled)
         self.defaultSecondarySubtitleLang = defaults.string(forKey: Keys.defaultSecondarySubtitleLang) ?? "zh-Hans"
+        if defaults.object(forKey: Keys.subtitleBlockerIntensity) == nil {
+            self.subtitleBlockerIntensity = 55
+        } else {
+            self.subtitleBlockerIntensity = max(10, min(100, defaults.double(forKey: Keys.subtitleBlockerIntensity)))
+        }
+        self.cliPromptDismissed = defaults.bool(forKey: Keys.cliPromptDismissed)
         Self.applyLanguage(language, defaults: defaults)
+        AppLocalization.shared.update(language: language)
+    }
+
+    public func starredWords(for videoId: String) -> [Int: Set<String>] {
+        guard let data = defaults.data(forKey: Keys.starredWordsPrefix + videoId),
+              let decoded = try? JSONDecoder().decode([String: [String]].self, from: data) else {
+            return [:]
+        }
+        var result: [Int: Set<String>] = [:]
+        for (k, v) in decoded {
+            if let idx = Int(k), !v.isEmpty {
+                result[idx] = Set(v)
+            }
+        }
+        return result
+    }
+
+    public func setStarredWords(_ map: [Int: Set<String>], for videoId: String) {
+        var encodable: [String: [String]] = [:]
+        for (k, v) in map where !v.isEmpty {
+            encodable[String(k)] = Array(v).sorted()
+        }
+        if let data = try? JSONEncoder().encode(encodable) {
+            defaults.set(data, forKey: Keys.starredWordsPrefix + videoId)
+        }
     }
 
     public func blockerRect(for videoId: String) -> SubtitleBlockerRect {

@@ -3,6 +3,62 @@ import CoreImage
 import Foundation
 import Observation
 
+public struct MirrorDeviceVideo: Identifiable, Codable, Equatable, Sendable {
+    public var id: String { videoId }
+    public let videoId: String
+    public let title: String
+    public let thumbnailUrl: String
+    public let url: String?
+    public let durationMs: Int64?
+    public let hasCaptions: Bool
+    public let hasSecondaryCaptions: Bool
+    public let subtitleLabel: String?
+    public let subtitleIsAuto: Bool?
+    public let secondarySubtitleLabel: String?
+    public let secondarySubtitleIsAuto: Bool?
+    public let updatedAt: Int64
+
+    public init(
+        videoId: String,
+        title: String,
+        thumbnailUrl: String = "",
+        url: String? = nil,
+        durationMs: Int64? = nil,
+        hasCaptions: Bool = false,
+        hasSecondaryCaptions: Bool = false,
+        subtitleLabel: String? = nil,
+        subtitleIsAuto: Bool? = nil,
+        secondarySubtitleLabel: String? = nil,
+        secondarySubtitleIsAuto: Bool? = nil,
+        updatedAt: Int64 = 0
+    ) {
+        self.videoId = videoId
+        self.title = title
+        self.thumbnailUrl = thumbnailUrl
+        self.url = url
+        self.durationMs = durationMs
+        self.hasCaptions = hasCaptions
+        self.hasSecondaryCaptions = hasSecondaryCaptions
+        self.subtitleLabel = subtitleLabel
+        self.subtitleIsAuto = subtitleIsAuto
+        self.secondarySubtitleLabel = secondarySubtitleLabel
+        self.secondarySubtitleIsAuto = secondarySubtitleIsAuto
+        self.updatedAt = updatedAt
+    }
+
+    public var resolvedThumbnailURL: URL? {
+        if !thumbnailUrl.isEmpty, let parsed = URL(string: thumbnailUrl) {
+            return parsed
+        }
+        return URL(string: YouTubeURLParser.defaultThumbnailURL(videoId: videoId))
+    }
+
+    public var formattedDuration: String? {
+        guard let durationMs, durationMs > 0 else { return nil }
+        return MediaFormatters.formatDuration(ms: durationMs)
+    }
+}
+
 public struct MirrorDevice: Identifiable, Codable, Equatable, Sendable {
     public let id: String
     public let name: String
@@ -12,6 +68,8 @@ public struct MirrorDevice: Identifiable, Codable, Equatable, Sendable {
     public let totalCount: Int
     public let background: Bool
     public let online: Bool
+    public let inventory: [MirrorDeviceVideo]?
+    public let inventoryUpdatedAt: Int64?
 
     public init(
         id: String,
@@ -21,7 +79,9 @@ public struct MirrorDevice: Identifiable, Codable, Equatable, Sendable {
         syncedCount: Int = 0,
         totalCount: Int = 0,
         background: Bool = false,
-        online: Bool = false
+        online: Bool = false,
+        inventory: [MirrorDeviceVideo]? = nil,
+        inventoryUpdatedAt: Int64? = nil
     ) {
         self.id = id
         self.name = name
@@ -31,6 +91,8 @@ public struct MirrorDevice: Identifiable, Codable, Equatable, Sendable {
         self.totalCount = totalCount
         self.background = background
         self.online = online
+        self.inventory = inventory
+        self.inventoryUpdatedAt = inventoryUpdatedAt
     }
 }
 

@@ -23,15 +23,32 @@ struct MirrorSettingsTab: View {
                                 .foregroundStyle(theme.foreground)
 
                             if mirrorService.isRunning, let snap = mirrorService.snapshot {
-                                Text("\(String(localized: "settings.mirror.running")) · \(snap.code)")
-                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(theme.brand)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(theme.brandSoft, in: Capsule())
+                                TimelineView(.periodic(from: .now, by: 1)) { context in
+                                    let remaining = max(0, Int(snap.codeExpiresAt / 1000) - Int(context.date.timeIntervalSince1970))
+                                    HStack(spacing: 6) {
+                                        Text("\(L("settings.mirror.running")) · \(snap.code)")
+                                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(theme.brand)
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 2)
+                                            .background(theme.brandSoft, in: Capsule())
+
+                                        if remaining > 0 {
+                                            Text(L("settings.mirror.code_expires", remaining))
+                                                .font(.system(size: 10, design: .monospaced))
+                                                .foregroundStyle(theme.dim)
+                                        }
+                                    }
+                                }
                             } else if mirrorService.isStarting {
                                 ProgressView().controlSize(.mini)
                             }
+                        }
+
+                        if mirrorService.snapshot?.pairLocked == true {
+                            Text(L("settings.mirror.locked"))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(theme.amber)
                         }
 
                         Text(String(localized: "settings.mirror.subtitle"))

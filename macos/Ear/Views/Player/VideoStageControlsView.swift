@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Floating Liquid Glass bottom seek bar (with sentence ticks) and icon-only control row
-/// for `VideoStageView.swift` (`09-desktop` 03a/03b/03c).
+/// Floating Liquid Glass bottom seek bar (with sentence ticks), inline volume slider,
+/// and Desktop-matched SVG icon controls (`desktop/views/VideoPlayerControls.tsx`).
 struct VideoStageControlsView: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -9,6 +9,10 @@ struct VideoStageControlsView: View {
     @Binding var isScrubbing: Bool
     @Binding var scrubTimeSec: Double
     @Binding var castPopoverPresented: Bool
+
+    @State private var volumeHovered = false
+
+    private static let desktopCycleRates: [PlaybackRate] = [.x0_8, .x1_0, .x1_2, .x1_5, .x2_0]
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
@@ -18,38 +22,60 @@ struct VideoStageControlsView: View {
         VStack(spacing: 8) {
             seekBarWithTicks(displayedTime: displayedTime, maxTime: maxTime, theme: theme)
 
-            // Pure icon-only circular Liquid Glass buttons + time & rate text only
             HStack(spacing: 6) {
                 glassIconButton(
-                    systemName: controller.isPlaying ? "pause.fill" : "play.fill",
+                    icon: controller.isPlaying ? .pause : .play,
                     isActive: false,
                     disabled: controller.mediaMissing,
-                    help: String(localized: "player.play_pause"),
+                    help: L("player.play_pause"),
                     theme: theme
                 ) {
                     controller.togglePlay()
                 }
 
                 glassIconButton(
-                    systemName: "arrow.counterclockwise",
+                    icon: .repeat,
                     isActive: false,
                     disabled: controller.mediaMissing,
-                    help: String(localized: "player.repeat_sentence"),
+                    help: L("player.repeat_sentence"),
                     theme: theme
                 ) {
                     controller.repeatCurrentSentence()
                 }
 
-                glassIconButton(
-                    systemName: controller.isMuted || controller.volume == 0
-                        ? "speaker.slash.fill"
-                        : "speaker.wave.2.fill",
-                    isActive: controller.isMuted,
-                    disabled: false,
-                    help: String(localized: "player.mute"),
-                    theme: theme
-                ) {
-                    controller.toggleMute()
+                // Mute button + hover-reveal volume slider
+                HStack(spacing: 4) {
+                    glassIconButton(
+                        icon: controller.isMuted || controller.volume == 0 ? .volumeX : .volume,
+                        isActive: controller.isMuted,
+                        disabled: false,
+                        help: L("player.mute"),
+                        theme: theme
+                    ) {
+                        controller.toggleMute()
+                    }
+
+                    if volumeHovered {
+                        Slider(
+                            value: Binding(
+                                get: { controller.isMuted ? 0 : Double(controller.volume) },
+                                set: { newVal in
+                                    controller.setVolume(Float(newVal))
+                                }
+                            ),
+                            in: 0...1
+                        )
+                        .controlSize(.mini)
+                        .tint(theme.brand)
+                        .frame(width: 64)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
+                    }
+                }
+                .padding(.trailing, volumeHovered ? 4 : 0)
+                .onHover { hovering in
+                    withAnimation(.easeOut(duration: 0.14)) {
+                        volumeHovered = hovering
+                    }
                 }
 
                 Text("\(CaptionPlayback.formatTime(seconds: displayedTime)) / \(CaptionPlayback.formatTime(seconds: controller.durationSec))")
@@ -57,8 +83,20 @@ struct VideoStageControlsView: View {
                     .foregroundStyle(.white.opacity(0.86))
                     .padding(.horizontal, 4)
 
-                // Rate capsule (text value only)
-                Menu {
+                // Rate capsule: tap cycles Desktop presets (0.8x..2.0x), right-click picks any rate
+                Button {
+                    cycleDesktopRate()
+                } label: {
+                    Text(controller.rate.label)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .padding(.horizontal, 8)
+                        .frame(height: 26)
+                        .background(Color.white.opacity(0.14), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
                     ForEach(PlaybackRate.allCases) { preset in
                         Button {
                             controller.setRate(preset)
@@ -71,47 +109,36 @@ struct VideoStageControlsView: View {
                             }
                         }
                     }
-                } label: {
-                    Text(controller.rate.label)
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.92))
-                        .padding(.horizontal, 8)
-                        .frame(height: 26)
-                        .background(Color.white.opacity(0.14), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("\(String(localized: "player.playback_speed")) (0)")
+                .help("\(L("player.playback_speed")) ([ / ] / 0)")
 
                 Spacer(minLength: 8)
 
                 glassIconButton(
-                    systemName: "pause.circle",
+                    icon: .sentencePause,
                     isActive: controller.sentencePause,
                     disabled: controller.sentences.isEmpty,
-                    help: String(localized: "studio.sentence_pause_hint"),
+                    help: L("studio.sentence_pause_hint"),
                     theme: theme
                 ) {
                     controller.toggleSentencePause()
                 }
 
                 glassIconButton(
-                    systemName: "repeat.1",
+                    icon: .repeat,
                     isActive: controller.loopSentence,
                     disabled: controller.sentences.isEmpty,
-                    help: String(localized: "studio.loop_dojo_hint"),
+                    help: L("studio.loop_dojo_hint"),
                     theme: theme
                 ) {
                     controller.toggleLoopSentence()
                 }
 
                 glassIconButton(
-                    systemName: controller.maskAll ? "eye.slash.fill" : "eye",
+                    icon: controller.maskAll ? .eyeOff : .eye,
                     isActive: controller.maskAll,
                     disabled: controller.sentences.isEmpty,
-                    help: String(localized: "studio.blind_flow_hint"),
+                    help: L("studio.blind_flow_hint"),
                     theme: theme
                 ) {
                     controller.toggleMaskAll()
@@ -119,10 +146,10 @@ struct VideoStageControlsView: View {
 
                 if controller.hasSecondaryCaptions {
                     glassIconButton(
-                        systemName: "character.book.closed",
+                        icon: .languages,
                         isActive: controller.showBilingual,
                         disabled: false,
-                        help: String(localized: "studio.bilingual"),
+                        help: L("studio.bilingual"),
                         theme: theme
                     ) {
                         controller.toggleBilingual()
@@ -131,12 +158,10 @@ struct VideoStageControlsView: View {
 
                 if !controller.isAudioOnly {
                     glassIconButton(
-                        systemName: controller.blockerEnabled
-                            ? "rectangle.inset.bottomhalf.filled"
-                            : "rectangle.bottomhalf.inset.filled",
+                        icon: .subtitleBlock,
                         isActive: controller.blockerEnabled,
                         disabled: controller.mediaMissing,
-                        help: String(localized: "player.blocker.toggle"),
+                        help: "\(L("player.blocker.toggle")) (⇧B)",
                         theme: theme
                     ) {
                         controller.toggleBlocker()
@@ -147,8 +172,7 @@ struct VideoStageControlsView: View {
                 Button {
                     castPopoverPresented.toggle()
                 } label: {
-                    Image(systemName: "airplayvideo")
-                        .font(.system(size: 12, weight: .semibold))
+                    EarIcon(.cast, size: 13)
                         .foregroundStyle(
                             controller.isCastingActive
                                 ? Color(red: 0x93 / 255, green: 0xC5 / 255, blue: 0xFD / 255)
@@ -171,7 +195,7 @@ struct VideoStageControlsView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(controller.mediaMissing || controller.isAudioOnly)
-                .help(String(localized: "cast.title"))
+                .help(L("cast.title"))
                 .popover(isPresented: $castPopoverPresented, arrowEdge: .top) {
                     CastPopoverView(
                         controller: controller,
@@ -191,6 +215,15 @@ struct VideoStageControlsView: View {
                 endPoint: .bottom
             )
         )
+    }
+
+    private func cycleDesktopRate() {
+        let rates = Self.desktopCycleRates
+        if let idx = rates.firstIndex(of: controller.rate) {
+            controller.setRate(rates[(idx + 1) % rates.count])
+        } else {
+            controller.setRate(.x1_0)
+        }
     }
 
     private func seekBarWithTicks(displayedTime: Double, maxTime: Double, theme: EarTheme) -> some View {
@@ -248,7 +281,7 @@ struct VideoStageControlsView: View {
     }
 
     private func glassIconButton(
-        systemName: String,
+        icon: EarIconName,
         isActive: Bool,
         disabled: Bool,
         help: String,
@@ -256,8 +289,7 @@ struct VideoStageControlsView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 12, weight: .semibold))
+            EarIcon(icon, size: 13)
                 .foregroundStyle(
                     isActive
                         ? Color(red: 0x93 / 255, green: 0xC5 / 255, blue: 0xFD / 255)

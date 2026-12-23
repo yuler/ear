@@ -13,9 +13,12 @@ public final class DownloadManager {
 
     public private(set) var tasks: [String: DownloadTaskItem] = [:]
     public private(set) var lastError: String?
+    /// Invoked right before a completed download is removed from `tasks` (used by `DownloadMergeCoordinator`).
+    public var onBeforeMergeCompletion: ((DownloadTaskItem) -> Void)?
 
     private var activeHandles: [String: Task<Void, Never>] = [:]
     private var cancelledIds: Set<String> = []
+    private var pausedIds: Set<String> = []
 
     public init(
         runner: EarCLIRunner = EarCLIRunner(),
@@ -80,6 +83,7 @@ public final class DownloadManager {
 
         lastError = nil
         cancelledIds.remove(videoId)
+        pausedIds.remove(videoId)
 
         let chosenQuality = qualityId ?? settings.defaultQuality.rawValue
         let chosenSecondary = secondaryCaptionTrack ?? {
@@ -133,8 +137,37 @@ public final class DownloadManager {
         activeHandles[videoId] = handle
     }
 
+    public func pause(videoId: String) {
+        guard var current = tasks[videoId],
+              current.stage == .starting || current.stage == .downloading || current.stage == .merging else {
+            return
+        }
+        pausedIds.insert(videoId)
+        activeHandles[videoId]?.cancel()
+        activeHandles.removeValue(forKey: videoId)
+        current.stage = .paused
+        current.speedBps = 0
+        current.etaSeconds = nil
+        tasks[videoId] = current
+    }
+
+    public func resume(videoId: String) {
+        guard let existing = tasks[videoId], existing.stage == .paused else { return }
+        pausedIds.remove(videoId)
+        startDownload(
+            urlOrId: existing.url,
+            title: existing.title,
+            thumbnailUrl: existing.thumbnailUrl,
+            qualityId: existing.qualityId,
+            captionTrack: existing.captionTrack,
+            secondaryCaptionTrack: existing.secondaryCaptionTrack,
+            force: false
+        )
+    }
+
     public func cancel(videoId: String) {
         cancelledIds.insert(videoId)
+        pausedIds.remove(videoId)
         activeHandles[videoId]?.cancel()
         activeHandles.removeValue(forKey: videoId)
         tasks.removeValue(forKey: videoId)
@@ -172,7 +205,7 @@ public final class DownloadManager {
 
         do {
             for try await event in runner.streamLines(arguments: arguments) {
-                if cancelledIds.contains(videoId) { return }
+                if cancelledIds.contains(videoId) || pausedIds.contains(videoId) { return }
                 guard case .stdout(let line) = event,
                       let parsed = DownloadCLIEvent.parse(line: line) else { continue }
 
@@ -211,9 +244,16 @@ public final class DownloadManager {
                 }
             }
 
-            if cancelledIds.contains(videoId) { return }
+            if cancelledIds.contains(videoId) || pausedIds.contains(videoId) { return }
 
             if completed {
+                SoundEffectPlayer.shared.playDing()
+                if let doneTask = tasks[videoId] {
+                    ToastCenter.shared.show(L("download.done_toast", doneTask.title))
+                    // Brief 260ms confirmation hold at 100% before triggering merge flight (`MERGE_DONE_HOLD_MS`).
+                    try? await Task.sleep(nanoseconds: 260_000_000)
+                    onBeforeMergeCompletion?(doneTask)
+                }
                 libraryStore.reload()
                 tasks.removeValue(forKey: videoId)
             } else if var current = tasks[videoId], current.stage != .error {
@@ -226,7 +266,7 @@ public final class DownloadManager {
                 lastError = message
             }
         } catch {
-            if cancelledIds.contains(videoId) || error is CancellationError {
+            if cancelledIds.contains(videoId) || pausedIds.contains(videoId) || error is CancellationError {
                 return
             }
             if let cliErr = error as? EarCLIError, cliErr == .cancelled {

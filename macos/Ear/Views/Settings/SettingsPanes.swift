@@ -55,12 +55,12 @@ struct GeneralSettingsPane: View {
                 }
 
                 SettingsRow(
-                    title: String(localized: "settings.general.language"),
-                    subtitle: String(localized: "settings.language.restart")
+                    title: L("settings.general.language"),
+                    subtitle: nil
                 ) {
                     SettingsSegmentedPills(
                         options: [
-                            (AppLanguage.system, String(localized: "settings.language.system")),
+                            (AppLanguage.system, L("settings.language.system")),
                             (AppLanguage.zhHans, "简体中文"),
                             (AppLanguage.en, "English"),
                         ],
@@ -69,12 +69,13 @@ struct GeneralSettingsPane: View {
                 }
 
                 SettingsRow(
-                    title: String(localized: "settings.general.quality"),
+                    title: L("settings.general.quality"),
                     subtitle: nil
                 ) {
                     SettingsSegmentedPills(
                         options: [
                             (VideoQualityPreset.q360p, "360p"),
+                            (VideoQualityPreset.q480p, "480p"),
                             (VideoQualityPreset.q720p, "720p"),
                             (VideoQualityPreset.q1080p, "1080p"),
                             (VideoQualityPreset.audio, "Audio"),

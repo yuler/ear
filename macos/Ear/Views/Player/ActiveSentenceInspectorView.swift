@@ -8,6 +8,9 @@ struct ActiveSentenceInspectorView: View {
     let videoId: String
     let sentence: Sentence?
     let totalCount: Int
+    let currentTimeMs: Int64
+    let isPlaying: Bool
+    let isCompact: Bool
     let isMasked: Bool
     let showBilingual: Bool
     let sentenceLengthPreset: SentenceLengthPreset
@@ -15,13 +18,19 @@ struct ActiveSentenceInspectorView: View {
 
     @Binding var bookmarkedIndices: Set<Int>
     @Binding var notesByIndex: [Int: String]
-    @Binding var starredWordsByIndex: [Int: Set<Int>]
+    @Binding var starredWordsByIndex: [Int: Set<String>]
     @Binding var revealedWordsByIndex: [Int: Set<Int>]
 
     let onSelectLength: (SentenceLengthPreset) -> Void
     let onToggleRevealSentence: () -> Void
     let onRepeatSentence: () -> Void
     let onOpenRawSubtitles: () -> Void
+
+    private func speechProgress(for sentence: Sentence) -> Double {
+        let span = max(1, sentence.endMs - sentence.startMs)
+        let elapsed = Int(currentTimeMs) - sentence.startMs
+        return max(0, min(1, Double(elapsed) / Double(span)))
+    }
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
@@ -30,9 +39,24 @@ struct ActiveSentenceInspectorView: View {
             if let sentence {
                 inspectorHeader(sentence, theme: theme)
 
+                // 2px live speech progress hairline (`desktop/views/ActiveSentenceInspector.tsx`)
+                GeometryReader { geo in
+                    let frac = speechProgress(for: sentence)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(theme.line.opacity(0.6))
+                        Capsule()
+                            .fill(theme.brand)
+                            .frame(width: geo.size.width * CGFloat(frac))
+                            .animation(.linear(duration: 0.1), value: frac)
+                    }
+                }
+                .frame(height: 2)
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         wordTokensView(sentence, theme: theme)
+                            .id(sentence.index)
+                            .transition(.opacity.combined(with: .offset(y: 6)))
 
                         if showBilingual, !isMasked,
                            let secondary = sentence.secondaryText,
@@ -45,17 +69,19 @@ struct ActiveSentenceInspectorView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .animation(.easeOut(duration: 0.22), value: sentence.index)
                 }
 
                 Spacer(minLength: 0)
 
-                noteField(for: sentence.index, theme: theme)
+                if !isCompact {
+                    noteField(for: sentence.index, theme: theme)
+                }
             } else {
                 VStack(spacing: 6) {
-                    Image(systemName: "text.quote")
-                        .font(.title3)
+                    EarIcon(.subtitles, size: 22)
                         .foregroundStyle(theme.dim)
-                    Text(String(localized: "studio.no_subtitles_title"))
+                    Text(L("studio.no_subtitles_title"))
                         .font(.caption)
                         .foregroundStyle(theme.muted)
                 }
@@ -112,24 +138,22 @@ struct ActiveSentenceInspectorView: View {
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
 
             Button(action: onRepeatSentence) {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 11.5, weight: .medium))
+                EarIcon(.repeat, size: 12)
                     .foregroundStyle(theme.muted)
                     .frame(width: 24, height: 24)
                     .background(theme.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .buttonStyle(.plain)
-            .help(String(localized: "player.repeat_sentence"))
+            .help(L("player.repeat_sentence"))
 
             Button(action: onToggleRevealSentence) {
-                Image(systemName: isMasked ? "eye" : "eye.slash")
-                    .font(.system(size: 11.5, weight: .medium))
+                EarIcon(isMasked ? .eye : .eyeOff, size: 12)
                     .foregroundStyle(isMasked ? theme.brand : theme.muted)
                     .frame(width: 24, height: 24)
                     .background(isMasked ? theme.brandSoft : theme.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .buttonStyle(.plain)
-            .help(isMasked ? String(localized: "studio.reveal_sentence") : String(localized: "studio.hide_sentence"))
+            .help(isMasked ? L("studio.reveal_sentence") : L("studio.hide_sentence"))
 
             Button {
                 if isBookmarked {
@@ -138,25 +162,23 @@ struct ActiveSentenceInspectorView: View {
                     bookmarkedIndices.insert(sentence.index)
                 }
             } label: {
-                Image(systemName: isBookmarked ? "star.fill" : "star")
-                    .font(.system(size: 11.5, weight: .medium))
+                EarIcon(.bookmark, size: 12)
                     .foregroundStyle(isBookmarked ? theme.amber : theme.muted)
                     .frame(width: 24, height: 24)
                     .background(isBookmarked ? theme.amberSoft : theme.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .buttonStyle(.plain)
-            .help(String(localized: "studio.bookmark_sentence"))
+            .help(L("studio.bookmark_sentence"))
 
             Button(action: onOpenRawSubtitles) {
-                Image(systemName: "doc.plaintext")
-                    .font(.system(size: 11.5, weight: .medium))
+                EarIcon(.subtitles, size: 12)
                     .foregroundStyle(theme.muted)
                     .frame(width: 24, height: 24)
                     .background(theme.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .buttonStyle(.plain)
             .disabled(!hasRawCues)
-            .help(String(localized: "studio.raw_subtitles"))
+            .help(L("studio.raw_subtitles"))
         }
     }
 
@@ -164,11 +186,17 @@ struct ActiveSentenceInspectorView: View {
         let words = sentence.text.split(separator: " ").map(String.init)
         let revealedSet = revealedWordsByIndex[sentence.index] ?? []
         let starredSet = starredWordsByIndex[sentence.index] ?? []
+        let progress = speechProgress(for: sentence)
+        let activeWordOffset = isPlaying && !words.isEmpty
+            ? min(words.count - 1, max(0, Int(progress * Double(words.count))))
+            : -1
 
         return WordWrapLayout(horizontalSpacing: 5, verticalSpacing: 6) {
             ForEach(Array(words.enumerated()), id: \.offset) { offset, word in
+                let tokenKey = "\(offset):\(word.lowercased())"
                 let isWordHidden = isMasked && !revealedSet.contains(offset)
-                let isStarred = starredSet.contains(offset)
+                let isStarred = starredSet.contains(tokenKey)
+                let isSpoken = offset == activeWordOffset && !isWordHidden
 
                 Button {
                     if isWordHidden {
@@ -177,40 +205,51 @@ struct ActiveSentenceInspectorView: View {
                         revealedWordsByIndex[sentence.index] = set
                     } else {
                         var set = starredWordsByIndex[sentence.index] ?? []
-                        if set.contains(offset) {
-                            set.remove(offset)
+                        if set.contains(tokenKey) {
+                            set.remove(tokenKey)
                         } else {
-                            set.insert(offset)
+                            set.insert(tokenKey)
                         }
                         starredWordsByIndex[sentence.index] = set
                     }
                 } label: {
-                    if isWordHidden {
-                        Text(String(repeating: "•", count: max(3, min(word.count, 8))))
-                            .font(.system(size: 14, weight: .medium, design: .monospaced))
-                            .foregroundStyle(theme.dim)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(theme.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(theme.line, lineWidth: 1)
-                            )
-                    } else {
+                    ZStack {
+                        // Zero-jump cross-fade: real word sets intrinsic layout width
                         Text(word)
-                            .font(.system(size: 14.5, weight: isStarred ? .semibold : .regular))
-                            .foregroundStyle(isStarred ? theme.brand : theme.foreground)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2.5)
-                            .background(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(isStarred ? theme.brandSoft : Color.clear)
+                            .font(.system(size: isCompact ? 15 : 18, weight: (isStarred || isSpoken) ? .semibold : .regular))
+                            .foregroundStyle(
+                                isStarred
+                                    ? theme.brand
+                                    : (isSpoken ? theme.brand : theme.foreground)
                             )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .strokeBorder(isStarred ? theme.brand.opacity(0.45) : Color.clear, lineWidth: 1)
-                            )
+                            .opacity(isWordHidden ? 0 : 1)
+
+                        if isWordHidden {
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(theme.well)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .strokeBorder(theme.line, lineWidth: 1)
+                                )
+                        }
                     }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(
+                                isStarred
+                                    ? theme.brandSoft
+                                    : (isSpoken ? theme.brandSoft.opacity(0.6) : Color.clear)
+                            )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(isStarred ? theme.brand.opacity(0.45) : Color.clear, lineWidth: 1)
+                    )
+                    .scaleEffect(isSpoken ? 1.04 : 1.0)
+                    .animation(.easeOut(duration: 0.14), value: isSpoken)
+                    .animation(.easeOut(duration: 0.16), value: isWordHidden)
                 }
                 .buttonStyle(.plain)
             }
