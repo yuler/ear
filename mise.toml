@@ -82,6 +82,10 @@ run = "bash scripts/macos-build.sh"
 description = "Build and launch native macOS Ear app (Debug)"
 run = "bash scripts/macos-run.sh"
 
+[tasks."macos:install"]
+description = "Build Release native macOS Ear.app (with bundled ear CLI), install to /Applications/Ear.app + ~/.local/bin/ear, and launch it"
+run = "bash scripts/macos-install.sh"
+
 [tasks."macos:test"]
 description = "Run native macOS unit tests (EarTests)"
 run = "bash scripts/macos-test.sh"
