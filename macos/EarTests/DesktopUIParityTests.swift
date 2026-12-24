@@ -113,4 +113,51 @@ final class DesktopUIParityTests: XCTestCase {
         center.dismiss()
         XCTAssertNil(center.current)
     }
+
+    func testLibraryCardHelpersDesktopParity() {
+        let video = LibraryEntry(
+            videoId: "vid12345678",
+            title: "Scared to speak English?",
+            site: "YouTube",
+            captionsPath: "/tmp/sub.json",
+            videoPath: "/tmp/v.mp4",
+            videoWidth: 1280,
+            videoHeight: 720,
+            quality: "720p",
+            subtitleLabel: "English",
+            subtitleIsAuto: false,
+            sizeBytes: 9_751_756
+        )
+        XCTAssertFalse(LibraryCardHelpers.isAudioEntry(video))
+        XCTAssertEqual(LibraryCardHelpers.videoOrientation(video), .landscape)
+        XCTAssertNil(LibraryCardHelpers.subtitleIssue(video))
+        XCTAssertTrue(LibraryCardHelpers.formatEntryDescription(video).hasPrefix("YouTube · 720p · "))
+
+        let portraitAuto = LibraryEntry(
+            videoId: "vid87654321",
+            title: "Short clip",
+            site: "YouTube",
+            captionsPath: "/tmp/sub.json",
+            videoPath: "/tmp/p.mp4",
+            videoWidth: 720,
+            videoHeight: 1280,
+            quality: "720p",
+            subtitleLabel: "English",
+            subtitleIsAuto: true
+        )
+        XCTAssertEqual(LibraryCardHelpers.videoOrientation(portraitAuto), .portrait)
+        XCTAssertEqual(LibraryCardHelpers.subtitleIssue(portraitAuto), .auto)
+
+        let audioNoSub = LibraryEntry(
+            videoId: "aud12345678",
+            title: "Podcast",
+            site: "YouTube",
+            audioPath: "/tmp/a.m4a",
+            quality: "M4A",
+            sizeBytes: 4_400_000
+        )
+        XCTAssertTrue(LibraryCardHelpers.isAudioEntry(audioNoSub))
+        XCTAssertNil(LibraryCardHelpers.videoOrientation(audioNoSub))
+        XCTAssertEqual(LibraryCardHelpers.subtitleIssue(audioNoSub), .none)
+    }
 }

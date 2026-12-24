@@ -2,11 +2,14 @@ import AppKit
 import SwiftUI
 
 /// Library header, paired Mirror device switcher, Mirror device status panel, and floating batch bar.
-/// Sibling helper views for `LibraryView.swift`.
+/// Matches `desktop/views/LibraryHeader.tsx` and `desktop/views/LibraryBatchBar.tsx` 1:1.
 struct LibraryHeaderView: View {
     @Environment(\.colorScheme) private var colorScheme
 
+    let visibleCount: Int
     let totalCount: Int
+    let isSearching: Bool
+    let canSelect: Bool
     let pairedDevices: [MirrorDevice]
     @Binding var activeSourceId: String
     @Binding var selectionMode: Bool
@@ -15,7 +18,10 @@ struct LibraryHeaderView: View {
 
     let onToggleSelectionMode: () -> Void
     let onToggleSelectAll: () -> Void
-    let onFinishSelection: () -> Void
+
+    @State private var folderHovered = false
+    @State private var selectToggleHovered = false
+    @State private var selectAllHovered = false
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
@@ -23,115 +29,140 @@ struct LibraryHeaderView: View {
         let diskSummary = Self.diskSpaceSummary(for: folderURL)
         let isLocal = activeSourceId == "local"
 
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                Text(String(localized: "sidebar.library"))
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(theme.foreground)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                // Title + plain mono count (matching Desktop `text-sm font-semibold` + `font-mono text-xs text-dim`)
+                HStack(spacing: 6) {
+                    Text(L("sidebar.library"))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(theme.foreground)
 
-                Text("\(totalCount)")
-                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(theme.muted)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(theme.well, in: Capsule())
-                    .overlay(Capsule().strokeBorder(theme.line, lineWidth: 1))
+                    Text(isSearching ? "\(visibleCount) / \(totalCount)" : "\(totalCount)")
+                        .font(.system(size: 12, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.dim)
+                }
 
                 if !pairedDevices.isEmpty {
                     deviceSegmentedSwitcher(theme: theme)
                 }
 
-                Spacer(minLength: 0)
-
-                if isLocal {
+                // Multi-select toggle sits right beside Library + count (left-aligned, matching Desktop)
+                if isLocal && (canSelect || selectionMode) {
                     Button(action: onToggleSelectionMode) {
-                        HStack(spacing: 5) {
-                            EarIcon(.listChecks, size: 13)
+                        HStack(spacing: 4) {
+                            EarIcon(.listChecks, size: 12)
+                                .foregroundStyle(selectionMode ? theme.brand : theme.muted)
                             KeycapBadge("X", highlighted: selectionMode)
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .foregroundStyle(selectionMode ? theme.brand : theme.muted)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
                         .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(selectionMode ? theme.brandSoft : theme.well)
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(
+                                    selectionMode
+                                        ? theme.brandSoft
+                                        : (selectToggleHovered ? theme.well : theme.well.opacity(0.5))
+                                )
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(selectionMode ? theme.brand.opacity(0.5) : theme.line, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    selectionMode ? theme.brand.opacity(0.5) : theme.line.opacity(0.8),
+                                    lineWidth: 1
+                                )
                         )
                     }
                     .buttonStyle(.plain)
-                    .help(L("library.batch_toggle_hint"))
+                    .onHover { selectToggleHovered = $0 }
+                    .help(selectionMode ? L("library.exit_select_mode") : L("library.batch_toggle_hint"))
+                }
 
-                    if selectionMode {
-                        Button(action: onToggleSelectAll) {
-                            Text(allVisibleSelected
-                                ? String(localized: "action.clear_selection")
-                                : String(localized: "library.select_all"))
-                                .font(.caption.weight(.medium))
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
-                                .foregroundStyle(theme.foreground)
-                                .background(theme.well, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .strokeBorder(theme.line, lineWidth: 1)
+                if isLocal && selectionMode {
+                    Button(action: onToggleSelectAll) {
+                        HStack(spacing: 6) {
+                            Text(allVisibleSelected ? L("library.deselect_all") : L("library.select_all"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(allVisibleSelected ? theme.brand : theme.foreground)
+                            KeycapBadge("A", highlighted: allVisibleSelected)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(
+                                    allVisibleSelected
+                                        ? theme.brandSoft
+                                        : (selectAllHovered ? theme.well : theme.well.opacity(0.5))
                                 )
-                        }
-                        .buttonStyle(.plain)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    allVisibleSelected ? theme.brand.opacity(0.5) : theme.line.opacity(0.8),
+                                    lineWidth: 1
+                                )
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { selectAllHovered = $0 }
+                }
 
-                        Button(action: onFinishSelection) {
-                            Text(String(localized: "action.done"))
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .foregroundStyle(.white)
-                                .background(theme.brand, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                Spacer(minLength: 0)
+            }
+
+            // Compact download folder + remaining disk space tightly below (`~/Downloads · 8.2 GB free / 228 GB`)
+            if isLocal {
+                HStack(spacing: 6) {
+                    Button {
+                        NSWorkspace.shared.open(folderURL)
+                    } label: {
+                        HStack(spacing: 6) {
+                            EarIcon(.folder, size: 11)
+                                .foregroundStyle(theme.dim)
+                            Text(displayPath)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(theme.dim)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(folderHovered ? theme.well.opacity(0.7) : Color.clear)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, -4)
+                    .onHover { folderHovered = $0 }
+                    .help(folderURL.path)
+
+                    if let diskSummary {
+                        Text("·")
+                            .font(.system(size: 11))
+                            .foregroundStyle(theme.dim.opacity(0.6))
+                        Text(diskSummary)
+                            .font(.system(size: 11, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.dim)
                     }
                 }
             }
-
-            // Compact download folder + disk space summary line
-            HStack(spacing: 6) {
-                Button {
-                    NSWorkspace.shared.open(folderURL)
-                } label: {
-                    HStack(spacing: 4) {
-                        EarIcon(.folder, size: 12)
-                        Text(displayPath)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    .foregroundStyle(theme.muted)
-                }
-                .buttonStyle(.plain)
-                .help(L("action.reveal_in_finder"))
-
-                if let diskSummary {
-                    Text("·")
-                        .foregroundStyle(theme.dim)
-                    Text(diskSummary)
-                        .foregroundStyle(theme.muted)
-                        .monospacedDigit()
-                }
-            }
-            .font(.system(size: 11.5))
         }
+        .padding(.horizontal, 4)
     }
 
     private func deviceSegmentedSwitcher(theme: EarTheme) -> some View {
-        HStack(spacing: 2) {
-            sourcePill(id: "local", title: String(localized: "library.source.local"), online: nil, theme: theme)
+        HStack(spacing: 4) {
+            sourcePill(id: "local", title: L("library.source.local"), online: nil, theme: theme)
             ForEach(pairedDevices) { device in
                 sourcePill(id: device.id, title: device.name, online: device.online, theme: theme)
             }
         }
         .padding(2)
-        .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
+        .background(theme.well.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.line.opacity(0.8), lineWidth: 1))
     }
 
     private func sourcePill(id: String, title: String, online: Bool?, theme: EarTheme) -> some View {
@@ -142,29 +173,32 @@ struct LibraryHeaderView: View {
                 selectionMode = false
             }
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 if let online {
                     Circle()
-                        .fill(online ? theme.ready : theme.dim)
+                        .fill(online ? theme.ready : theme.dim.opacity(0.6))
                         .frame(width: 6, height: 6)
                 }
                 Text(title)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .lineLimit(1)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
             .foregroundStyle(isOn ? theme.foreground : theme.muted)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isOn ? theme.card : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(isOn ? theme.line : Color.clear, lineWidth: 1)
+                    .fill(isOn ? theme.ground : Color.clear)
             )
         }
         .buttonStyle(.plain)
+    }
+
+    static func formatDiskSpaceSummary(availableBytes: Int64, totalBytes: Int64) -> String? {
+        guard totalBytes > 0 else { return nil }
+        let avail = MediaFormatters.formatBytes(availableBytes)
+        let total = MediaFormatters.formatBytes(totalBytes)
+        return L("library.disk_space_summary", avail, total)
     }
 
     private static func diskSpaceSummary(for folderURL: URL) -> String? {
@@ -173,11 +207,10 @@ struct LibraryHeaderView: View {
             : NSHomeDirectory()
         guard let attrs = try? FileManager.default.attributesOfFileSystem(forPath: probePath),
               let free = (attrs[.systemFreeSize] as? NSNumber)?.int64Value,
-              let total = (attrs[.systemSize] as? NSNumber)?.int64Value,
-              total > 0 else {
+              let total = (attrs[.systemSize] as? NSNumber)?.int64Value else {
             return nil
         }
-        return "\(MediaFormatters.formatBytes(free)) / \(MediaFormatters.formatBytes(total))"
+        return formatDiskSpaceSummary(availableBytes: free, totalBytes: total)
     }
 }
 
@@ -202,12 +235,12 @@ struct LibraryMirrorDevicePanel: View {
                         .fill(device.online ? theme.ready : theme.dim)
                         .frame(width: 7, height: 7)
                     Text(device.online
-                        ? String(localized: "mirror.device.online")
-                        : String(localized: "mirror.device.offline"))
+                        ? L("mirror.device.online")
+                        : L("mirror.device.offline"))
                         .font(.caption)
                         .foregroundStyle(device.online ? theme.ready : theme.muted)
                 }
-                Text("\(device.syncedCount) / \(device.totalCount) \(String(localized: "mirror.device.synced_suffix"))")
+                Text("\(device.syncedCount) / \(device.totalCount) \(L("mirror.device.synced_suffix"))")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(theme.muted)
             }
@@ -220,6 +253,8 @@ struct LibraryMirrorDevicePanel: View {
     }
 }
 
+/// Floating bottom-fixed capsule toolbar shown when Library multi-select mode is active.
+/// Matches `desktop/views/LibraryBatchBar.tsx` 1:1.
 struct LibraryBatchBar: View {
     @Environment(\.colorScheme) private var colorScheme
     let selectedCount: Int
@@ -227,65 +262,155 @@ struct LibraryBatchBar: View {
     let onOpenFolder: () -> Void
     let onRefetchSubtitles: () -> Void
     let onDelete: () -> Void
+    let onExit: () -> Void
+
+    @State private var openFolderHovered = false
+    @State private var refetchHovered = false
+    @State private var exitHovered = false
+
+    private var hasSelection: Bool { selectedCount > 0 }
+    private var canOpenFolder: Bool { selectedCount == 1 }
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
 
-        HStack(spacing: 12) {
-            Text("\(selectedCount) \(L("library.selected_suffix"))")
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(theme.foreground)
-                .monospacedDigit()
+        HStack(spacing: 4) {
+            // Selected count badge + label
+            HStack(spacing: 6) {
+                Text("\(selectedCount)")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .frame(minWidth: 22)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(theme.brand, in: Capsule())
 
-            Divider().frame(height: 16).overlay(theme.line)
+                Text(L("library.selected_suffix"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.foreground)
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, 4)
 
+            Rectangle()
+                .fill(theme.line)
+                .frame(width: 1, height: 16)
+                .padding(.horizontal, 4)
+
+            // Open folder [O] (enabled only when exactly 1 item is selected, matching Desktop)
             Button(action: onOpenFolder) {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     EarIcon(.folder, size: 13)
+                        .foregroundStyle(theme.muted)
                     Text(L("action.open_folder"))
-                        .font(.caption.weight(.medium))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(canOpenFolder ? theme.foreground : theme.muted)
+                    toolbarKeycap("O", tone: .neutral, theme: theme)
                 }
-                .foregroundStyle(selectedCount == 0 ? theme.dim : theme.foreground)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule()
+                        .fill(canOpenFolder && openFolderHovered ? theme.well : Color.clear)
+                )
             }
             .buttonStyle(.plain)
-            .disabled(selectedCount == 0)
+            .opacity(canOpenFolder ? 1 : 0.4)
+            .disabled(!canOpenFolder)
+            .onHover { openFolderHovered = $0 }
 
+            // Refetch subtitles
             Button(action: onRefetchSubtitles) {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     if isRefetching {
                         ProgressView().controlSize(.mini)
                     } else {
                         EarIcon(.subtitles, size: 13)
+                            .foregroundStyle(theme.muted)
                     }
                     Text(isRefetching ? L("action.refetching_subtitles") : L("action.refetch_subtitles"))
-                        .font(.caption.weight(.medium))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(hasSelection ? theme.foreground : theme.muted)
                 }
-                .foregroundStyle(selectedCount == 0 ? theme.dim : theme.brand)
-            }
-            .buttonStyle(.plain)
-            .disabled(selectedCount == 0 || isRefetching)
-
-            Button(action: onDelete) {
-                HStack(spacing: 5) {
-                    EarIcon(.trash, size: 13)
-                    Text(L("action.delete"))
-                        .font(.caption.weight(.semibold))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .foregroundStyle(selectedCount == 0 ? theme.dim : .white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(selectedCount == 0 ? theme.well : theme.danger)
+                    Capsule()
+                        .fill(hasSelection && !isRefetching && refetchHovered ? theme.well : Color.clear)
                 )
             }
             .buttonStyle(.plain)
-            .disabled(selectedCount == 0)
+            .opacity(hasSelection && !isRefetching ? 1 : 0.4)
+            .disabled(!hasSelection || isRefetching)
+            .onHover { refetchHovered = $0 }
+
+            // Delete [⌫]
+            Button(action: onDelete) {
+                HStack(spacing: 6) {
+                    EarIcon(.trash, size: 13)
+                        .foregroundStyle(hasSelection ? theme.danger : theme.muted)
+                    Text(L("action.delete"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(hasSelection ? theme.danger : theme.muted)
+                    toolbarKeycap("⌫", tone: hasSelection ? .danger : .neutral, theme: theme)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule()
+                        .fill(hasSelection ? theme.dangerSoft : Color.clear)
+                )
+            }
+            .buttonStyle(.plain)
+            .opacity(hasSelection ? 1 : 0.4)
+            .disabled(!hasSelection)
+
+            Rectangle()
+                .fill(theme.line)
+                .frame(width: 1, height: 16)
+                .padding(.horizontal, 2)
+
+            // Exit [Esc]
+            Button(action: onExit) {
+                HStack(spacing: 4) {
+                    EarIcon(.x, size: 13)
+                        .foregroundStyle(theme.muted)
+                    toolbarKeycap("Esc", tone: .neutral, theme: theme)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule()
+                        .fill(exitHovered ? theme.well : Color.clear)
+                )
+            }
+            .buttonStyle(.plain)
+            .onHover { exitHovered = $0 }
+            .help(L("library.exit_select_mode"))
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .background(theme.popover, in: Capsule())
         .overlay(Capsule().strokeBorder(theme.line, lineWidth: 1))
-        .shadow(color: theme.shadow, radius: 18, y: 8)
+        .shadow(color: theme.shadow, radius: 22, y: 10)
+    }
+
+    private enum KeycapTone { case neutral, danger }
+
+    private func toolbarKeycap(_ label: String, tone: KeycapTone, theme: EarTheme) -> some View {
+        Text(label)
+            .font(.system(size: 10, design: .monospaced))
+            .foregroundStyle(tone == .danger ? theme.danger : theme.dim)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(tone == .danger ? theme.danger.opacity(0.1) : theme.well.opacity(0.7))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(tone == .danger ? theme.danger.opacity(0.35) : theme.line.opacity(0.8), lineWidth: 1)
+            )
     }
 }
