@@ -411,13 +411,15 @@ struct VideoDetailStudioPane: View {
                     onToggleBilingual()
                     UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
-                    Text(showBilingual ? copy.bilingualMode : copy.primaryOnlyMode)
-                        .font(.system(size: 11, weight: .semibold))
+                    Image("languages")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 14, height: 14)
                         .foregroundStyle(showBilingual ? theme.brand : .secondary)
-                        .padding(.horizontal, 8)
-                        .frame(height: 24)
+                        .frame(width: 28, height: 24)
                         .background(
-                            showBilingual ? theme.brandSoft : theme.well,
+                            showBilingual ? theme.brandSoft : .clear,
                             in: RoundedRectangle(cornerRadius: 7, style: .continuous)
                         )
                 }
