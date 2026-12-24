@@ -3,6 +3,7 @@
 const RELEASES_URL = "https://github.com/yuler/ear/releases/latest";
 const RELEASE_API = "https://api.github.com/repos/yuler/ear/releases/latest";
 const RELEASES_LIST_API = "https://api.github.com/repos/yuler/ear/releases?per_page=20";
+const MACOS_NATIVE_VERSION_URL = "/releases/macos/version.json";
 const MACOS_NATIVE_FALLBACK = {
   version: "v0.0.1",
   url: "https://github.com/yuler/ear/releases/download/macos-v0.0.1/Ear-macos-arm64.zip",
@@ -153,19 +154,14 @@ function pickAssets(release) {
   return assets;
 }
 
-function pickMacosNativeRelease(releases) {
-  if (!Array.isArray(releases)) return null;
-  const release = releases.find((r) => r && !r.draft && /^macos-v/i.test(r.tag_name || ""));
-  if (!release) return null;
-  const asset = (release.assets || []).find(
-    ({ name = "" }) => /macos.*\.zip$/i.test(name) || /\.dmg$/i.test(name)
-  );
-  const url = asset?.browser_download_url || release.html_url;
-  if (!url) return null;
-  return {
-    version: release.tag_name.replace(/^macos-/i, ""),
-    url,
-  };
+function readMacosNativeFromDom() {
+  const link = $("dl-mac-native-link");
+  const meta = $("dl-mac-native-meta");
+  const versionMatch = String((meta && meta.textContent) || "").match(/v\d+\.\d+\.\d+/);
+  if (link && link.href && versionMatch) {
+    return { version: versionMatch[0], url: link.href };
+  }
+  return null;
 }
 
 function applyMacosNative() {
@@ -176,11 +172,18 @@ function applyMacosNative() {
   if (meta) meta.textContent = `${version} · Apple Silicon`;
 }
 
+function seedMacosNativeFromDom() {
+  const native = readMacosNativeFromDom();
+  if (native) state.macosNative = native;
+}
+
 async function syncLatestRelease() {
+  seedMacosNativeFromDom();
   const headers = { Accept: "application/vnd.github+json" };
-  const [latestRes, listRes] = await Promise.allSettled([
+  const [latestRes, listRes, nativeRes] = await Promise.allSettled([
     fetch(RELEASE_API, { headers }).then((r) => (r.ok ? r.json() : null)),
     fetch(RELEASES_LIST_API, { headers }).then((r) => (r.ok ? r.json() : null)),
+    fetch(MACOS_NATIVE_VERSION_URL).then((r) => (r.ok ? r.json() : null)),
   ]);
 
   if (latestRes.status === "fulfilled" && latestRes.value) {
@@ -215,10 +218,10 @@ async function syncLatestRelease() {
     }
   }
 
-  if (listRes.status === "fulfilled" && listRes.value) {
-    const native = pickMacosNativeRelease(listRes.value);
-    if (native) {
-      state.macosNative = native;
+  if (nativeRes.status === "fulfilled" && nativeRes.value) {
+    const native = nativeRes.value;
+    if (native.version && native.url) {
+      state.macosNative = { version: native.version, url: native.url };
       applyMacosNative();
     }
   }
@@ -231,6 +234,7 @@ document.addEventListener("DOMContentLoaded", () => {
   window.initHeroStageUI?.();
   window.initDecor?.();
   window.initHeroSync?.();
+  seedMacosNativeFromDom();
   initLang();
   initOsDetection();
   syncLatestRelease();
