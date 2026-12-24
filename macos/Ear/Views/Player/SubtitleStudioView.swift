@@ -7,13 +7,15 @@ import SwiftUI
 struct SubtitleStudioView: View {
     @Environment(\.colorScheme) private var colorScheme
     let controller: PlayerController
+    let settings: AppSettings
     let layoutMode: PlayerLayoutMode
+    var isCompact: Bool = false
 
     @State private var showRawSubtitles = false
     @State private var copiedSentenceIndex: Int?
     @State private var bookmarkedIndices: Set<Int> = []
     @State private var notesByIndex: [Int: String] = [:]
-    @State private var starredWordsByIndex: [Int: Set<Int>] = [:]
+    @State private var starredWordsByIndex: [Int: Set<String>] = [:]
     @State private var revealedWordsByIndex: [Int: Set<Int>] = [:]
 
     private var videoId: String {
@@ -53,6 +55,11 @@ struct SubtitleStudioView: View {
         .onChange(of: notesByIndex) { _, newValue in
             saveNotes(newValue, for: videoId)
         }
+        .onChange(of: starredWordsByIndex) { _, newValue in
+            if !videoId.isEmpty {
+                settings.setStarredWords(newValue, for: videoId)
+            }
+        }
         .sheet(isPresented: $showRawSubtitles) {
             RawSubtitlesSheet(
                 title: controller.entry?.title ?? "",
@@ -88,6 +95,9 @@ struct SubtitleStudioView: View {
             videoId: videoId,
             sentence: cur,
             totalCount: controller.sentences.count,
+            currentTimeMs: Int64(controller.currentTimeSec * 1000),
+            isPlaying: controller.isPlaying,
+            isCompact: isCompact,
             isMasked: masked,
             showBilingual: controller.showBilingual,
             sentenceLengthPreset: controller.sentenceLengthPreset,
@@ -122,6 +132,7 @@ struct SubtitleStudioView: View {
                             isBookmarked: bookmarkedIndices.contains(sentence.index),
                             hasNote: !(notesByIndex[sentence.index]?.isEmpty ?? true),
                             showBilingual: controller.showBilingual,
+                            isCompact: isCompact,
                             justCopied: copiedSentenceIndex == sentence.index,
                             theme: theme,
                             onPlay: { controller.playSentence(sentence) },
@@ -160,6 +171,7 @@ struct SubtitleStudioView: View {
         guard !id.isEmpty else {
             bookmarkedIndices = []
             notesByIndex = [:]
+            starredWordsByIndex = [:]
             return
         }
         let defaults = UserDefaults.standard
@@ -174,6 +186,7 @@ struct SubtitleStudioView: View {
         } else {
             notesByIndex = [:]
         }
+        starredWordsByIndex = settings.starredWords(for: id)
     }
 
     private func saveBookmarks(_ set: Set<Int>, for id: String) {
@@ -196,6 +209,7 @@ private struct SentenceRowView: View {
     let isBookmarked: Bool
     let hasNote: Bool
     let showBilingual: Bool
+    let isCompact: Bool
     let justCopied: Bool
     let theme: EarTheme
     let onPlay: () -> Void
@@ -206,40 +220,42 @@ private struct SentenceRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Text(CaptionPlayback.formatTime(sentence.startMs))
-                    .font(.caption2.monospacedDigit().weight(.medium))
-                    .foregroundStyle(isActive ? theme.brand : theme.muted)
-
-                if isBookmarked {
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 9))
-                        .foregroundStyle(theme.amber)
-                }
-
-                if hasNote {
-                    Image(systemName: "note.text")
-                        .font(.system(size: 9))
-                        .foregroundStyle(theme.brand)
-                }
-
-                Spacer()
-
-                if isHovered || isActive {
-                    Button(action: onToggleReveal) {
-                        Image(systemName: isMasked ? "eye" : "eye.slash")
-                            .font(.caption)
+            if !isCompact || isHovered || isActive || isBookmarked || hasNote {
+                HStack(spacing: 6) {
+                    if !isCompact {
+                        Text(CaptionPlayback.formatTime(sentence.startMs))
+                            .font(.caption2.monospacedDigit().weight(.medium))
+                            .foregroundStyle(isActive ? theme.brand : theme.muted)
                     }
-                    .buttonStyle(.borderless)
-                    .help(isMasked ? String(localized: "studio.reveal_sentence") : String(localized: "studio.hide_sentence"))
 
-                    Button(action: onCopy) {
-                        Image(systemName: justCopied ? "checkmark" : "doc.on.doc")
-                            .font(.caption)
-                            .foregroundStyle(justCopied ? theme.ready : theme.muted)
+                    if isBookmarked {
+                        EarIcon(.bookmark, size: 10)
+                            .foregroundStyle(theme.amber)
                     }
-                    .buttonStyle(.borderless)
-                    .help(String(localized: "studio.copy_sentence"))
+
+                    if hasNote {
+                        Image(systemName: "note.text")
+                            .font(.system(size: 9))
+                            .foregroundStyle(theme.brand)
+                    }
+
+                    Spacer()
+
+                    if isHovered || isActive {
+                        Button(action: onToggleReveal) {
+                            EarIcon(isMasked ? .eye : .eyeOff, size: 12)
+                                .foregroundStyle(theme.muted)
+                        }
+                        .buttonStyle(.borderless)
+                        .help(isMasked ? L("studio.reveal_sentence") : L("studio.hide_sentence"))
+
+                        Button(action: onCopy) {
+                            EarIcon(justCopied ? .check : .clipboard, size: 12)
+                                .foregroundStyle(justCopied ? theme.ready : theme.muted)
+                        }
+                        .buttonStyle(.borderless)
+                        .help(L("studio.copy_sentence"))
+                    }
                 }
             }
 
@@ -283,17 +299,35 @@ private struct SentenceRowView: View {
 
 private struct RawSubtitlesSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let track: LocalCaptionTrack?
     let cues: [CaptionCue]
 
+    @State private var mode: RawMode = .cues
     @State private var copied = false
 
+    private enum RawMode: String, CaseIterable {
+        case cues
+        case json
+    }
+
+    private var jsonText: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? encoder.encode(cues),
+           let str = String(data: data, encoding: .utf8) {
+            return str
+        }
+        return "[]"
+    }
+
     var body: some View {
+        let theme = EarTheme(colorScheme: colorScheme)
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(String(localized: "studio.raw_subtitles"))
+                    Text(L("studio.raw_subtitles"))
                         .font(.headline)
                     if let track {
                         Text("\(track.name) (\(track.lang)) · \(cues.count)")
@@ -301,23 +335,50 @@ private struct RawSubtitlesSheet: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+
                 Spacer()
+
+                // Cues / JSON segmented switcher (`desktop/views/RawSubtitlesModal.tsx`)
+                HStack(spacing: 2) {
+                    ForEach(RawMode.allCases, id: \.self) { tab in
+                        let isOn = mode == tab
+                        Button {
+                            mode = tab
+                            copied = false
+                        } label: {
+                            Text(tab == .cues ? L("player.raw.cues") : L("player.raw.json"))
+                                .font(.system(size: 11.5, weight: .medium))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .foregroundStyle(isOn ? theme.foreground : theme.muted)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(isOn ? theme.card : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(2)
+                .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
+
                 Button {
-                    let allText = cues.map {
-                        "[\(CaptionPlayback.formatTime($0.startMs))] \($0.text)"
-                    }.joined(separator: "\n")
+                    let payload: String = mode == .json
+                        ? jsonText
+                        : cues.map { "[\(CaptionPlayback.formatTime($0.startMs))] \($0.text)" }.joined(separator: "\n")
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(allText, forType: .string)
+                    NSPasteboard.general.setString(payload, forType: .string)
                     copied = true
                 } label: {
-                    Label(
-                        copied ? String(localized: "studio.copied") : String(localized: "studio.copy_all"),
-                        systemImage: copied ? "checkmark" : "doc.on.doc"
-                    )
+                    HStack(spacing: 5) {
+                        EarIcon(copied ? .check : .clipboard, size: 12)
+                        Text(copied ? L("studio.copied") : L("studio.copy_all"))
+                    }
                 }
                 .buttonStyle(.bordered)
 
-                Button(String(localized: "action.dismiss")) {
+                Button(L("action.dismiss")) {
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
@@ -327,22 +388,31 @@ private struct RawSubtitlesSheet: View {
             Divider()
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(cues) { cue in
-                        HStack(alignment: .top, spacing: 10) {
-                            Text(CaptionPlayback.formatTime(cue.startMs))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .frame(width: 44, alignment: .trailing)
-                            Text(cue.text)
-                                .font(.callout)
-                                .textSelection(.enabled)
+                if mode == .json {
+                    Text(jsonText)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(theme.foreground)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                        .padding(16)
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(cues) { cue in
+                            HStack(alignment: .top, spacing: 10) {
+                                Text(CaptionPlayback.formatTime(cue.startMs))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                                Text(cue.text)
+                                    .font(.callout)
+                                    .textSelection(.enabled)
+                            }
                         }
                     }
+                    .padding(16)
                 }
-                .padding(16)
             }
         }
-        .frame(minWidth: 520, minHeight: 420)
+        .frame(minWidth: 680, minHeight: 480)
     }
 }

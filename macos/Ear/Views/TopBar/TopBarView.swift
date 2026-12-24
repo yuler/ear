@@ -32,7 +32,7 @@ struct TopBarView: View {
         HStack(spacing: 12) {
             // EarMark Loop Resonance logo button (34x34 rounded square)
             Button(action: onLogoPress) {
-                EarMarkView(size: 18, isHighlighted: logoHovered)
+                EarMarkView(size: 18, isHighlighted: logoHovered, animated: logoHovered)
                     .frame(width: 34, height: 34)
                     .background(
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -45,12 +45,11 @@ struct TopBarView: View {
             }
             .buttonStyle(.plain)
             .onHover { logoHovered = $0 }
-            .help(String(localized: "action.back_to_library"))
+            .help(L("action.back_to_library"))
 
             // Global Omnibar (Search + YouTube URL parser)
             HStack(spacing: 8) {
-                Image(systemName: isLinkText ? "link" : "magnifyingglass")
-                    .font(.system(size: 13, weight: .medium))
+                EarIcon(isLinkText ? .link : .search, size: 14)
                     .foregroundStyle(isLinkText ? theme.brand : theme.muted)
 
                 TextField(placeholder, text: $omnibarText)
@@ -65,26 +64,24 @@ struct TopBarView: View {
                         .controlSize(.small)
                 } else if !omnibarText.isEmpty {
                     Button(action: onClear) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
+                        EarIcon(.x, size: 10)
                             .foregroundStyle(theme.foreground)
                             .frame(width: 18, height: 18)
                             .background(Circle().fill(theme.dim.opacity(0.35)))
                     }
                     .buttonStyle(.plain)
-                    .help(String(localized: "action.clear_selection"))
+                    .help(L("action.clear_selection"))
                 } else {
                     HStack(spacing: 6) {
                         if showClipboardPasteButton {
                             Button(action: onPasteClipboard) {
-                                Image(systemName: "doc.on.clipboard")
-                                    .font(.system(size: 12))
+                                EarIcon(.clipboard, size: 13)
                                     .foregroundStyle(theme.muted)
                                     .frame(width: 22, height: 22)
                                     .background(RoundedRectangle(cornerRadius: 5).fill(Color.clear))
                             }
                             .buttonStyle(.plain)
-                            .help(String(localized: "topbar.paste_clipboard"))
+                            .help(L("topbar.paste_clipboard"))
                         }
                         KeycapBadge("⌘L")
                     }
@@ -107,8 +104,7 @@ struct TopBarView: View {
             // Settings gear button (right-aligned, with brand-blue update dot)
             Button(action: onOpenSettings) {
                 ZStack(alignment: .topTrailing) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 14, weight: .medium))
+                    EarIcon(.settings, size: 15)
                         .foregroundStyle(isSettingsOpen ? theme.brand : theme.muted)
                         .frame(width: 32, height: 32)
                         .background(
@@ -131,7 +127,7 @@ struct TopBarView: View {
             }
             .buttonStyle(.plain)
             .onHover { settingsHovered = $0 }
-            .help(String(localized: "topbar.settings_hint"))
+            .help(L("topbar.settings_hint"))
         }
         // Leading 78pt clears macOS window traffic lights under `.hiddenTitleBar`
         .padding(.leading, 78)

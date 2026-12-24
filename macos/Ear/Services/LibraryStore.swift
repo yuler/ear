@@ -12,9 +12,63 @@ public final class LibraryStore {
     public private(set) var isLoading = false
     public private(set) var lastError: String?
 
+    @ObservationIgnored private var watchDescriptor: Int32 = -1
+    @ObservationIgnored private var watchSource: DispatchSourceFileSystemObject?
+    @ObservationIgnored private var debounceWorkItem: DispatchWorkItem?
+
     public init(paths: DataPaths = .current(), fileManager: FileManager = .default) {
         self.paths = paths
         self.fileManager = fileManager
+    }
+
+    deinit {
+        debounceWorkItem?.cancel()
+        watchSource?.cancel()
+    }
+
+    /// Watches `<dataDir>/library/` for external CLI writes and reloads with a 250ms debounce.
+    public func startWatching() {
+        guard watchSource == nil else { return }
+        let root = paths.libraryRoot
+        try? fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        let fd = open(root.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        watchDescriptor = fd
+
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: [.write, .delete, .rename, .extend],
+            queue: DispatchQueue.global(qos: .utility)
+        )
+        source.setEventHandler { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.scheduleDebouncedReload()
+            }
+        }
+        source.setCancelHandler { [fd] in
+            close(fd)
+        }
+        watchSource = source
+        source.resume()
+    }
+
+    public func stopWatching() {
+        debounceWorkItem?.cancel()
+        debounceWorkItem = nil
+        watchSource?.cancel()
+        watchSource = nil
+        watchDescriptor = -1
+    }
+
+    private func scheduleDebouncedReload() {
+        debounceWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.reload()
+            }
+        }
+        debounceWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: item)
     }
 
     public func reload() {

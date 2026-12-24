@@ -131,60 +131,192 @@ public struct EarTheme: Sendable {
 }
 
 /// Loop Resonance ("e)") brand mark matching `desktop/ui/EarMark.tsx`.
+/// Static at rest; when `animated` is true (e.g. on hover) and Reduce Motion is off,
+/// plays the 3.2s traveling pulse + resonating arc + expanding ripple cycle.
 public struct EarMarkView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     public let size: CGFloat
     public var isHighlighted: Bool
+    public var animated: Bool
 
-    public init(size: CGFloat = 18, isHighlighted: Bool = false) {
+    @State private var animationStart: Date = .now
+
+    private static let viewBox: CGFloat = 24
+    private static let pad: CGFloat = 4
+    private static let totalViewBox: CGFloat = 32
+    private static let cycleDuration: Double = 3.2
+    private static let loopLength: CGFloat = 12 + 6 * ((7 * .pi) / 4)
+    private static let pathScale: CGFloat = (12 + 6 * ((7 * .pi) / 4)) / 100
+    private static let flowDash: CGFloat = 14 * ((12 + 6 * ((7 * .pi) / 4)) / 100)
+    private static let flowGap: CGFloat = 140 * ((12 + 6 * ((7 * .pi) / 4)) / 100)
+    private static let flowStart: CGFloat = 16 * ((12 + 6 * ((7 * .pi) / 4)) / 100)
+    private static let flowEnd: CGFloat = -102 * ((12 + 6 * ((7 * .pi) / 4)) / 100)
+    private static let arcOrigin = CGPoint(x: 11, y: 12)
+    private static let arcRadius: CGFloat = 10
+    private static let arcHalfAngle = atan2(5.74, 8.19)
+
+    public init(size: CGFloat = 18, isHighlighted: Bool = false, animated: Bool = false) {
         self.size = size
         self.isHighlighted = isHighlighted
+        self.animated = animated
+    }
+
+    private var isAnimating: Bool {
+        (animated || isHighlighted) && !reduceMotion
     }
 
     public var body: some View {
+        let padPx = (size * Self.pad) / Self.viewBox
+        let canvasDim = (size * Self.totalViewBox) / Self.viewBox
+
+        ZStack {
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isAnimating)) { timeline in
+                let phase = currentPhase(at: timeline.date)
+                drawCanvas(phase: phase)
+                    .frame(width: canvasDim, height: canvasDim)
+            }
+            .offset(x: 0, y: 0)
+            .padding(-padPx)
+        }
+        .frame(width: size, height: size)
+        .onChange(of: isAnimating) { _, active in
+            if active {
+                animationStart = .now
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func currentPhase(at date: Date) -> Double {
+        guard isAnimating else { return -1 }
+        let elapsed = max(0, date.timeIntervalSince(animationStart))
+        return elapsed.truncatingRemainder(dividingBy: Self.cycleDuration) / Self.cycleDuration
+    }
+
+    private func drawCanvas(phase: Double) -> some View {
         let theme = EarTheme(colorScheme: colorScheme)
-        Canvas { context, canvasSize in
-            let viewBox: CGFloat = 24
-            let scale = min(canvasSize.width, canvasSize.height) / viewBox
-            let offsetX = (canvasSize.width - viewBox * scale) / 2
-            let offsetY = (canvasSize.height - viewBox * scale) / 2
+        let accent = theme.isDark
+            ? Color(red: 0x2F / 255, green: 0x7C / 255, blue: 0xF6 / 255)
+            : Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xEB / 255)
+        let hoverAccent = theme.isDark
+            ? Color(red: 0x3B / 255, green: 0x82 / 255, blue: 0xF6 / 255)
+            : Color(red: 0x1D / 255, green: 0x4E / 255, blue: 0xD8 / 255)
+        let arcColor = (animated || isHighlighted) ? hoverAccent : accent
 
-            var transform = CGAffineTransform.identity
-            transform = transform.translatedBy(x: offsetX, y: offsetY)
-            transform = transform.scaledBy(x: scale, y: scale)
+        return Canvas { context, canvasSize in
+            let unit = min(canvasSize.width, canvasSize.height) / Self.totalViewBox
+            guard unit > 0 else { return }
 
-            let strokeStyle = StrokeStyle(lineWidth: 2.0 * scale, lineCap: .round, lineJoin: .round)
+            let baseTransform = CGAffineTransform.identity
+                .scaledBy(x: unit, y: unit)
+                .translatedBy(x: Self.pad, y: Self.pad)
 
-            // 1. Base "e" loop
+            let strokeStyle = StrokeStyle(lineWidth: 2.0 * unit, lineCap: .round, lineJoin: .round)
+
             var loopPath = Path()
             loopPath.move(to: CGPoint(x: 5, y: 12))
             loopPath.addLine(to: CGPoint(x: 17, y: 12))
             loopPath.addArc(
-                center: CGPoint(x: 11, y: 12),
+                center: Self.arcOrigin,
                 radius: 6,
                 startAngle: .radians(0),
                 endAngle: .radians(.pi / 4),
                 clockwise: true
             )
-            context.stroke(loopPath.applying(transform), with: .color(theme.foreground), style: strokeStyle)
 
-            // 2. Resonating outer arc ")"
-            let halfAngle = atan2(5.74, 8.19)
             var arcPath = Path()
             arcPath.addArc(
-                center: CGPoint(x: 11, y: 12),
-                radius: 10,
-                startAngle: .radians(-halfAngle),
-                endAngle: .radians(halfAngle),
+                center: Self.arcOrigin,
+                radius: Self.arcRadius,
+                startAngle: .radians(-Self.arcHalfAngle),
+                endAngle: .radians(Self.arcHalfAngle),
                 clockwise: false
             )
-            let arcColor = isHighlighted
-                ? theme.brand
-                : theme.brand.opacity(0.92)
-            context.stroke(arcPath.applying(transform), with: .color(arcColor), style: strokeStyle)
+
+            // 1. Base "e" loop in foreground color
+            context.stroke(loopPath.applying(baseTransform), with: .color(theme.foreground), style: strokeStyle)
+
+            if phase >= 0 {
+                let eased = Self.easeInOutSine(phase)
+                let flowOffset = Self.flowStart + (Self.flowEnd - Self.flowStart) * CGFloat(eased)
+
+                // 2. Traveling accent pulse along the "e" loop
+                let flowStyle = StrokeStyle(
+                    lineWidth: 2.0 * unit,
+                    lineCap: .round,
+                    lineJoin: .round,
+                    dash: [Self.flowDash * unit, Self.flowGap * unit],
+                    dashPhase: flowOffset * unit
+                )
+                context.stroke(loopPath.applying(baseTransform), with: .color(accent), style: flowStyle)
+
+                // 3. Expanding ripple ghost arc (`earRip`)
+                let ghostOpacity: Double
+                if phase < 0.8 {
+                    ghostOpacity = 0
+                } else if phase < 0.85 {
+                    ghostOpacity = 0.45 * ((phase - 0.8) / 0.05)
+                } else {
+                    ghostOpacity = 0.45 * (1.0 - Self.easeOutQuad((phase - 0.85) / 0.15))
+                }
+                let ghostScale: CGFloat = phase < 0.8
+                    ? 1.0
+                    : 1.0 + 0.3 * CGFloat(Self.easeOutQuad((phase - 0.8) / 0.2))
+
+                if ghostOpacity > 0.001 {
+                    let ghostTransform = Self.scaledAroundArcOrigin(scale: ghostScale, base: baseTransform)
+                    context.stroke(
+                        arcPath.applying(ghostTransform),
+                        with: .color(accent.opacity(ghostOpacity)),
+                        style: strokeStyle
+                    )
+                }
+
+                // 4. Resonating outer arc (`earRes`)
+                let arcOpacity: Double
+                let arcScale: CGFloat
+                if phase < 0.64 {
+                    arcOpacity = 0.45
+                    arcScale = 1.0
+                } else if phase < 0.88 {
+                    let t = Self.easeInOutSine((phase - 0.64) / 0.24)
+                    arcOpacity = 0.45 + 0.55 * t
+                    arcScale = 1.0 + 0.04 * CGFloat(t)
+                } else {
+                    let t = Self.easeInOutSine((phase - 0.88) / 0.12)
+                    arcOpacity = 1.0 - 0.55 * t
+                    arcScale = 1.04 - 0.04 * CGFloat(t)
+                }
+                let arcTransform = Self.scaledAroundArcOrigin(scale: arcScale, base: baseTransform)
+                context.stroke(
+                    arcPath.applying(arcTransform),
+                    with: .color(arcColor.opacity(arcOpacity)),
+                    style: strokeStyle
+                )
+            } else {
+                // Static outer arc at rest
+                context.stroke(arcPath.applying(baseTransform), with: .color(arcColor), style: strokeStyle)
+            }
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+    }
+
+    private static func scaledAroundArcOrigin(scale: CGFloat, base: CGAffineTransform) -> CGAffineTransform {
+        var t = base
+        t = t.translatedBy(x: arcOrigin.x, y: arcOrigin.y)
+        t = t.scaledBy(x: scale, y: scale)
+        t = t.translatedBy(x: -arcOrigin.x, y: -arcOrigin.y)
+        return t
+    }
+
+    private static func easeInOutSine(_ x: Double) -> Double {
+        -(cos(.pi * max(0, min(1, x))) - 1) / 2
+    }
+
+    private static func easeOutQuad(_ x: Double) -> Double {
+        let clamped = max(0, min(1, x))
+        return 1 - (1 - clamped) * (1 - clamped)
     }
 }
 

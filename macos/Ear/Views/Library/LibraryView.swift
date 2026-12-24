@@ -9,8 +9,11 @@ struct LibraryView: View {
     let downloadManager: DownloadManager
     let discoverService: DiscoverService
     let mirrorService: MirrorService
+    let backfillService: SubtitleBackfillService
+    let mergeCoordinator: DownloadMergeCoordinator
     let settings: AppSettings
     let searchText: String
+    let heroNamespace: Namespace.ID
 
     @Binding var selectionMode: Bool
     @Binding var selectedVideoIds: Set<String>
@@ -21,6 +24,8 @@ struct LibraryView: View {
     let onFocusOmnibar: () -> Void
 
     @State private var activeSourceId: String = "local"
+    @State private var focusedIndex: Int? = nil
+    @State private var showBatchDeleteConfirm = false
 
     private var trimmedSearch: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -64,7 +69,7 @@ struct LibraryView: View {
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
-        let totalCount = activeDevice?.syncedCount ?? (libraryStore.entries.count + downloadManager.activeCount)
+        let totalCount = activeDevice?.inventory?.count ?? activeDevice?.syncedCount ?? (libraryStore.entries.count + downloadManager.activeCount)
         let folderURL = settings.effectiveDownloadFolder(paths: libraryStore.paths)
 
         ZStack(alignment: .bottom) {
@@ -96,7 +101,12 @@ struct LibraryView: View {
                         )
 
                         if let device = activeDevice {
-                            LibraryMirrorDevicePanel(device: device)
+                            DeviceLibraryView(
+                                device: device,
+                                searchText: searchText,
+                                backfillService: backfillService,
+                                wantBilingual: settings.showBilingualSubtitles
+                            )
                         } else {
                             if !filteredDownloads.isEmpty {
                                 activeDownloadsSection(theme: theme)
@@ -106,14 +116,18 @@ struct LibraryView: View {
                                 emptyStateView(theme: theme)
                             } else if !filteredEntries.isEmpty {
                                 LazyVGrid(columns: gridColumns, spacing: 16) {
-                                    ForEach(filteredEntries) { entry in
+                                    ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { idx, entry in
                                         LibraryGridCard(
                                             entry: entry,
                                             posterURL: libraryStore.resolvedPosterURL(for: entry),
                                             selectionMode: selectionMode,
-                                            isSelected: selectedVideoIds.contains(entry.videoId)
+                                            isSelected: selectedVideoIds.contains(entry.videoId),
+                                            isKeyboardFocused: focusedIndex == idx,
+                                            mergePhase: mergeCoordinator.cardPhases[entry.videoId],
+                                            heroNamespace: heroNamespace
                                         )
                                         .onTapGesture {
+                                            focusedIndex = idx
                                             if selectionMode {
                                                 toggleSelection(entry.videoId)
                                             } else {
@@ -151,14 +165,50 @@ struct LibraryView: View {
             if selectionMode {
                 LibraryBatchBar(
                     selectedCount: selectedVideoIds.count,
-                    onDeleteLibraryOnly: { deleteSelected(deleteMediaFile: false) },
-                    onDeleteWithMedia: { deleteSelected(deleteMediaFile: true) }
+                    isRefetching: backfillService.isBusy,
+                    onOpenFolder: {
+                        NSWorkspace.shared.open(folderURL)
+                    },
+                    onRefetchSubtitles: {
+                        let targets = filteredEntries
+                            .filter { selectedVideoIds.contains($0.videoId) }
+                            .map { BackfillVideoTarget(videoId: $0.videoId, url: $0.url, title: $0.title) }
+                        Task { await backfillService.refetchMany(targets) }
+                    },
+                    onDelete: {
+                        showBatchDeleteConfirm = true
+                    }
                 )
                 .padding(.bottom, 18)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+
+            // Floating shared-element merge flight overlay (`DownloadMergeOverlay`)
+            DownloadMergeOverlayView(coordinator: mergeCoordinator)
+        }
+        .coordinateSpace(name: "ear.library.stage")
+        .onPreferenceChange(MergeAnchorPreferenceKey.self) { anchors in
+            mergeCoordinator.updateAnchors(anchors)
         }
         .animation(.easeInOut(duration: 0.18), value: selectionMode)
+        .onKeyPress { press in
+            handleLibraryKeyPress(press)
+        }
+        .confirmationDialog(
+            L("library.delete_confirm.title", selectedVideoIds.count),
+            isPresented: $showBatchDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(L("library.delete_from_library"), role: .destructive) {
+                deleteSelected(deleteMediaFile: false)
+            }
+            Button(L("library.delete_with_media"), role: .destructive) {
+                deleteSelected(deleteMediaFile: true)
+            }
+            Button(L("action.cancel"), role: .cancel) {}
+        } message: {
+            Text(L("library.delete_confirm.message"))
+        }
         .onChange(of: pairedDevices) { _, devices in
             if activeSourceId != "local" && !devices.contains(where: { $0.id == activeSourceId }) {
                 activeSourceId = "local"
@@ -167,6 +217,7 @@ struct LibraryView: View {
         .onChange(of: activeSourceId) { _, newId in
             if newId != "local" {
                 selectedVideoIds.removeAll()
+                focusedIndex = nil
             }
         }
         .task {
@@ -174,15 +225,95 @@ struct LibraryView: View {
         }
     }
 
+    private func handleLibraryKeyPress(_ press: KeyPress) -> KeyPress.Result {
+        guard activeDevice == nil, !filteredEntries.isEmpty else { return .ignored }
+        let count = filteredEntries.count
+
+        if press.modifiers == .command, press.characters.lowercased() == "a" {
+            selectionMode = true
+            selectedVideoIds = Set(filteredEntries.map(\.videoId))
+            return .handled
+        }
+
+        guard press.modifiers.isEmpty else { return .ignored }
+
+        switch press.key {
+        case .rightArrow:
+            focusedIndex = min(count - 1, (focusedIndex ?? -1) + 1)
+            return .handled
+        case .leftArrow:
+            focusedIndex = max(0, (focusedIndex ?? 1) - 1)
+            return .handled
+        case .downArrow:
+            focusedIndex = min(count - 1, (focusedIndex ?? -1) + 3)
+            return .handled
+        case .upArrow:
+            focusedIndex = max(0, (focusedIndex ?? 3) - 3)
+            return .handled
+        case .return:
+            if let idx = focusedIndex, idx < count {
+                let entry = filteredEntries[idx]
+                if selectionMode {
+                    toggleSelection(entry.videoId)
+                } else {
+                    onOpenEntry(entry)
+                }
+                return .handled
+            }
+        case .delete, .deleteForward:
+            if selectionMode && !selectedVideoIds.isEmpty {
+                showBatchDeleteConfirm = true
+                return .handled
+            } else if let idx = focusedIndex, idx < count {
+                selectedVideoIds = [filteredEntries[idx].videoId]
+                showBatchDeleteConfirm = true
+                return .handled
+            }
+        default:
+            break
+        }
+
+        switch press.characters.lowercased() {
+        case "a" where selectionMode:
+            if allVisibleSelected {
+                selectedVideoIds.removeAll()
+            } else {
+                selectedVideoIds = Set(filteredEntries.map(\.videoId))
+            }
+            return .handled
+        case "o":
+            if let idx = focusedIndex, idx < count {
+                let entry = filteredEntries[idx]
+                if let url = libraryStore.resolvedMediaURL(
+                    for: entry,
+                    downloadFolder: settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
+                ) {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                    return .handled
+                }
+            }
+        case " " where selectionMode:
+            if let idx = focusedIndex, idx < count {
+                toggleSelection(filteredEntries[idx].videoId)
+                return .handled
+            }
+        default:
+            break
+        }
+        return .ignored
+    }
+
     private func activeDownloadsSection(theme: EarTheme) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(String(localized: "downloads.section_title"))
+            Text(L("downloads.section_title"))
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(theme.muted)
 
             ForEach(filteredDownloads) { task in
                 DownloadTaskRow(
                     task: task,
+                    onPause: { downloadManager.pause(videoId: task.videoId) },
+                    onResume: { downloadManager.resume(videoId: task.videoId) },
                     onCancel: { downloadManager.cancel(videoId: task.videoId) },
                     onRetry: { downloadManager.retry(videoId: task.videoId) },
                     onDismiss: { downloadManager.dismiss(videoId: task.videoId) }
@@ -198,11 +329,11 @@ struct LibraryView: View {
                 .frame(maxWidth: .infinity, minHeight: 260)
         } else {
             ContentUnavailableView {
-                Label(String(localized: "library.empty_title"), systemImage: "ear.badge.waveform")
+                Label(L("library.empty_title"), systemImage: "ear.badge.waveform")
             } description: {
-                Text(String(localized: "library.empty_subtitle"))
+                Text(L("library.empty_subtitle"))
             } actions: {
-                Button(String(localized: "action.add_url"), action: onFocusOmnibar)
+                Button(L("action.add_url"), action: onFocusOmnibar)
                     .buttonStyle(.borderedProminent)
                     .tint(theme.brand)
             }
@@ -215,7 +346,7 @@ struct LibraryView: View {
         Button {
             onOpenEntry(entry)
         } label: {
-            Label(String(localized: "action.open"), systemImage: "play.circle")
+            Label(L("action.open"), systemImage: "play.circle")
         }
 
         if let mediaURL = libraryStore.resolvedMediaURL(
@@ -225,15 +356,25 @@ struct LibraryView: View {
             Button {
                 NSWorkspace.shared.activateFileViewerSelecting([mediaURL])
             } label: {
-                Label(String(localized: "action.reveal_in_finder"), systemImage: "folder")
+                Label(L("action.reveal_in_finder"), systemImage: "folder")
             }
+        }
+
+        Button {
+            Task {
+                await backfillService.refetchMany([
+                    BackfillVideoTarget(videoId: entry.videoId, url: entry.url, title: entry.title),
+                ])
+            }
+        } label: {
+            Label(L("action.refetch_subtitles"), systemImage: "captions.bubble")
         }
 
         Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(entry.url, forType: .string)
         } label: {
-            Label(String(localized: "action.copy_url"), systemImage: "link")
+            Label(L("action.copy_url"), systemImage: "link")
         }
 
         Divider()
@@ -246,7 +387,7 @@ struct LibraryView: View {
                 downloadFolder: settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
             )
         } label: {
-            Label(String(localized: "action.delete_from_library"), systemImage: "trash")
+            Label(L("action.delete_from_library"), systemImage: "trash")
         }
 
         Button(role: .destructive) {
@@ -257,7 +398,7 @@ struct LibraryView: View {
                 downloadFolder: settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
             )
         } label: {
-            Label(String(localized: "action.delete_with_media"), systemImage: "trash.fill")
+            Label(L("action.delete_with_media"), systemImage: "trash.fill")
         }
     }
 

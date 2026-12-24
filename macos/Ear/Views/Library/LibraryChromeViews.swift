@@ -46,8 +46,7 @@ struct LibraryHeaderView: View {
                 if isLocal {
                     Button(action: onToggleSelectionMode) {
                         HStack(spacing: 5) {
-                            Image(systemName: "checklist")
-                                .font(.system(size: 11.5, weight: .medium))
+                            EarIcon(.listChecks, size: 13)
                             KeycapBadge("X", highlighted: selectionMode)
                         }
                         .padding(.horizontal, 8)
@@ -63,7 +62,7 @@ struct LibraryHeaderView: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .help(String(localized: "library.batch_toggle_hint"))
+                    .help(L("library.batch_toggle_hint"))
 
                     if selectionMode {
                         Button(action: onToggleSelectAll) {
@@ -101,8 +100,7 @@ struct LibraryHeaderView: View {
                     NSWorkspace.shared.open(folderURL)
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "folder")
-                            .font(.system(size: 11))
+                        EarIcon(.folder, size: 12)
                         Text(displayPath)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -110,7 +108,7 @@ struct LibraryHeaderView: View {
                     .foregroundStyle(theme.muted)
                 }
                 .buttonStyle(.plain)
-                .help(String(localized: "action.reveal_in_finder"))
+                .help(L("action.reveal_in_finder"))
 
                 if let diskSummary {
                     Text("·")
@@ -225,38 +223,61 @@ struct LibraryMirrorDevicePanel: View {
 struct LibraryBatchBar: View {
     @Environment(\.colorScheme) private var colorScheme
     let selectedCount: Int
-    let onDeleteLibraryOnly: () -> Void
-    let onDeleteWithMedia: () -> Void
+    let isRefetching: Bool
+    let onOpenFolder: () -> Void
+    let onRefetchSubtitles: () -> Void
+    let onDelete: () -> Void
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
 
         HStack(spacing: 12) {
-            Text("\(selectedCount) \(String(localized: "library.selected_suffix"))")
+            Text("\(selectedCount) \(L("library.selected_suffix"))")
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(theme.foreground)
                 .monospacedDigit()
 
             Divider().frame(height: 16).overlay(theme.line)
 
-            Button(action: onDeleteLibraryOnly) {
-                Label(String(localized: "action.delete_from_library"), systemImage: "trash")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(selectedCount == 0 ? theme.dim : theme.danger)
+            Button(action: onOpenFolder) {
+                HStack(spacing: 5) {
+                    EarIcon(.folder, size: 13)
+                    Text(L("action.open_folder"))
+                        .font(.caption.weight(.medium))
+                }
+                .foregroundStyle(selectedCount == 0 ? theme.dim : theme.foreground)
             }
             .buttonStyle(.plain)
             .disabled(selectedCount == 0)
 
-            Button(action: onDeleteWithMedia) {
-                Label(String(localized: "action.delete_with_media"), systemImage: "trash.fill")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .foregroundStyle(selectedCount == 0 ? theme.dim : .white)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(selectedCount == 0 ? theme.well : theme.danger)
-                    )
+            Button(action: onRefetchSubtitles) {
+                HStack(spacing: 5) {
+                    if isRefetching {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        EarIcon(.subtitles, size: 13)
+                    }
+                    Text(isRefetching ? L("action.refetching_subtitles") : L("action.refetch_subtitles"))
+                        .font(.caption.weight(.medium))
+                }
+                .foregroundStyle(selectedCount == 0 ? theme.dim : theme.brand)
+            }
+            .buttonStyle(.plain)
+            .disabled(selectedCount == 0 || isRefetching)
+
+            Button(action: onDelete) {
+                HStack(spacing: 5) {
+                    EarIcon(.trash, size: 13)
+                    Text(L("action.delete"))
+                        .font(.caption.weight(.semibold))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .foregroundStyle(selectedCount == 0 ? theme.dim : .white)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(selectedCount == 0 ? theme.well : theme.danger)
+                )
             }
             .buttonStyle(.plain)
             .disabled(selectedCount == 0)

@@ -53,6 +53,8 @@ public struct UpdaterConfiguration: Equatable, Sendable {
 public final class UpdaterController {
     public private(set) var isAvailable: Bool
     public private(set) var canCheckForUpdates: Bool
+    /// Only becomes `true` when Sparkle actually discovers a newer valid update.
+    public private(set) var hasAvailableUpdate: Bool = false
 
     public var automaticallyChecksForUpdates: Bool {
         didSet {
@@ -64,19 +66,27 @@ public final class UpdaterController {
     }
 
     private let controller: SPUStandardUpdaterController?
+    private let delegateProxy: UpdaterDelegateProxy?
     private var canCheckCancellable: AnyCancellable?
 
     public init(configuration: UpdaterConfiguration = .from()) {
         if configuration.shouldStartUpdater {
+            let proxy = UpdaterDelegateProxy()
             let spu = SPUStandardUpdaterController(
                 startingUpdater: true,
-                updaterDelegate: nil,
+                updaterDelegate: proxy,
                 userDriverDelegate: nil
             )
+            self.delegateProxy = proxy
             self.controller = spu
             self.isAvailable = true
             self.canCheckForUpdates = spu.updater.canCheckForUpdates
             self.automaticallyChecksForUpdates = spu.updater.automaticallyChecksForUpdates
+            proxy.onUpdateAvailabilityChanged = { [weak self] available in
+                Task { @MainActor in
+                    self?.hasAvailableUpdate = available
+                }
+            }
             self.canCheckCancellable = spu.updater
                 .publisher(for: \.canCheckForUpdates)
                 .receive(on: DispatchQueue.main)
@@ -84,6 +94,7 @@ public final class UpdaterController {
                     self?.canCheckForUpdates = value
                 }
         } else {
+            self.delegateProxy = nil
             self.controller = nil
             self.isAvailable = false
             self.canCheckForUpdates = false
@@ -93,5 +104,17 @@ public final class UpdaterController {
 
     public func checkForUpdates() {
         controller?.checkForUpdates(nil)
+    }
+}
+
+private final class UpdaterDelegateProxy: NSObject, SPUUpdaterDelegate {
+    var onUpdateAvailabilityChanged: ((Bool) -> Void)?
+
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        onUpdateAvailabilityChanged?(true)
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+        onUpdateAvailabilityChanged?(false)
     }
 }
