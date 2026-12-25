@@ -1,8 +1,9 @@
 name: "web:deploy"
 
-# Deploys web/public plus releases/macos/appcast.xml fetched from the latest
-# published macos-v* GitHub Release. release-macos.yml triggers this workflow
-# via `gh workflow run web-deploy.yml --ref main` after publishing a release.
+# Deploys web/public plus releases/macos/appcast.xml and version.json from the
+# latest published macos-v* GitHub Release, and stamps the landing page macOS
+# Native version. release-macos.yml triggers this workflow via
+# `gh workflow run web-deploy.yml --ref main` after publishing a release.
 on:
   push:
     branches:
@@ -30,11 +31,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Fetch macOS Sparkle appcast
+      - name: Fetch macOS Sparkle appcast and stamp landing version
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: bash scripts/pages-macos-appcast.sh web/public/releases/macos
+        run: bash scripts/pages-macos-appcast.sh web/public/releases/macos web/public
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
