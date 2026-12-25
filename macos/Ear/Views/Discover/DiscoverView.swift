@@ -1,6 +1,7 @@
+import AppKit
 import SwiftUI
 
-/// Curated language-learning material browser aligned with `09-desktop` (02a/02b).
+/// Curated language-learning material browser aligned with `desktop/views/discover/DiscoverView.tsx`.
 struct DiscoverView: View {
     @Environment(\.colorScheme) private var colorScheme
 
@@ -11,68 +12,100 @@ struct DiscoverView: View {
     let onBackToLibrary: () -> Void
     let onSelectItem: (DiscoverItem) -> Void
     let onOpenEntry: (LibraryEntry) -> Void
+    var onClearSearch: (() -> Void)? = nil
 
-    @State private var selectedLanguage: String? = nil
+    @State private var selectedLanguage: String? = "en"
     @State private var selectedLevel: String? = nil
+    @State private var focusedIndex: Int? = nil
+    @State private var backHovered = false
+    @State private var refreshHovered = false
 
     private let columns = [
-        GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 14),
+        GridItem(.adaptive(minimum: 200, maximum: 320), spacing: 16),
     ]
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
         let languages = DiscoverCatalog.availableLanguages(in: discoverService.items)
-        let levels = DiscoverCatalog.availableLevels(in: discoverService.items, language: selectedLanguage)
+        let effectiveLang = languages.contains(selectedLanguage ?? "") ? selectedLanguage : languages.first
+        let levels = DiscoverCatalog.availableLevels(in: discoverService.items, language: effectiveLang)
         let filtered = DiscoverCatalog.filter(
             items: discoverService.items,
-            language: selectedLanguage,
+            language: effectiveLang,
             level: selectedLevel,
             searchQuery: searchText
         )
 
-        VStack(spacing: 0) {
-            controlBar(theme: theme, languages: languages, levels: levels)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                controlBar(theme: theme, languages: languages, activeLanguage: effectiveLang, levels: levels)
 
-            if discoverService.isLoading && discoverService.items.isEmpty {
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text(String(localized: "discover.loading"))
-                        .font(.callout)
-                        .foregroundStyle(theme.muted)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let error = discoverService.errorMessage, discoverService.items.isEmpty {
-                ContentUnavailableView {
-                    Label(String(localized: "discover.error_title"), systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(error)
-                } actions: {
-                    Button(String(localized: "action.retry")) {
-                        Task { await discoverService.load(refresh: true) }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(theme.brand)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if filtered.isEmpty {
-                ContentUnavailableView {
-                    Label(String(localized: "discover.empty_title"), systemImage: "safari")
-                } description: {
-                    Text(String(localized: "discover.empty_subtitle"))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
+                if discoverService.isLoading && discoverService.items.isEmpty {
                     LazyVGrid(columns: columns, spacing: 16) {
-                        ForEach(filtered) { item in
-                            DiscoverPosterCard(
+                        ForEach(0..<8, id: \.self) { _ in
+                            DiscoverCardSkeletonView()
+                        }
+                    }
+                } else if let error = discoverService.errorMessage, discoverService.items.isEmpty {
+                    VStack(spacing: 8) {
+                        Text(L("discover.error_title"))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(theme.foreground)
+                        Text(error)
+                            .font(.system(size: 12))
+                            .foregroundStyle(theme.muted)
+                            .multilineTextAlignment(.center)
+                        Button {
+                            Task { await discoverService.load(refresh: true) }
+                        } label: {
+                            Text(L("action.retry"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(theme.brand, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 4)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 48)
+                } else if filtered.isEmpty {
+                    let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    VStack(spacing: 12) {
+                        Text(trimmed.isEmpty ? L("discover.empty_title") : L("library.search_empty", trimmed))
+                            .font(.system(size: 14))
+                            .foregroundStyle(theme.muted)
+                        Button {
+                            selectedLevel = nil
+                            if !trimmed.isEmpty {
+                                onClearSearch?()
+                            }
+                        } label: {
+                            Text(trimmed.isEmpty ? L("discover.reset_filters") : L("library.clear_search"))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(theme.foreground)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 64)
+                } else {
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, item in
+                            let existing = libraryStore.entry(for: item.videoId)
+                            DiscoverCardView(
                                 item: item,
-                                existingEntry: libraryStore.entry(for: item.videoId),
+                                existingEntry: existing,
                                 activeTask: downloadManager.tasks[item.videoId],
-                                theme: theme,
-                                onTap: {
-                                    if let entry = libraryStore.entry(for: item.videoId), entry.state == .ready {
-                                        onOpenEntry(entry)
+                                isKeyboardFocused: focusedIndex == idx,
+                                onPress: {
+                                    focusedIndex = idx
+                                    if let existing, existing.state == .ready {
+                                        onOpenEntry(existing)
                                     } else {
                                         onSelectItem(item)
                                     }
@@ -80,9 +113,13 @@ struct DiscoverView: View {
                             )
                         }
                     }
-                    .padding(20)
                 }
             }
+            .frame(maxWidth: 1440, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity)
         }
         .background(theme.ground)
         .task {
@@ -90,91 +127,96 @@ struct DiscoverView: View {
         }
     }
 
-    private func controlBar(theme: EarTheme, languages: [String], levels: [String]) -> some View {
+    private func controlBar(
+        theme: EarTheme,
+        languages: [String],
+        activeLanguage: String?,
+        levels: [String]
+    ) -> some View {
         let activeDownloads = downloadManager.activeCount
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: 12) {
             // Back to Library button with blue active-download badge
             Button(action: onBackToLibrary) {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(String(localized: "sidebar.library"))
+                HStack(spacing: 4) {
+                    EarIcon(.chevronLeft, size: 14)
+                        .foregroundStyle(theme.muted)
+                    Text(L("sidebar.library"))
                         .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(theme.foreground)
                     if activeDownloads > 0 {
                         Text("\(activeDownloads)")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 5.5)
+                            .frame(minWidth: 18)
+                            .padding(.horizontal, 6)
                             .padding(.vertical, 1)
                             .background(theme.brand, in: Capsule())
+                            .padding(.leading, 2)
                     }
                 }
-                .foregroundStyle(theme.foreground)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
+                .padding(.leading, 6)
+                .padding(.trailing, 10)
+                .frame(height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(backHovered ? theme.well : theme.well.opacity(0.6))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(theme.line, lineWidth: 1)
+                )
             }
             .buttonStyle(.plain)
+            .onHover { backHovered = $0 }
 
             Rectangle()
                 .fill(theme.line)
-                .frame(width: 1, height: 18)
+                .frame(width: 1, height: 16)
 
+            // Language group + Level chips (matching `DiscoverFilters.tsx`)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    // Language segmented pills
-                    HStack(spacing: 2) {
-                        segPill(
-                            title: String(localized: "discover.filter.all"),
-                            isSelected: selectedLanguage == nil,
-                            theme: theme
-                        ) {
-                            selectedLanguage = nil
-                            selectedLevel = nil
-                        }
-                        ForEach(languages, id: \.self) { lang in
-                            segPill(
-                                title: DiscoverCatalog.languageLabel(for: lang),
-                                isSelected: selectedLanguage == lang,
-                                theme: theme
-                            ) {
-                                selectedLanguage = lang
-                                if let lvl = selectedLevel,
-                                   !DiscoverCatalog.availableLevels(in: discoverService.items, language: lang).contains(lvl) {
+                HStack(spacing: 12) {
+                    if !languages.isEmpty {
+                        HStack(spacing: 2) {
+                            ForEach(languages, id: \.self) { lang in
+                                filterChip(
+                                    title: DiscoverCatalog.languageLabel(for: lang),
+                                    active: activeLanguage == lang,
+                                    theme: theme
+                                ) {
+                                    selectedLanguage = lang
                                     selectedLevel = nil
                                 }
                             }
                         }
+                        .padding(2)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(theme.line, lineWidth: 1)
+                        )
                     }
-                    .padding(2)
-                    .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
 
-                    // CEFR / JLPT difficulty segmented pills
                     if !levels.isEmpty {
                         HStack(spacing: 2) {
-                            segPill(
-                                title: String(localized: "discover.filter.all_levels"),
-                                isSelected: selectedLevel == nil,
+                            filterChip(
+                                title: L("discover.filter.all_levels"),
+                                active: selectedLevel == nil,
                                 theme: theme
                             ) {
                                 selectedLevel = nil
                             }
                             ForEach(levels, id: \.self) { level in
-                                segPill(
+                                filterChip(
                                     title: level,
-                                    isSelected: selectedLevel == level,
+                                    active: selectedLevel == level,
                                     theme: theme
                                 ) {
                                     selectedLevel = (selectedLevel == level) ? nil : level
                                 }
                             }
                         }
-                        .padding(2)
-                        .background(theme.well, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
                     }
                 }
             }
@@ -188,167 +230,40 @@ struct DiscoverView: View {
                     if discoverService.isLoading {
                         ProgressView().controlSize(.mini)
                     } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .medium))
+                        EarIcon(.repeat, size: 13)
+                            .foregroundStyle(theme.muted)
                     }
                 }
-                .foregroundStyle(theme.muted)
                 .frame(width: 28, height: 28)
-                .background(theme.well, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(refreshHovered ? theme.well : Color.clear)
+                )
             }
             .buttonStyle(.plain)
             .disabled(discoverService.isLoading)
-            .help(String(localized: "action.refresh"))
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(theme.ground)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(theme.line).frame(height: 1)
+            .onHover { refreshHovered = $0 }
+            .help(L("action.refresh"))
         }
     }
 
-    private func segPill(
+    private func filterChip(
         title: String,
-        isSelected: Bool,
+        active: Bool,
         theme: EarTheme,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11.5, weight: .medium))
-                .padding(.horizontal, 9)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(active ? .white : theme.muted)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .foregroundStyle(isSelected ? theme.foreground : theme.muted)
                 .background(
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isSelected ? theme.card : Color.clear)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(isSelected ? theme.line : Color.clear, lineWidth: 1)
+                        .fill(active ? theme.brand : Color.clear)
                 )
         }
         .buttonStyle(.plain)
-    }
-}
-
-private struct DiscoverPosterCard: View {
-    let item: DiscoverItem
-    let existingEntry: LibraryEntry?
-    let activeTask: DownloadTaskItem?
-    let theme: EarTheme
-    let onTap: () -> Void
-
-    @State private var isHovered = false
-
-    private var isDownloaded: Bool {
-        existingEntry?.state == .ready
-    }
-
-    private var isDownloading: Bool {
-        guard let task = activeTask else { return false }
-        return task.stage == .starting || task.stage == .downloading || task.stage == .merging
-    }
-
-    var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 7) {
-                ZStack {
-                    PosterThumbnailView(url: URL(string: item.thumbnailUrl), cornerRadius: 10)
-
-                    VStack {
-                        HStack {
-                            Spacer(minLength: 0)
-                            if isDownloaded {
-                                Text(String(localized: "discover.badge.downloaded"))
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 6.5)
-                                    .padding(.vertical, 2.5)
-                                    .background(theme.ready, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            } else if isDownloading, let task = activeTask {
-                                Text("\(String(localized: "download.stage.downloading")) \(Int(task.percent.rounded()))%")
-                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 6.5)
-                                    .padding(.vertical, 2.5)
-                                    .background(theme.brand, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            } else {
-                                Text(item.language.uppercased())
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2.5)
-                                    .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            }
-                        }
-
-                        Spacer(minLength: 0)
-
-                        HStack {
-                            Spacer(minLength: 0)
-                            Text(item.formattedDuration)
-                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                        }
-                    }
-                    .padding(7)
-
-                    // In-place download progress bar overlay at bottom of poster
-                    if isDownloading, let task = activeTask {
-                        VStack {
-                            Spacer(minLength: 0)
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    Rectangle().fill(Color.black.opacity(0.45))
-                                    Rectangle()
-                                        .fill(theme.brand)
-                                        .frame(width: geo.size.width * CGFloat(min(max(task.percent, 0), 100) / 100.0))
-                                }
-                            }
-                            .frame(height: 3.5)
-                        }
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(
-                            isHovered ? theme.brand.opacity(0.6) : theme.line,
-                            lineWidth: 1
-                        )
-                )
-
-                VStack(alignment: .leading, spacing: 2.5) {
-                    Text(item.title)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(theme.foreground)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-
-                    HStack(spacing: 5) {
-                        if let author = item.author, !author.isEmpty {
-                            Text(author)
-                            Text("·")
-                        }
-                        Text(item.language.uppercased())
-                        Text("·")
-                        Text(item.level)
-                    }
-                    .font(.system(size: 11))
-                    .foregroundStyle(theme.muted)
-                    .lineLimit(1)
-                }
-                .padding(.horizontal, 2)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
     }
 }

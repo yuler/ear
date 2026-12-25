@@ -1,7 +1,72 @@
+// Active download row lives in `DownloadTaskRowView.swift`.
 import AppKit
 import SwiftUI
 
+public enum LibraryVideoOrientation: String, Sendable, Equatable {
+    case portrait
+    case landscape
+}
+
+public enum LibrarySubtitleIssue: String, Sendable, Equatable {
+    case auto
+    case none
+}
+
+/// Pure formatting & classification helpers matching `desktop/views/libraryViewHelpers.ts`.
+public enum LibraryCardHelpers {
+    public static func isAudioEntry(_ entry: LibraryEntry) -> Bool {
+        if let q = entry.quality?.lowercased(), q.contains("audio") || q.contains("m4a") {
+            return true
+        }
+        if let a = entry.audioPath, !a.isEmpty, (entry.videoPath ?? "").isEmpty {
+            return true
+        }
+        return false
+    }
+
+    public static func videoOrientation(_ entry: LibraryEntry) -> LibraryVideoOrientation? {
+        guard !isAudioEntry(entry),
+              let w = entry.videoWidth,
+              let h = entry.videoHeight,
+              w > 0, h > 0 else {
+            return nil
+        }
+        let aspect = Double(w) / Double(h)
+        return aspect < 0.9 ? .portrait : .landscape
+    }
+
+    /// One meta line matching Desktop: `"YouTube · 720p · 9.3 MB"`.
+    public static func formatEntryDescription(_ entry: LibraryEntry) -> String {
+        var parts: [String] = []
+        parts.append(entry.site.isEmpty ? "YouTube" : entry.site)
+        if let quality = entry.quality, !quality.isEmpty {
+            parts.append(quality)
+        } else if let v = entry.videoPath, !v.isEmpty {
+            parts.append("video")
+        } else if let a = entry.audioPath, !a.isEmpty {
+            parts.append("audio")
+        }
+        if let size = entry.formattedSize {
+            parts.append(size)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Subtitle status worth showing on a card: only abnormal cases (`auto` or `none`).
+    public static func subtitleIssue(_ entry: LibraryEntry) -> LibrarySubtitleIssue? {
+        if (entry.captionsPath ?? "").isEmpty && (entry.subtitleLabel ?? "").isEmpty {
+            return .none
+        }
+        if entry.subtitleIsAuto == true {
+            return .auto
+        }
+        return nil
+    }
+}
+
+/// Strict 16:9 poster thumbnail that never overflows its proposed container width.
 struct PosterThumbnailView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let url: URL?
     let cornerRadius: CGFloat
 
@@ -11,40 +76,39 @@ struct PosterThumbnailView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.secondary.opacity(0.14)
-            if let url {
-                if url.isFileURL, let nsImage = NSImage(contentsOf: url) {
-                    Image(nsImage: nsImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } else {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image
+        let theme = EarTheme(colorScheme: colorScheme)
+
+        Color.clear
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay {
+                ZStack {
+                    theme.well
+                    if let url {
+                        if url.isFileURL, let nsImage = NSImage(contentsOf: url) {
+                            Image(nsImage: nsImage)
                                 .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        default:
-                            Image(systemName: "play.rectangle.fill")
-                                .font(.title2)
-                                .foregroundStyle(.secondary)
+                                .scaledToFill()
+                        } else {
+                            AsyncImage(url: url) { phase in
+                                switch phase {
+                                case .success(let image):
+                                    image
+                                        .resizable()
+                                        .scaledToFill()
+                                default:
+                                    Color.clear
+                                }
+                            }
                         }
                     }
                 }
-            } else {
-                Image(systemName: "play.rectangle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
             }
-        }
-        .aspectRatio(16 / 9, contentMode: .fill)
-        .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 
-/// 16:9 poster card matching `09-desktop` Library grid cards.
+/// 16:9 poster card matching `desktop/views/LibraryCards.tsx` 1:1.
 struct LibraryGridCard: View {
     @Environment(\.colorScheme) private var colorScheme
     let entry: LibraryEntry
@@ -54,130 +118,163 @@ struct LibraryGridCard: View {
     var isKeyboardFocused: Bool = false
     var mergePhase: CardMergePhase? = nil
     var heroNamespace: Namespace.ID? = nil
+    var onToggleSelect: (() -> Void)? = nil
 
     @State private var isHovered = false
 
-    private var badgeText: String? {
-        let isAudio = (entry.videoPath?.isEmpty ?? true) && !(entry.audioPath?.isEmpty ?? true)
-        if isAudio { return "Audio" }
-        if let primary = entry.subtitleLabel, !primary.isEmpty {
-            if let secondary = entry.secondarySubtitleLabel, !secondary.isEmpty {
-                return "\(primary) · \(secondary)"
-            }
-            return primary
-        }
-        return entry.quality
-    }
+    private var isAudio: Bool { LibraryCardHelpers.isAudioEntry(entry) }
+    private var orientation: LibraryVideoOrientation? { LibraryCardHelpers.videoOrientation(entry) }
+    private var subtitleIssue: LibrarySubtitleIssue? { LibraryCardHelpers.subtitleIssue(entry) }
+    private var metaLine: String { LibraryCardHelpers.formatEntryDescription(entry) }
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
+        let isChecked = selectionMode && isSelected
         let isLandingGlow = mergePhase == .landing
         let isHiddenForFlight = mergePhase == .flying
 
-        VStack(alignment: .leading, spacing: 7) {
-            ZStack {
-                PosterThumbnailView(url: posterURL, cornerRadius: 10)
-                    .opacity(isHiddenForFlight ? 0 : 1)
-                    .modifier(OptionalHeroGeometry(id: "hero-\(entry.videoId)", namespace: heroNamespace))
+        ZStack(alignment: .topTrailing) {
+            VStack(alignment: .leading, spacing: 8) {
+                ZStack {
+                    PosterThumbnailView(url: posterURL, cornerRadius: 8)
+                        .opacity(isHiddenForFlight ? 0 : 1)
+                        .modifier(OptionalHeroGeometry(id: "hero-\(entry.videoId)", namespace: heroNamespace))
 
-                // Top row: selection checkbox (left) + subtitle/audio badge (right)
-                VStack {
-                    HStack(alignment: .top) {
-                        if selectionMode {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(isSelected ? theme.brand : Color.black.opacity(0.55))
-                                    .frame(width: 20, height: 20)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .strokeBorder(isSelected ? theme.brand : Color.white.opacity(0.65), lineWidth: 1.5)
-                                    )
-                                if isSelected {
-                                    EarIcon(.check, size: 11)
+                    if !isHiddenForFlight {
+                        if isAudio {
+                            VStack {
+                                HStack {
+                                    EarIcon(.headphones, size: 13)
                                         .foregroundStyle(.white)
+                                        .frame(width: 24, height: 24)
+                                        .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .help(L("library.audio"))
+                                    Spacer(minLength: 0)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(6)
+                        }
+
+                        if let duration = entry.formattedDuration {
+                            VStack {
+                                Spacer(minLength: 0)
+                                HStack {
+                                    Spacer(minLength: 0)
+                                    Text(duration)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                                 }
                             }
-                        }
-
-                        Spacer(minLength: 0)
-
-                        if let badge = badgeText, !badge.isEmpty {
-                            Text(badge)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2.5)
-                                .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                                .lineLimit(1)
+                            .padding(6)
                         }
                     }
+                }
+                .background(
+                    GeometryReader { geo in
+                        Color.clear.preference(
+                            key: MergeAnchorPreferenceKey.self,
+                            value: ["card:\(entry.videoId)": geo.frame(in: .named("ear.library.stage"))]
+                        )
+                    }
+                )
 
-                    Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .lineSpacing(2)
+                        .foregroundStyle(theme.foreground)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
 
-                    HStack {
+                    HStack(spacing: 6) {
+                        if !isAudio, let orientation {
+                            EarIcon(orientation == .portrait ? .videoPortrait : .videoLandscape, size: 14)
+                                .foregroundStyle(theme.muted)
+                                .help(orientation == .portrait ? L("library.video.portrait") : L("library.video.landscape"))
+                        }
+
+                        Text(metaLine)
+                            .font(.system(size: 12))
+                            .foregroundStyle(theme.muted)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+
                         Spacer(minLength: 0)
-                        if let duration = entry.formattedDuration {
-                            Text(duration)
-                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(.white)
+
+                        if let issue = subtitleIssue {
+                            Text(issue == .auto ? L("library.badge.auto_subtitles") : L("library.badge.no_subtitles"))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(theme.brand)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .background(theme.brandSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                .fixedSize()
                         }
                     }
                 }
-                .padding(7)
+                .padding(.horizontal, 2)
                 .opacity(isHiddenForFlight ? 0 : 1)
+                .offset(y: isHiddenForFlight ? 6 : 0)
+                .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.22), value: isHiddenForFlight)
             }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                GeometryReader { geo in
-                    Color.clear.preference(
-                        key: MergeAnchorPreferenceKey.self,
-                        value: ["card:\(entry.videoId)": geo.frame(in: .named("ear.library.stage"))]
-                    )
-                }
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(cardBackground(theme: theme, isChecked: isChecked, isLandingGlow: isLandingGlow))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(
-                        isSelected || isLandingGlow || isKeyboardFocused
-                            ? theme.brand
-                            : (isHovered ? theme.brand.opacity(0.55) : theme.line),
-                        lineWidth: (isSelected || isLandingGlow || isKeyboardFocused) ? 2 : 1
+                        isKeyboardFocused
+                            ? theme.foreground
+                            : (isLandingGlow ? theme.brand.opacity(0.45) : Color.clear),
+                        lineWidth: (isKeyboardFocused || isLandingGlow) ? 2 : 0
                     )
             )
-            .shadow(
-                color: isLandingGlow ? theme.brand.opacity(0.35) : .clear,
-                radius: isLandingGlow ? 14 : 0
-            )
-            .animation(.easeOut(duration: 0.3), value: isLandingGlow)
+            .animation(.easeOut(duration: 0.2), value: isLandingGlow)
 
-            VStack(alignment: .leading, spacing: 2.5) {
-                Text(entry.title)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(theme.foreground)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-
-                HStack(spacing: 5) {
-                    Text(entry.site)
-                    if let size = entry.formattedSize {
-                        Text("·")
-                        Text(size)
+            if selectionMode {
+                Button {
+                    onToggleSelect?()
+                } label: {
+                    ZStack {
+                        Circle()
+                            .fill(isChecked ? theme.brand : Color.black.opacity(0.45))
+                            .frame(width: 22, height: 22)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(isChecked ? Color.clear : Color.white.opacity(0.85), lineWidth: 2)
+                            )
+                        if isChecked {
+                            EarIcon(.check, size: 12)
+                                .foregroundStyle(.white)
+                        }
                     }
-                    if let quality = entry.quality, !quality.isEmpty {
-                        Text("·")
-                        Text(quality)
-                    }
+                    .shadow(color: Color.black.opacity(0.25), radius: 2, y: 1)
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(theme.muted)
-                .lineLimit(1)
+                .buttonStyle(.plain)
+                .padding(.top, 12)
+                .padding(.trailing, 12)
             }
-            .padding(.horizontal, 2)
         }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
+    }
+
+    private func cardBackground(theme: EarTheme, isChecked: Bool, isLandingGlow: Bool) -> Color {
+        if isChecked {
+            return isHovered ? theme.brandSoft : theme.brandSoft.opacity(0.7)
+        }
+        if isLandingGlow {
+            return isHovered ? theme.well : theme.brandSoft.opacity(0.35)
+        }
+        return isHovered ? theme.well : Color.clear
     }
 }
 
@@ -190,220 +287,6 @@ private struct OptionalHeroGeometry: ViewModifier {
             content.matchedGeometryEffect(id: id, in: namespace)
         } else {
             content
-        }
-    }
-}
-
-/// Active download row matching `desktop/ui/ActiveDownloadRow.tsx`:
-/// 160x90 grayscale->color progressive thumbnail reveal with glowing frontier cut line,
-/// ambient progress wash, live size/speed/ETA telemetry, and circular pause/resume/cancel controls.
-struct DownloadTaskRow: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let task: DownloadTaskItem
-    let onPause: () -> Void
-    let onResume: () -> Void
-    let onCancel: () -> Void
-    let onRetry: () -> Void
-    let onDismiss: () -> Void
-
-    @State private var isHovered = false
-
-    private var clampedFraction: CGFloat {
-        CGFloat(min(max(task.percent, 0), 100) / 100.0)
-    }
-
-    private var isPaused: Bool { task.stage == .paused }
-    private var isError: Bool { task.stage == .error }
-    private var isDone: Bool { task.stage == .done }
-
-    var body: some View {
-        let theme = EarTheme(colorScheme: colorScheme)
-
-        ZStack(alignment: .leading) {
-            // Subtle ambient progress wash behind the horizontal card
-            GeometryReader { geo in
-                Rectangle()
-                    .fill(isError ? theme.danger.opacity(0.06) : theme.brand.opacity(0.06))
-                    .frame(width: geo.size.width * clampedFraction)
-                    .animation(.linear(duration: 0.15), value: clampedFraction)
-            }
-
-            HStack(spacing: 14) {
-                // 160x90 progressive grayscale->color reveal thumbnail with glowing frontier line
-                progressiveThumbnail(theme: theme)
-                    .frame(width: 160, height: 90)
-                    .background(
-                        GeometryReader { geo in
-                            Color.clear.preference(
-                                key: MergeAnchorPreferenceKey.self,
-                                value: ["dl:\(task.videoId)": geo.frame(in: .named("ear.library.stage"))]
-                            )
-                        }
-                    )
-
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 8) {
-                        Text(task.title)
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(theme.foreground)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        Text(task.qualityLabel)
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(theme.muted)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(theme.well, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    }
-
-                    if isError {
-                        Text(task.errorMessage ?? L("download.stage.error"))
-                            .font(.caption)
-                            .foregroundStyle(theme.danger)
-                            .lineLimit(2)
-                    } else {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(theme.line)
-                                Capsule()
-                                    .fill(isPaused ? theme.brand.opacity(0.6) : theme.brand)
-                                    .frame(width: max(4, geo.size.width * clampedFraction))
-                                    .animation(.linear(duration: 0.15), value: clampedFraction)
-                            }
-                        }
-                        .frame(height: 5)
-
-                        HStack(spacing: 8) {
-                            Text(String(format: "%.0f%%", task.percent))
-                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(isPaused ? theme.muted : theme.brand)
-
-                            if task.totalBytes > 0 {
-                                Text("\(MediaFormatters.formatBytes(task.downloadedBytes)) / \(MediaFormatters.formatBytes(task.totalBytes))")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(theme.muted)
-                            }
-
-                            if !isPaused && !isDone && task.speedBps > 0 {
-                                Text("·")
-                                    .foregroundStyle(theme.dim)
-                                Text(MediaFormatters.formatSpeed(bps: task.speedBps))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(theme.muted)
-                            }
-
-                            if !isPaused && !isDone, let eta = task.etaSeconds, eta > 0 {
-                                Text("·")
-                                    .foregroundStyle(theme.dim)
-                                Text(MediaFormatters.formatETA(seconds: eta))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(theme.muted)
-                            }
-
-                            if !stageLabel.isEmpty {
-                                Text("·")
-                                    .foregroundStyle(theme.dim)
-                                Text(stageLabel)
-                                    .font(.caption)
-                                    .foregroundStyle(theme.muted)
-                            }
-                        }
-                    }
-                }
-
-                // Circular Pause / Resume / Retry / Cancel controls
-                HStack(spacing: 6) {
-                    if isError {
-                        Button(L("action.retry"), action: onRetry)
-                            .buttonStyle(.borderedProminent)
-                            .tint(theme.brand)
-                            .controlSize(.small)
-                        circleButton(icon: .x, help: L("action.dismiss"), theme: theme, action: onDismiss)
-                    } else if isDone {
-                        EarIcon(.check, size: 14)
-                            .foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(theme.brand))
-                    } else {
-                        if isPaused {
-                            circleButton(icon: .play, help: L("action.resume"), tint: theme.brand, theme: theme, action: onResume)
-                        } else {
-                            circleButton(icon: .pause, help: L("action.pause"), theme: theme, action: onPause)
-                        }
-                        circleButton(icon: .x, help: L("action.cancel"), theme: theme, action: onCancel)
-                    }
-                }
-            }
-            .padding(12)
-        }
-        .background(theme.popover, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(
-                    isError
-                        ? theme.danger.opacity(0.55)
-                        : (isDone ? theme.brand.opacity(0.6) : (isHovered ? theme.brand.opacity(0.5) : theme.line)),
-                    lineWidth: 1
-                )
-        )
-        .onHover { isHovered = $0 }
-    }
-
-    private func progressiveThumbnail(theme: EarTheme) -> some View {
-        GeometryReader { geo in
-            let revealW = geo.size.width * clampedFraction
-            ZStack(alignment: .leading) {
-                // Base grayscale dimmed layer (unloaded region)
-                PosterThumbnailView(url: URL(string: task.thumbnailUrl), cornerRadius: 8)
-                    .saturation(0)
-                    .opacity(0.42)
-
-                // Full-color revealed layer clipped to progress width
-                PosterThumbnailView(url: URL(string: task.thumbnailUrl), cornerRadius: 8)
-                    .mask(alignment: .leading) {
-                        Rectangle().frame(width: revealW)
-                    }
-
-                // Glowing frontier cut line at progress edge
-                if clampedFraction > 0.01 && clampedFraction < 0.995 && !isError {
-                    Rectangle()
-                        .fill(theme.brand)
-                        .frame(width: 2)
-                        .shadow(color: theme.brand.opacity(0.9), radius: 5, x: 0, y: 0)
-                        .offset(x: max(0, revealW - 1))
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-    }
-
-    private func circleButton(
-        icon: EarIconName,
-        help: String,
-        tint: Color? = nil,
-        theme: EarTheme,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            EarIcon(icon, size: 13)
-                .foregroundStyle(tint ?? theme.muted)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(theme.well))
-                .overlay(Circle().strokeBorder(theme.line, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .help(help)
-    }
-
-    private var stageLabel: String {
-        switch task.stage {
-        case .starting: return L("download.stage.starting")
-        case .downloading: return ""
-        case .paused: return L("download.paused")
-        case .merging: return L("download.stage.merging")
-        case .done: return L("download.stage.done")
-        case .error: return L("download.stage.error")
         }
     }
 }

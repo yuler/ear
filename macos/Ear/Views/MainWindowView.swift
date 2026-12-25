@@ -40,6 +40,7 @@ struct MainWindowView: View {
     // Anchored ClipboardCardPopover state
     @State private var previewVideoId: String?
     @State private var previewRawURL: String = ""
+    @State private var previewSource: PreviewSource = .link
     @State private var parsedPayload: ParsedVideoPayload?
     @State private var isParsing: Bool = false
     @State private var parseStatus: String = ""
@@ -90,9 +91,7 @@ struct MainWindowView: View {
                         showClipboardPasteButton: !settings.clipboardAutoDetect,
                         isSettingsOpen: showSettingsModal,
                         hasUpdateDot: updaterController.hasAvailableUpdate,
-                        placeholder: currentPage == .discover
-                            ? L("topbar.placeholder.discover")
-                            : L("topbar.placeholder.library"),
+                        placeholder: L("topbar.placeholder.library"),
                         onLogoPress: {
                             currentPage = .library
                             dismissPreview(clearOmnibar: false)
@@ -120,7 +119,7 @@ struct MainWindowView: View {
                         }
                     )
 
-                    ZStack(alignment: .top) {
+                    ZStack(alignment: .topLeading) {
                         Group {
                             switch currentPage {
                             case .library:
@@ -142,13 +141,16 @@ struct MainWindowView: View {
                                         }
                                     },
                                     onSelectDiscoverItem: { item in
-                                        openURLPreview(url: item.youtubeURL, videoId: item.videoId)
+                                        openURLPreview(url: item.youtubeURL, videoId: item.videoId, source: .discover)
                                     },
                                     onBrowseDiscover: {
                                         currentPage = .discover
                                     },
                                     onFocusOmnibar: {
                                         isOmnibarFocused = true
+                                    },
+                                    onClearSearch: {
+                                        omnibarText = ""
                                     }
                                 )
 
@@ -162,12 +164,15 @@ struct MainWindowView: View {
                                         currentPage = .library
                                     },
                                     onSelectItem: { item in
-                                        openURLPreview(url: item.youtubeURL, videoId: item.videoId)
+                                        openURLPreview(url: item.youtubeURL, videoId: item.videoId, source: .discover)
                                     },
                                     onOpenEntry: { entry in
                                         withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)) {
                                             openedEntry = entry
                                         }
+                                    },
+                                    onClearSearch: {
+                                        omnibarText = ""
                                     }
                                 )
                             }
@@ -179,10 +184,11 @@ struct MainWindowView: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture {
                                     clipboardWatcher.dismissCurrent()
-                                    dismissPreview(clearOmnibar: false)
+                                    dismissPreview(clearOmnibar: true)
                                 }
 
                             ClipboardCardPopover(
+                                source: previewSource,
                                 rawURL: previewRawURL,
                                 videoId: videoId,
                                 parsed: parsedPayload,
@@ -202,11 +208,12 @@ struct MainWindowView: View {
                                 },
                                 onDismiss: {
                                     clipboardWatcher.dismissCurrent()
-                                    dismissPreview(clearOmnibar: false)
+                                    dismissPreview(clearOmnibar: true)
                                 }
                             )
-                            .padding(.top, 8)
-                            .padding(.horizontal, 24)
+                            .padding(.top, 6)
+                            .padding(.leading, TopBarView.omnibarLeadingOffset)
+                            .padding(.trailing, TopBarView.omnibarTrailingOffset)
                             .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
@@ -251,7 +258,7 @@ struct MainWindowView: View {
             if YouTubeURLParser.isLinkText(trimmed),
                let videoId = YouTubeURLParser.extractVideoId(from: trimmed, requireURL: true),
                videoId != previewVideoId {
-                openURLPreview(url: trimmed, videoId: videoId, updateOmnibar: false)
+                openURLPreview(url: trimmed, videoId: videoId, source: .link, updateOmnibar: false)
             }
         }
         .onChange(of: pendingImportURL) { _, _ in
@@ -300,7 +307,7 @@ struct MainWindowView: View {
             }
             if previewVideoId != nil {
                 clipboardWatcher.dismissCurrent()
-                dismissPreview(clearOmnibar: false)
+                dismissPreview(clearOmnibar: true)
                 return .handled
             }
             if selectionMode {
@@ -346,9 +353,14 @@ struct MainWindowView: View {
         let trimmed = omnibarText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let videoId = YouTubeURLParser.extractVideoId(from: trimmed) else { return }
         if previewVideoId == videoId {
-            startPreviewDownload(videoId: videoId, force: false)
+            if let existing = libraryStore.entry(for: videoId), existing.state == .ready {
+                dismissPreview(clearOmnibar: true)
+                openedEntry = existing
+            } else {
+                startPreviewDownload(videoId: videoId, force: false)
+            }
         } else {
-            openURLPreview(url: trimmed, videoId: videoId, updateOmnibar: false)
+            openURLPreview(url: trimmed, videoId: videoId, source: .link, updateOmnibar: false)
         }
     }
 
@@ -357,7 +369,7 @@ struct MainWindowView: View {
             .trimmingCharacters(in: .whitespacesAndNewlines),
               !text.isEmpty else { return }
         if let videoId = YouTubeURLParser.extractVideoId(from: text) {
-            openURLPreview(url: text, videoId: videoId)
+            openURLPreview(url: text, videoId: videoId, source: .clipboard)
         } else {
             omnibarText = text
             isOmnibarFocused = true
@@ -375,7 +387,7 @@ struct MainWindowView: View {
            !showSettingsModal,
            let detected = clipboardWatcher.detectedVideo,
            previewVideoId != detected.videoId {
-            openURLPreview(url: detected.rawUrl, videoId: detected.videoId, updateOmnibar: true)
+            openURLPreview(url: detected.rawUrl, videoId: detected.videoId, source: .clipboard, updateOmnibar: true)
         }
     }
 
@@ -386,7 +398,7 @@ struct MainWindowView: View {
         pendingImportURL = ""
         if let videoId = YouTubeURLParser.extractVideoId(from: target) {
             openedEntry = nil
-            openURLPreview(url: target, videoId: videoId)
+            openURLPreview(url: target, videoId: videoId, source: .link)
         } else {
             openedEntry = nil
             omnibarText = target
@@ -394,10 +406,16 @@ struct MainWindowView: View {
         }
     }
 
-    private func openURLPreview(url: String, videoId: String, updateOmnibar: Bool = true) {
+    private func openURLPreview(
+        url: String,
+        videoId: String,
+        source: PreviewSource = .link,
+        updateOmnibar: Bool = true
+    ) {
         if updateOmnibar {
             omnibarText = url
         }
+        previewSource = source
         previewRawURL = url
         previewVideoId = videoId
         parsedPayload = nil

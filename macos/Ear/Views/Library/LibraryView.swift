@@ -22,6 +22,7 @@ struct LibraryView: View {
     let onSelectDiscoverItem: (DiscoverItem) -> Void
     let onBrowseDiscover: () -> Void
     let onFocusOmnibar: () -> Void
+    var onClearSearch: (() -> Void)? = nil
 
     @State private var activeSourceId: String = "local"
     @State private var focusedIndex: Int? = nil
@@ -44,18 +45,33 @@ struct LibraryView: View {
 
     private var filteredEntries: [LibraryEntry] {
         guard isSearching else { return libraryStore.entries }
+        let tokens = trimmedSearch.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !tokens.isEmpty else { return libraryStore.entries }
         return libraryStore.entries.filter { entry in
-            entry.title.localizedCaseInsensitiveContains(trimmedSearch)
-                || entry.videoId.localizedCaseInsensitiveContains(trimmedSearch)
-                || (entry.subtitleLabel?.localizedCaseInsensitiveContains(trimmedSearch) ?? false)
+            let haystack = [
+                entry.title,
+                entry.site,
+                entry.quality,
+                entry.subtitleLabel,
+                entry.note,
+                entry.videoId,
+            ]
+            .compactMap { $0 }
+            .joined(separator: " ")
+            .lowercased()
+            return tokens.allSatisfy { haystack.contains($0) }
         }
     }
 
     private var filteredDownloads: [DownloadTaskItem] {
         guard isSearching else { return downloadManager.sortedTasks }
+        let tokens = trimmedSearch.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !tokens.isEmpty else { return downloadManager.sortedTasks }
         return downloadManager.sortedTasks.filter { task in
-            task.title.localizedCaseInsensitiveContains(trimmedSearch)
-                || task.videoId.localizedCaseInsensitiveContains(trimmedSearch)
+            let haystack = [task.title, task.qualityLabel, task.videoId]
+                .joined(separator: " ")
+                .lowercased()
+            return tokens.allSatisfy { haystack.contains($0) }
         }
     }
 
@@ -63,21 +79,26 @@ struct LibraryView: View {
         !filteredEntries.isEmpty && filteredEntries.allSatisfy { selectedVideoIds.contains($0.videoId) }
     }
 
+    // Matches Desktop `POSTER_GRID_STYLE`: `repeat(auto-fill, minmax(200px, 1fr))` with `gap: 16`
     private let gridColumns = [
-        GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 14),
+        GridItem(.adaptive(minimum: 200, maximum: 320), spacing: 16),
     ]
 
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
-        let totalCount = activeDevice?.inventory?.count ?? activeDevice?.syncedCount ?? (libraryStore.entries.count + downloadManager.activeCount)
+        let totalCount = activeDevice?.inventory?.count ?? activeDevice?.syncedCount ?? (libraryStore.entries.count + downloadManager.sortedTasks.count)
+        let visibleCount = activeDevice?.inventory?.count ?? activeDevice?.syncedCount ?? (filteredEntries.count + filteredDownloads.count)
         let folderURL = settings.effectiveDownloadFolder(paths: libraryStore.paths)
 
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 12) {
                         LibraryHeaderView(
+                            visibleCount: visibleCount,
                             totalCount: totalCount,
+                            isSearching: isSearching,
+                            canSelect: !filteredEntries.isEmpty,
                             pairedDevices: pairedDevices,
                             activeSourceId: $activeSourceId,
                             selectionMode: $selectionMode,
@@ -87,17 +108,7 @@ struct LibraryView: View {
                                 selectionMode.toggle()
                                 if !selectionMode { selectedVideoIds.removeAll() }
                             },
-                            onToggleSelectAll: {
-                                if allVisibleSelected {
-                                    selectedVideoIds.removeAll()
-                                } else {
-                                    selectedVideoIds = Set(filteredEntries.map(\.videoId))
-                                }
-                            },
-                            onFinishSelection: {
-                                selectionMode = false
-                                selectedVideoIds.removeAll()
-                            }
+                            onToggleSelectAll: toggleSelectAll
                         )
 
                         if let device = activeDevice {
@@ -124,7 +135,10 @@ struct LibraryView: View {
                                             isSelected: selectedVideoIds.contains(entry.videoId),
                                             isKeyboardFocused: focusedIndex == idx,
                                             mergePhase: mergeCoordinator.cardPhases[entry.videoId],
-                                            heroNamespace: heroNamespace
+                                            heroNamespace: heroNamespace,
+                                            onToggleSelect: {
+                                                toggleSelection(entry.videoId)
+                                            }
                                         )
                                         .onTapGesture {
                                             focusedIndex = idx
@@ -142,9 +156,11 @@ struct LibraryView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, selectionMode ? 80 : 20)
+                    .frame(maxWidth: 1440, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, selectionMode ? 96 : 24)
+                    .frame(maxWidth: .infinity)
                 }
 
                 // Fixed bottom Discover strip (hidden while searching or in batch-selection mode)
@@ -154,6 +170,7 @@ struct LibraryView: View {
                         isLoading: discoverService.isLoading,
                         libraryStore: libraryStore,
                         downloadManager: downloadManager,
+                        settings: settings,
                         onBrowseAll: onBrowseDiscover,
                         onSelectItem: onSelectDiscoverItem,
                         onOpenEntry: onOpenEntry
@@ -166,20 +183,24 @@ struct LibraryView: View {
                 LibraryBatchBar(
                     selectedCount: selectedVideoIds.count,
                     isRefetching: backfillService.isBusy,
-                    onOpenFolder: {
-                        NSWorkspace.shared.open(folderURL)
-                    },
+                    onOpenFolder: openSelectedFolder,
                     onRefetchSubtitles: {
                         let targets = filteredEntries
                             .filter { selectedVideoIds.contains($0.videoId) }
                             .map { BackfillVideoTarget(videoId: $0.videoId, url: $0.url, title: $0.title) }
                         Task { await backfillService.refetchMany(targets) }
+                        selectionMode = false
+                        selectedVideoIds.removeAll()
                     },
                     onDelete: {
                         showBatchDeleteConfirm = true
+                    },
+                    onExit: {
+                        selectionMode = false
+                        selectedVideoIds.removeAll()
                     }
                 )
-                .padding(.bottom, 18)
+                .padding(.bottom, 20)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
@@ -190,7 +211,7 @@ struct LibraryView: View {
         .onPreferenceChange(MergeAnchorPreferenceKey.self) { anchors in
             mergeCoordinator.updateAnchors(anchors)
         }
-        .animation(.easeInOut(duration: 0.18), value: selectionMode)
+        .animation(.easeInOut(duration: 0.16), value: selectionMode)
         .onKeyPress { press in
             handleLibraryKeyPress(press)
         }
@@ -225,30 +246,60 @@ struct LibraryView: View {
         }
     }
 
+    private func toggleSelectAll() {
+        if allVisibleSelected {
+            selectedVideoIds.removeAll()
+        } else {
+            selectedVideoIds = Set(filteredEntries.map(\.videoId))
+        }
+    }
+
+    private func openSelectedFolder() {
+        guard selectedVideoIds.count == 1,
+              let id = selectedVideoIds.first,
+              let entry = filteredEntries.first(where: { $0.videoId == id }) else {
+            return
+        }
+        revealEntryInFinder(entry)
+    }
+
+    private func revealEntryInFinder(_ entry: LibraryEntry) {
+        if let url = libraryStore.resolvedMediaURL(
+            for: entry,
+            downloadFolder: settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
+        ) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(settings.effectiveDownloadFolder(paths: libraryStore.paths))
+        }
+    }
+
     private func handleLibraryKeyPress(_ press: KeyPress) -> KeyPress.Result {
         guard activeDevice == nil, !filteredEntries.isEmpty else { return .ignored }
         let count = filteredEntries.count
 
-        if press.modifiers == .command, press.characters.lowercased() == "a" {
-            selectionMode = true
-            selectedVideoIds = Set(filteredEntries.map(\.videoId))
+        if press.modifiers == .command, press.characters.lowercased() == "a", selectionMode {
+            toggleSelectAll()
             return .handled
         }
 
         guard press.modifiers.isEmpty else { return .ignored }
 
+        func move(_ step: Int) {
+            let cur = min(focusedIndex ?? -1, count - 1)
+            if cur < 0 {
+                focusedIndex = step > 0 ? 0 : count - 1
+            } else {
+                focusedIndex = (cur + step + count) % count
+            }
+        }
+
         switch press.key {
-        case .rightArrow:
-            focusedIndex = min(count - 1, (focusedIndex ?? -1) + 1)
+        case .rightArrow, .downArrow:
+            move(1)
             return .handled
-        case .leftArrow:
-            focusedIndex = max(0, (focusedIndex ?? 1) - 1)
-            return .handled
-        case .downArrow:
-            focusedIndex = min(count - 1, (focusedIndex ?? -1) + 3)
-            return .handled
-        case .upArrow:
-            focusedIndex = max(0, (focusedIndex ?? 3) - 3)
+        case .leftArrow, .upArrow:
+            move(-1)
             return .handled
         case .return:
             if let idx = focusedIndex, idx < count {
@@ -275,24 +326,19 @@ struct LibraryView: View {
 
         switch press.characters.lowercased() {
         case "a" where selectionMode:
-            if allVisibleSelected {
-                selectedVideoIds.removeAll()
-            } else {
-                selectedVideoIds = Set(filteredEntries.map(\.videoId))
-            }
+            toggleSelectAll()
             return .handled
         case "o":
+            if selectionMode {
+                openSelectedFolder()
+                return .handled
+            }
             if let idx = focusedIndex, idx < count {
-                let entry = filteredEntries[idx]
-                if let url = libraryStore.resolvedMediaURL(
-                    for: entry,
-                    downloadFolder: settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
-                ) {
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
-                    return .handled
-                }
+                revealEntryInFinder(filteredEntries[idx])
+                return .handled
             }
         case " " where selectionMode:
+            if focusedIndex == nil { focusedIndex = 0 }
             if let idx = focusedIndex, idx < count {
                 toggleSelection(filteredEntries[idx].videoId)
                 return .handled
@@ -306,7 +352,7 @@ struct LibraryView: View {
     private func activeDownloadsSection(theme: EarTheme) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("downloads.section_title"))
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(theme.muted)
 
             ForEach(filteredDownloads) { task in
@@ -324,21 +370,37 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func emptyStateView(theme: EarTheme) -> some View {
-        if isSearching {
-            ContentUnavailableView.search(text: trimmedSearch)
-                .frame(maxWidth: .infinity, minHeight: 260)
-        } else {
-            ContentUnavailableView {
-                Label(L("library.empty_title"), systemImage: "ear.badge.waveform")
-            } description: {
+        VStack(spacing: 10) {
+            if isSearching {
+                EarIcon(.search, size: 22)
+                    .foregroundStyle(theme.muted)
+                Text(L("library.search_empty", trimmedSearch))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(theme.foreground)
+                if let onClearSearch {
+                    Button(action: onClearSearch) {
+                        Text(L("library.clear_search"))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(theme.foreground)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
+                }
+            } else {
+                EarIcon(.download, size: 24)
+                    .foregroundStyle(theme.muted)
+                Text(L("library.empty_title"))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(theme.foreground)
                 Text(L("library.empty_subtitle"))
-            } actions: {
-                Button(L("action.add_url"), action: onFocusOmnibar)
-                    .buttonStyle(.borderedProminent)
-                    .tint(theme.brand)
+                    .font(.system(size: 12))
+                    .foregroundStyle(theme.muted)
             }
-            .frame(maxWidth: .infinity, minHeight: 280)
         }
+        .frame(maxWidth: .infinity, minHeight: 280)
     }
 
     @ViewBuilder
@@ -346,18 +408,13 @@ struct LibraryView: View {
         Button {
             onOpenEntry(entry)
         } label: {
-            Label(L("action.open"), systemImage: "play.circle")
+            Label(L("action.play"), systemImage: "play.circle")
         }
 
-        if let mediaURL = libraryStore.resolvedMediaURL(
-            for: entry,
-            downloadFolder: settings.downloadFolder.isEmpty ? nil : settings.downloadFolder
-        ) {
-            Button {
-                NSWorkspace.shared.activateFileViewerSelecting([mediaURL])
-            } label: {
-                Label(L("action.reveal_in_finder"), systemImage: "folder")
-            }
+        Button {
+            revealEntryInFinder(entry)
+        } label: {
+            Label(L("action.open_folder"), systemImage: "folder")
         }
 
         Button {
@@ -373,8 +430,25 @@ struct LibraryView: View {
         Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(entry.url, forType: .string)
+            ToastCenter.shared.show(L("toast.link_copied"))
         } label: {
             Label(L("action.copy_url"), systemImage: "link")
+        }
+
+        Divider()
+
+        Button {
+            if selectionMode {
+                toggleSelection(entry.videoId)
+            } else {
+                selectionMode = true
+                selectedVideoIds = [entry.videoId]
+            }
+        } label: {
+            Label(
+                selectedVideoIds.contains(entry.videoId) ? L("action.clear_selection") : L("library.select_item"),
+                systemImage: "checkmark.circle"
+            )
         }
 
         Divider()
@@ -407,6 +481,7 @@ struct LibraryView: View {
             selectedVideoIds.remove(videoId)
         } else {
             selectedVideoIds.insert(videoId)
+            selectionMode = true
         }
     }
 
