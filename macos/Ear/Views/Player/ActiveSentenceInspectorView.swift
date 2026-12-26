@@ -18,7 +18,7 @@ struct ActiveSentenceInspectorView: View {
 
     @Binding var bookmarkedIndices: Set<Int>
     @Binding var notesByIndex: [Int: String]
-    @Binding var starredWordsByIndex: [Int: Set<String>]
+    @Binding var starredWords: Set<String>
     @Binding var revealedWordsByIndex: [Int: Set<Int>]
 
     let onSelectLength: (SentenceLengthPreset) -> Void
@@ -185,7 +185,6 @@ struct ActiveSentenceInspectorView: View {
     private func wordTokensView(_ sentence: Sentence, theme: EarTheme) -> some View {
         let words = sentence.text.split(separator: " ").map(String.init)
         let revealedSet = revealedWordsByIndex[sentence.index] ?? []
-        let starredSet = starredWordsByIndex[sentence.index] ?? []
         let progress = speechProgress(for: sentence)
         let activeWordOffset = isPlaying && !words.isEmpty
             ? min(words.count - 1, max(0, Int(progress * Double(words.count))))
@@ -193,9 +192,9 @@ struct ActiveSentenceInspectorView: View {
 
         return WordWrapLayout(horizontalSpacing: 5, verticalSpacing: 6) {
             ForEach(Array(words.enumerated()), id: \.offset) { offset, word in
-                let tokenKey = "\(offset):\(word.lowercased())"
+                let normalizedWord = SyncedStudyState.normalizeWord(word)
                 let isWordHidden = isMasked && !revealedSet.contains(offset)
-                let isStarred = starredSet.contains(tokenKey)
+                let isStarred = !normalizedWord.isEmpty && starredWords.contains(normalizedWord)
                 let isSpoken = offset == activeWordOffset && !isWordHidden
 
                 Button {
@@ -203,14 +202,12 @@ struct ActiveSentenceInspectorView: View {
                         var set = revealedWordsByIndex[sentence.index] ?? []
                         set.insert(offset)
                         revealedWordsByIndex[sentence.index] = set
-                    } else {
-                        var set = starredWordsByIndex[sentence.index] ?? []
-                        if set.contains(tokenKey) {
-                            set.remove(tokenKey)
+                    } else if !normalizedWord.isEmpty {
+                        if starredWords.contains(normalizedWord) {
+                            starredWords.remove(normalizedWord)
                         } else {
-                            set.insert(tokenKey)
+                            starredWords.insert(normalizedWord)
                         }
-                        starredWordsByIndex[sentence.index] = set
                     }
                 } label: {
                     ZStack {

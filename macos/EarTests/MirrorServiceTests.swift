@@ -82,4 +82,48 @@ final class MirrorServiceTests: XCTestCase {
         XCTAssertEqual(decoded["role"].flatMap { String(data: $0, encoding: .utf8) }, "hub")
         XCTAssertEqual(decoded["name"].flatMap { String(data: $0, encoding: .utf8) }, "Home Mac")
     }
+
+    @MainActor
+    func testParseActiveSessionsAndEncodeSetNowPlayingCommand() throws {
+        let line = """
+        {"v":2,"type":"state","state":{"serverId":"hub-1","serverName":"Home Mac","shortName":"Home","host":"192.168.1.42","port":32783,"code":"7314","codeExpiresAt":1799999999,"pairUrl":"ear://group/join?v=2&gid=grp_1","libraryCount":5,"devices":[],"activeSessions":[{"deviceId":"hub-1","deviceName":"Home Mac","role":"hub","videoId":"local1","title":"Local","positionSec":10,"durationSec":100,"isPlaying":true,"updatedAt":1735240010},{"deviceId":"ios-2","deviceName":"Yule's iPad","role":"mobile","videoId":"vid2","title":"Paused","positionSec":65,"durationSec":null,"isPlaying":false,"updatedAt":1735240020},{"deviceId":"ios-1","deviceName":"Yule's iPhone","role":"mobile","videoId":"vid1","title":"Playing","positionSec":222.5,"durationSec":600,"isPlaying":true,"updatedAt":1735240000}]}}
+        """
+
+        let event = MirrorService.parseServeEventLine(line)
+        guard case .state(let snap) = event else {
+            return XCTFail("Expected .state event")
+        }
+
+        XCTAssertEqual(snap.activeSessions?.count, 3)
+        let remote = snap.remoteActiveSessions
+        XCTAssertEqual(remote.map(\.deviceId), ["ios-1", "ios-2"])
+        XCTAssertEqual(remote.first?.formattedPosition, "3:42")
+
+        let presence = NowPlayingPresence(
+            deviceId: "hub-1",
+            deviceName: "Home Mac",
+            role: .hub,
+            videoId: "abc12345678",
+            title: "Demo Video",
+            positionSec: 120.5,
+            durationSec: 600,
+            isPlaying: true,
+            updatedAt: 1735240000
+        )
+        let encodedActive = try XCTUnwrap(MirrorService.encodeSetNowPlayingCommand(presence))
+        let activeObj = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(encodedActive.utf8)) as? [String: Any]
+        )
+        XCTAssertEqual(activeObj["cmd"] as? String, "set_now_playing")
+        let npObj = try XCTUnwrap(activeObj["nowPlaying"] as? [String: Any])
+        XCTAssertEqual(npObj["videoId"] as? String, "abc12345678")
+        XCTAssertEqual(npObj["isPlaying"] as? Bool, true)
+
+        let encodedNull = try XCTUnwrap(MirrorService.encodeSetNowPlayingCommand(nil))
+        let nullObj = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(encodedNull.utf8)) as? [String: Any]
+        )
+        XCTAssertEqual(nullObj["cmd"] as? String, "set_now_playing")
+        XCTAssertTrue(nullObj["nowPlaying"] is NSNull)
+    }
 }

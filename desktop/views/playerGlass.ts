@@ -135,3 +135,57 @@ export function createStageInteraction(opts: {
 
   return { seekBurst, triggerSeekBurstHud, handlePress, dispose };
 }
+
+/** YouTube-style player controls hover/idle auto-hide state (2.4s idle while playing). */
+export function createControlsHoverState() {
+  const videoHovered = signal(false);
+  const controlsHovered = signal(false);
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimer = () => {
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
+
+  const scheduleHide = () => {
+    clearTimer();
+    idleTimer = setTimeout(() => {
+      if (!untracked(controlsHovered)) videoHovered.set(false);
+    }, 2400);
+  };
+
+  const reveal = () => {
+    videoHovered.set(true);
+    if (!untracked(controlsHovered)) scheduleHide();
+  };
+
+  const onControlsEnter = () => {
+    clearTimer();
+    controlsHovered.set(true);
+    videoHovered.set(true);
+  };
+
+  const onControlsLeave = () => {
+    controlsHovered.set(false);
+    scheduleHide();
+  };
+
+  const onStageLeave = () => {
+    clearTimer();
+    videoHovered.set(false);
+    controlsHovered.set(false);
+  };
+
+  const hovered = () => videoHovered() || controlsHovered();
+
+  return {
+    hovered,
+    reveal,
+    onControlsEnter,
+    onControlsLeave,
+    onStageLeave,
+    dispose: clearTimer,
+  };
+}

@@ -1,4 +1,5 @@
 // Casting (DLNA + AirPlay) helpers: PlayerController+Casting.swift
+// Unified study state & presence sync helpers: PlayerController+StudySync.swift
 import AVFoundation
 import Foundation
 import Observation
@@ -40,7 +41,14 @@ public final class PlayerController {
     public var showBilingual: Bool = true
     public var showSubtitlesPanel: Bool = true
     public var blockerEnabled: Bool = false
+    public var syncedFromDeviceBanner: String?
 
+    @ObservationIgnored public var onReportNowPlaying: ((NowPlayingPresence?) -> Void)?
+    @ObservationIgnored public var localDeviceIdentity: (() -> (id: String, name: String, role: DeviceRole))?
+    @ObservationIgnored let injectedStudyStore: StudyStore?
+    @ObservationIgnored var activeStudyStore: StudyStore?
+    @ObservationIgnored var lastProgressSavedAt: Date?
+    @ObservationIgnored var lastPresenceSentAt: Date?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
@@ -72,7 +80,8 @@ public final class PlayerController {
         CaptionPlayback.activeSubtitle(in: sentences, at: currentTimeSec)
     }
 
-    public init() {
+    public init(studyStore: StudyStore? = nil) {
+        self.injectedStudyStore = studyStore
         configureCasting()
         installTimeControlObserver()
     }
@@ -84,13 +93,15 @@ public final class PlayerController {
         mediaURL: URL?,
         posterURL: URL?,
         paths: DataPaths,
-        settings: AppSettings
+        settings: AppSettings,
+        startAtSec: Double? = nil
     ) {
         teardown()
         loadGeneration += 1
         let gen = loadGeneration
 
         self.settings = settings
+        self.activeStudyStore = injectedStudyStore ?? StudyStore(paths: paths)
         self.entry = entry
         self.mediaURL = mediaURL
         self.posterURL = posterURL
@@ -121,6 +132,12 @@ public final class PlayerController {
         self.secondaryCues = loaded.secondaryCues
         self.sentences = loaded.sentences
 
+        let resumeSec = resolveInitialPlaybackPosition(for: entry, startAtSec: startAtSec)
+        if resumeSec > 0 {
+            self.currentTimeSec = resumeSec
+            self.activeIndex = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: resumeSec)
+        }
+
         guard let mediaURL else { return }
 
         let item = AVPlayerItem(url: mediaURL)
@@ -128,6 +145,19 @@ public final class PlayerController {
         player.volume = volume
         player.isMuted = isMuted
         installItemObservers(for: item)
+
+        if resumeSec > 0 {
+            let target = CMTime(seconds: resumeSec, preferredTimescale: 600)
+            seekGeneration += 1
+            let seekGen = seekGeneration
+            isSeekInFlight = true
+            player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.seekGeneration == seekGen else { return }
+                    self.isSeekInFlight = false
+                }
+            }
+        }
 
         Task { @MainActor [weak self] in
             guard let self, self.loadGeneration == gen else { return }
@@ -139,6 +169,11 @@ public final class PlayerController {
     }
 
     public func teardown() {
+        persistStudyProgressNow()
+        reportNowPlayingNow(playing: false)
+        syncedFromDeviceBanner = nil
+        lastProgressSavedAt = nil
+        lastPresenceSentAt = nil
         loadGeneration += 1
         seekGeneration += 1
         isSeekInFlight = false
@@ -201,6 +236,7 @@ public final class PlayerController {
             clipEndMs = nil
         }
         isPlaying = true
+        reportNowPlayingNow(playing: true)
         if dlnaController.isCasting {
             Task { @MainActor [weak self] in
                 await self?.dlnaController.play()
@@ -212,6 +248,8 @@ public final class PlayerController {
 
     public func pause() {
         isPlaying = false
+        persistStudyProgressNow()
+        reportNowPlayingNow(playing: false)
         if dlnaController.isCasting {
             Task { @MainActor [weak self] in
                 await self?.dlnaController.pause()
@@ -222,10 +260,14 @@ public final class PlayerController {
     }
 
     public func seek(to seconds: Double) {
+        syncedFromDeviceBanner = nil
         let clamped = max(0, durationSec > 0 ? min(durationSec, seconds) : seconds)
         currentTimeSec = clamped
         activeIndex = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: clamped)
         clipEndMs = (sentencePause || loopSentence) ? currentSentence?.endMs : nil
+        if isPlaying {
+            reportNowPlayingNow(playing: true)
+        }
 
         if dlnaController.isCasting {
             Task { @MainActor [weak self] in
@@ -289,6 +331,7 @@ public final class PlayerController {
         let startSec = Double(max(0, sentence.startMs)) / 1000.0
         currentTimeSec = startSec
         isPlaying = true
+        reportNowPlayingNow(playing: true)
 
         if dlnaController.isCasting {
             Task { @MainActor [weak self] in
@@ -441,6 +484,9 @@ public final class PlayerController {
                 guard let self, !self.isSeekInFlight, !self.dlnaController.isCasting else { return }
                 let sec = time.seconds.isFinite ? max(0, time.seconds) : 0
                 self.currentTimeSec = sec
+                if self.isPlaying {
+                    self.maybePersistProgressAndPresenceThrottled()
+                }
 
                 let eval = CaptionPlayback.evaluatePlaybackProgress(
                     currentTimeSec: sec,

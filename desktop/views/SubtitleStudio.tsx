@@ -1,14 +1,28 @@
 // Word tokenization and spoken-word progress math: desktop/views/subtitleStudioHelpers.ts
 // Active sentence study inspector card: desktop/views/ActiveSentenceInspector.tsx
 import {
+  cleanup,
   Clipboard,
   effect,
   Scroll,
   signal,
+  untracked,
   View,
   type ScrollRef,
   type ViewRef,
 } from "nsh";
+import {
+  activeBookmarkIndices,
+  activeNotes,
+  activeStarredWords,
+  emptyStudyState,
+  loadStudyState,
+  saveStudyState,
+  withBookmarkToggled,
+  withNoteUpdated,
+  withStarredWordToggled,
+  type SyncedStudyState,
+} from "../study/store";
 import { t, type EarLocale } from "../ui/i18n";
 import { showToast } from "../ui/Toast";
 import type { Sentence } from "../youtube/types";
@@ -25,6 +39,7 @@ import {
 export { computeSpokenWordProgress, normalizeWordToken, splitSentenceTokens };
 
 export type SubtitleStudioProps = {
+  videoId?: () => string;
   sentences: () => Sentence[];
   loading: () => boolean;
   activeIndex: () => number;
@@ -66,6 +81,46 @@ export function SubtitleStudio(props: SubtitleStudioProps) {
   const streamScrollY = signal(0);
   const streamViewportH = signal(420);
 
+  let studyState: SyncedStudyState = emptyStudyState("");
+  let studyLoadSeq = 0;
+  let noteSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingNoteState: SyncedStudyState | null = null;
+
+  const flushPendingNoteSave = () => {
+    if (noteSaveTimer) {
+      clearTimeout(noteSaveTimer);
+      noteSaveTimer = null;
+    }
+    if (pendingNoteState) {
+      const toSave = pendingNoteState;
+      pendingNoteState = null;
+      void saveStudyState(toSave);
+    }
+  };
+
+  cleanup(() => {
+    studyLoadSeq++;
+    flushPendingNoteSave();
+  });
+
+  effect(() => {
+    const vid = props.videoId?.() ?? "";
+    flushPendingNoteSave();
+    studyState = emptyStudyState(vid);
+    bookmarked.set(new Set());
+    starredWords.set(new Set());
+    notes.set({});
+    if (!vid) return;
+    const seq = ++studyLoadSeq;
+    void loadStudyState(vid).then((loaded) => {
+      if (seq !== studyLoadSeq) return;
+      studyState = loaded;
+      bookmarked.set(activeBookmarkIndices(loaded));
+      starredWords.set(activeStarredWords(loaded));
+      notes.set(activeNotes(loaded));
+    });
+  });
+
   const activeSentence = (): Sentence | null => {
     const list = props.sentences();
     if (list.length === 0) return null;
@@ -106,6 +161,11 @@ export function SubtitleStudio(props: SubtitleStudioProps) {
     if (next.has(idx)) next.delete(idx);
     else next.add(idx);
     bookmarked.set(next);
+    const vid = untracked(() => props.videoId?.() ?? "");
+    if (!vid) return;
+    const base = studyState.videoId === vid ? studyState : emptyStudyState(vid);
+    studyState = withBookmarkToggled(base, idx);
+    void saveStudyState(studyState);
   };
 
   const toggleStarWord = (raw: string) => {
@@ -114,6 +174,22 @@ export function SubtitleStudio(props: SubtitleStudioProps) {
     if (next.has(key)) next.delete(key);
     else next.add(key);
     starredWords.set(next);
+    const vid = untracked(() => props.videoId?.() ?? "");
+    if (!vid) return;
+    const base = studyState.videoId === vid ? studyState : emptyStudyState(vid);
+    studyState = withStarredWordToggled(base, key);
+    void saveStudyState(studyState);
+  };
+
+  const handleNoteChange = (idx: number, val: string) => {
+    notes.set({ ...notes(), [idx]: val });
+    const vid = untracked(() => props.videoId?.() ?? "");
+    if (!vid) return;
+    const base = studyState.videoId === vid ? studyState : emptyStudyState(vid);
+    studyState = withNoteUpdated(base, idx, val);
+    pendingNoteState = studyState;
+    if (noteSaveTimer) clearTimeout(noteSaveTimer);
+    noteSaveTimer = setTimeout(flushPendingNoteSave, 300);
   };
 
   const copySentence = (s: Sentence) => {
@@ -189,7 +265,7 @@ export function SubtitleStudio(props: SubtitleStudioProps) {
             starredWords().has(normalizeWordToken(raw) || raw.toLowerCase())
           }
           noteValue={() => notes()[getCur().index] ?? ""}
-          onNoteChange={(idx, val) => notes.set({ ...notes(), [idx]: val })}
+          onNoteChange={handleNoteChange}
           onWordPress={handleWordPress}
           onClearWord={() => selectedWord.set(null)}
           onStarWord={toggleStarWord}

@@ -187,11 +187,21 @@ extension MirrorEngine {
             background: pausedInBackground,
             inventory: buildDeviceInventory(),
             members: currentGroup.members,
-            revocations: currentGroup.revocations
+            revocations: currentGroup.revocations,
+            nowPlaying: localNowPlaying,
+            clearNowPlaying: pendingClearNowPlaying ? true : nil
         )
         do {
             let (syncResp, syncEndpoint) = try await api.syncGroup(mac: mac, auth: auth, request: req)
             activeEndpointByMacId[mac.id] = syncEndpoint
+            if pendingClearNowPlaying && localNowPlaying == nil {
+                pendingClearNowPlaying = false
+            }
+            if let sessions = syncResp.activeSessions {
+                updateRemoteActiveSessions(sessions, fromHub: mac.id)
+            } else {
+                refreshRemoteActiveSessions()
+            }
             let mergedRevocations = GroupStateMerge.mergeRevocations(
                 currentGroup.revocations,
                 syncResp.revocations
@@ -300,6 +310,14 @@ extension MirrorEngine {
         onlineMacIds.removeAll()
         catalogs.removeAll()
         activeEndpointByMacId.removeAll()
+        remoteActiveSessions = []
+        remoteActiveSessionsByHub.removeAll()
+        localNowPlaying = nil
+        pendingClearNowPlaying = false
+        studySyncTask?.cancel()
+        studySyncTask = nil
+        presencePushTask?.cancel()
+        presencePushTask = nil
         cancelAllTransfers()
 
         // Remove partial files; keep all .ready files and study progress intact.

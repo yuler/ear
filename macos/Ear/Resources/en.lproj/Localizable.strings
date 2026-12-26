@@ -266,3 +266,9 @@
 "settings.group.reset_key_confirm_title" = "Reset Group Key?";
 "settings.group.reset_key_confirm_message" = "Resetting rotates the group key and invalidates all paired devices. Every device will need to re-pair.";
 "settings.group.reset_key_confirm_action" = "Confirm Reset";
+
+"handoff.playing_on" = "Playing on %@";
+"handoff.paused_on" = "Paused on %@";
+"handoff.continue_here" = "Continue here";
+"handoff.not_in_library" = "Not downloaded on this Mac yet";
+"player.resumed_from_device" = "Resumed from %@ · %@";

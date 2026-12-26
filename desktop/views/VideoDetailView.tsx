@@ -35,10 +35,11 @@ import { RawSubtitlesModal } from "./RawSubtitlesModal";
 import { CastDevicePopover, CastStageCard } from "./CastOverlay";
 import { createCastBridge } from "./castController";
 import { computeSentenceWindow } from "./sentenceWindow";
+import { SyncedProgressNotice } from "./HandoffBanner";
 import { SubtitleStudio } from "./SubtitleStudio";
 import { VideoDetailHeader } from "./VideoDetailHeader";
 import { shouldShowPlayerControls, VideoPlayerControls } from "./VideoPlayerControls";
-import { createStageInteraction } from "./playerGlass";
+import { createControlsHoverState, createStageInteraction } from "./playerGlass";
 import {
   SeekBurstHud,
   VideoStageCenterControls,
@@ -58,6 +59,7 @@ export type VideoDetailViewProps = {
   entry: () => LibraryEntry;
   /** Absolute filesystem path or streaming URL for nsh <Video src>. */
   src: () => string;
+  initialPositionSec?: () => number | null;
   originRect?: () => ViewTransitionRect | null;
   disabled?: () => boolean;
   onMediaDimensions?: (videoId: string, width: number, height: number) => void;
@@ -131,47 +133,10 @@ export function VideoDetailView(props: VideoDetailViewProps) {
   const closing = signal(false);
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // YouTube-style controls auto-hide: reveal on hover/activity, hide after 2.4s idle while playing.
-  const videoHovered = signal(false);
-  const controlsHovered = signal(false);
-  let controlsIdleTimer: ReturnType<typeof setTimeout> | null = null;
-
-  const clearControlsTimer = () => {
-    if (controlsIdleTimer) {
-      clearTimeout(controlsIdleTimer);
-      controlsIdleTimer = null;
-    }
-  };
-
-  const scheduleControlsHide = () => {
-    clearControlsTimer();
-    controlsIdleTimer = setTimeout(() => {
-      if (!untracked(controlsHovered)) {
-        videoHovered.set(false);
-      }
-    }, 2400);
-  };
-
-  const revealControls = () => {
-    videoHovered.set(true);
-    if (!untracked(controlsHovered)) {
-      scheduleControlsHide();
-    }
-  };
-
-  const onControlsMouseEnter = () => {
-    clearControlsTimer();
-    controlsHovered.set(true);
-    videoHovered.set(true);
-  };
-
-  const onControlsMouseLeave = () => {
-    controlsHovered.set(false);
-    scheduleControlsHide();
-  };
+  const hover = createControlsHoverState();
 
   effect(() => () => {
-    clearControlsTimer();
+    hover.dispose();
     stage.dispose();
     if (closeTimer) {
       clearTimeout(closeTimer);
@@ -200,6 +165,7 @@ export function VideoDetailView(props: VideoDetailViewProps) {
 
   const ctl = createPlayerController({
     entry,
+    initialPositionSec: props.initialPositionSec,
     disabled: playerDisabled,
     onClose: handleClose,
     onSeekBy: (delta) => stage.triggerSeekBurstHud(delta),
@@ -209,7 +175,7 @@ export function VideoDetailView(props: VideoDetailViewProps) {
 
   const stage = createStageInteraction({
     getWidth: () => layout().videoWidth,
-    onRevealControls: revealControls,
+    onRevealControls: hover.reveal,
     onTogglePlay: cast.togglePlay,
     onSeekBy: (delta) => {
       if (cast.isCasting()) {
@@ -261,17 +227,13 @@ export function VideoDetailView(props: VideoDetailViewProps) {
   const shown = () => phase() === "settled" || phase() === "entering";
   const controlsVisible = () =>
     cast.isCasting() ||
-    shouldShowPlayerControls(ctl.paused(), videoHovered() || controlsHovered());
+    shouldShowPlayerControls(ctl.paused(), hover.hovered());
 
   const videoBox = (
     <View
-      onMouseEnter={revealControls}
-      onMouseMove={revealControls}
-      onMouseLeave={() => {
-        clearControlsTimer();
-        videoHovered.set(false);
-        controlsHovered.set(false);
-      }}
+      onMouseEnter={hover.reveal}
+      onMouseMove={hover.reveal}
+      onMouseLeave={hover.onStageLeave}
       style={{
         width: layout().videoWidth,
         height: layout().videoHeight,
@@ -294,6 +256,7 @@ export function VideoDetailView(props: VideoDetailViewProps) {
           if (e?.duration && e.duration > 0) {
             ctl.durationSec.set(e.duration);
           }
+          ctl.onMediaLoaded();
           const w = e?.size?.width ?? 0;
           const h = e?.size?.height ?? 0;
           if (!audioOnly() && w > 0 && h > 0) {
@@ -362,8 +325,8 @@ export function VideoDetailView(props: VideoDetailViewProps) {
           onPrevSentence={cast.prevSentence}
           onTogglePlay={cast.togglePlay}
           onNextSentence={cast.nextSentence}
-          onControlsMouseEnter={onControlsMouseEnter}
-          onControlsMouseLeave={onControlsMouseLeave}
+          onControlsMouseEnter={hover.onControlsEnter}
+          onControlsMouseLeave={hover.onControlsLeave}
         />
       </If>
       <SeekBurstHud burst={stage.seekBurst} />
@@ -445,6 +408,10 @@ export function VideoDetailView(props: VideoDetailViewProps) {
           class="w-full shrink-0 bg-well/65"
         />
       </If>
+      <SyncedProgressNotice
+        notice={ctl.syncedProgressNotice}
+        onDismiss={ctl.dismissSyncedProgressNotice}
+      />
       <If when={Boolean(ctl.errorMsg())}>
         <View class="shrink-0 bg-well/65 px-4 pt-3">
           <MediaErrorNotice
@@ -456,6 +423,7 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         </View>
       </If>
       <SubtitleStudio
+        videoId={() => entry().videoId}
         sentences={ctl.sentences}
         loading={ctl.loadingSentences}
         activeIndex={ctl.activeIndex}
@@ -572,8 +540,8 @@ export function VideoDetailView(props: VideoDetailViewProps) {
           onToggleLayout={toggleLayout}
           showSubtitles={ctl.showSubtitles}
           onToggleSubtitles={ctl.toggleSubtitles}
-          onControlsMouseEnter={onControlsMouseEnter}
-          onControlsMouseLeave={onControlsMouseLeave}
+          onControlsMouseEnter={hover.onControlsEnter}
+          onControlsMouseLeave={hover.onControlsLeave}
         />
       </View>
 

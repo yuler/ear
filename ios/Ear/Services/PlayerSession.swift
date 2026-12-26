@@ -1,4 +1,6 @@
 // AirPlay external playback observers: PlayerSession+AirPlay.swift
+// Handoff streaming, presence heartbeat, synced notice & study actions: PlayerSession+Handoff.swift
+// Player KVO/periodic observers & teardown: PlayerSession+Observers.swift
 import AVFoundation
 import Foundation
 import Observation
@@ -13,14 +15,16 @@ final class PlayerSession {
     let dlnaController = DLNACastController()
     let playbackTime = PlaybackTimeState()
 
-    private(set) var videoId: String?
-    private(set) var mediaURL: URL?
-    private(set) var thumbURL: URL?
-    private(set) var mediaLoadFailed = false
+    var videoId: String?
+    var mediaURL: URL?
+    var thumbURL: URL?
+    var isStreaming = false
+    var mediaLoadFailed = false
+    var syncedNotice: SyncedProgressNotice?
 
     var isPlaying = false
     var isPlaybackEnded = false
-    private(set) var isReadyForVideoPresentation = false
+    var isReadyForVideoPresentation = false
     private(set) var isMuted = false
     var isExternalPlaybackActive = false
     var externalPlaybackDeviceName: String?
@@ -31,15 +35,15 @@ final class PlayerSession {
     var currentTimeSec: Double { playbackTime.currentTimeSec }
 
     var studyState = VideoStudyState()
-    private(set) var captionTrack: CaptionTrackInfo?
-    private(set) var rawCues: [CaptionCue] = []
-    private(set) var sentences: [Sentence] = []
+    var captionTrack: CaptionTrackInfo?
+    var rawCues: [CaptionCue] = []
+    var sentences: [Sentence] = []
     var activeIndex: Int = 0
-    private(set) var canGoPrevSentence = false
-    private(set) var canGoNextSentence = false
-    private(set) var activeTokens: [String] = []
-    private(set) var clipEndMs: Int?
-    private(set) var sentencePause = false
+    var canGoPrevSentence = false
+    var canGoNextSentence = false
+    var activeTokens: [String] = []
+    var clipEndMs: Int?
+    var sentencePause = false
     var maskAll = true
     var revealedIndices: Set<Int> = []
     var revealedWords: Set<String> = []
@@ -49,15 +53,19 @@ final class PlayerSession {
     /// Drives a light (white) system status bar while the video detail has a black top safe area.
     var prefersLightStatusBar = false
 
-    @ObservationIgnored private weak var engine: MirrorEngine?
-    @ObservationIgnored private var timeObserver: Any?
-    @ObservationIgnored private var endObserver: NSObjectProtocol?
-    @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
+    @ObservationIgnored weak var engine: MirrorEngine?
+    @ObservationIgnored var timeObserver: Any?
+    @ObservationIgnored var endObserver: NSObjectProtocol?
+    @ObservationIgnored var timeControlObservation: NSKeyValueObservation?
     @ObservationIgnored var externalPlaybackObservation: NSKeyValueObservation?
     @ObservationIgnored var routeChangeObserver: NSObjectProtocol?
-    @ObservationIgnored private var loadGeneration: Int = 0
-    @ObservationIgnored private var pendingSeekGeneration: Int = 0
-    @ObservationIgnored private var isSeekInFlight = false
+    @ObservationIgnored var loadGeneration: Int = 0
+    @ObservationIgnored var pendingSeekGeneration: Int = 0
+    @ObservationIgnored var isSeekInFlight = false
+    @ObservationIgnored var handoffTitle: String?
+    @ObservationIgnored var stagedHandoffSession: NowPlayingPresence?
+    @ObservationIgnored var presenceHeartbeatTask: Task<Void, Never>?
+    @ObservationIgnored var syncedNoticeDismissTask: Task<Void, Never>?
 
     var showMiniPlayer: Bool {
         videoId != nil && mediaURL != nil && !isDetailPresented
@@ -66,6 +74,10 @@ final class PlayerSession {
     var activeItem: MirrorItemView? {
         guard let videoId, let engine else { return nil }
         return engine.library.first { $0.videoId == videoId }
+    }
+
+    var activeTitle: String {
+        activeItem?.title ?? handoffTitle ?? "Ear"
     }
 
     var currentSentence: Sentence? {
@@ -95,6 +107,31 @@ final class PlayerSession {
         self.engine = engine
         isDetailPresented = true
 
+        // Handoff launch: either jump already-loaded session or open via Stream-then-Mirror.
+        if let handoff = consumeStagedHandoff(for: targetId) {
+            if videoId == targetId, mediaURL != nil, player.currentItem != nil {
+                mediaLoadFailed = false
+                if handoff.positionSec > 0 {
+                    seek(to: handoff.positionSec)
+                }
+                if !isPlaying {
+                    isPlaybackEnded = false
+                    isPlaying = true
+                    startLocalPlayback()
+                }
+                updateNowPlaying()
+                startPresenceHeartbeat()
+                showSyncedNotice(
+                    deviceName: handoff.deviceName,
+                    positionSec: handoff.positionSec,
+                    isStreaming: isStreaming
+                )
+                return
+            }
+            await openHandoff(handoff, engine: engine, loadDelay: loadDelay)
+            return
+        }
+
         // Re-expanding the already-loaded session from the miniplayer: zero reload/stutter.
         if videoId == targetId, mediaURL != nil, player.currentItem != nil {
             mediaLoadFailed = false
@@ -111,11 +148,14 @@ final class PlayerSession {
         loadGeneration += 1
         let gen = loadGeneration
         videoId = targetId
+        handoffTitle = nil
         mediaURL = nil
         thumbURL = nil
+        isStreaming = false
         mediaLoadFailed = false
         isPlaybackEnded = false
         isReadyForVideoPresentation = false
+        dismissSyncedNotice()
         playbackTime.update(timeSec: 0, activeSentence: nil, tokens: [])
         durationSec = 0
         isBoosted2x = false
@@ -145,6 +185,7 @@ final class PlayerSession {
             guard loadGeneration == gen, !Task.isCancelled else { return }
         }
 
+        let remoteNotice = await engine.syncedStudyNotice(for: targetId)
         let loadedStudy = await engine.loadStudyState(for: targetId)
         guard loadGeneration == gen, !Task.isCancelled else { return }
         studyState = loadedStudy
@@ -199,6 +240,14 @@ final class PlayerSession {
             isPlaying = true
             startLocalPlayback()
             updateNowPlaying()
+            startPresenceHeartbeat()
+            if let remoteNotice {
+                showSyncedNotice(
+                    deviceName: remoteNotice.deviceName,
+                    positionSec: remoteNotice.positionSec,
+                    isStreaming: false
+                )
+            }
         }
     }
 
@@ -208,6 +257,9 @@ final class PlayerSession {
         prefersLightStatusBar = false
         setTempSpeedBoost(false)
         saveLastPosition()
+        if !isPlaying {
+            stopPresenceHeartbeat(clearRemote: true)
+        }
 
         // Keep the bottom mini-player alive regardless of play/pause state so swiping back never
         // drops the card unexpectedly; users close it explicitly via the mini-player X or swipe-away.
@@ -220,13 +272,18 @@ final class PlayerSession {
     func close() {
         loadGeneration += 1
         setTempSpeedBoost(false)
+        stopPresenceHeartbeat(clearRemote: true)
+        dismissSyncedNotice()
         if videoId != nil {
             saveLastPosition()
         }
         teardownActiveItem(deactivateAudio: true)
         videoId = nil
+        handoffTitle = nil
+        stagedHandoffSession = nil
         mediaURL = nil
         thumbURL = nil
+        isStreaming = false
         mediaLoadFailed = false
         isPlaying = false
         isPlaybackEnded = false
@@ -273,6 +330,7 @@ final class PlayerSession {
                 startLocalPlayback()
             }
             updateNowPlaying()
+            startPresenceHeartbeat()
         }
     }
 
@@ -294,6 +352,7 @@ final class PlayerSession {
             startLocalPlayback()
         }
         updateNowPlaying()
+        startPresenceHeartbeat()
     }
 
     func pausePlayback(reachedEnd: Bool = false) {
@@ -316,6 +375,7 @@ final class PlayerSession {
             isPlaybackEnded = nextEnded
         }
         saveLastPosition()
+        stopPresenceHeartbeat(clearRemote: true)
         updateNowPlaying()
     }
 
@@ -418,6 +478,7 @@ final class PlayerSession {
             startLocalPlayback()
         }
         updateNowPlaying()
+        startPresenceHeartbeat()
     }
 
     func repeatCurrent() {
@@ -436,25 +497,6 @@ final class PlayerSession {
     func nextSentence() {
         guard canGoNextSentence else { return }
         playSentence(sentences[activeIndex + 1])
-    }
-
-    // MARK: - Study Actions
-
-    func toggleMaskAll() {
-        maskAll.toggle()
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
-
-    func toggleSentencePause() {
-        sentencePause.toggle()
-        clipEndMs = sentencePause ? currentSentence?.endMs : nil
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
-
-    func updateNote(for index: Int, text: String) {
-        if studyState.setNote(text, for: index) {
-            persistStudyState()
-        }
     }
 
     func refreshPlaybackTime(timeSec: Double? = nil, showSubtitles: Bool? = nil) {
@@ -478,208 +520,14 @@ final class PlayerSession {
         }
     }
 
-    func setBlockerEnabled(_ enabled: Bool) {
-        studyState.blockerEnabled = enabled
-        persistStudyState()
-    }
-
-    func commitBlockerRect(_ rect: SubtitleBlockerRect) {
-        studyState.blockerRect = rect
-        persistStudyState()
-    }
-
-    func handleWordPress(sentence: Sentence, tokenIdx: Int, raw: String, sentenceMasked: Bool) {
-        let key = "\(sentence.index):\(tokenIdx)"
-        if sentenceMasked && !revealedWords.contains(key) {
-            revealedWords.insert(key)
-            selectedWord = SelectedWord(sentenceIdx: sentence.index, tokenIdx: tokenIdx, raw: raw)
-            UISelectionFeedbackGenerator().selectionChanged()
-            return
-        }
-        if let sel = selectedWord, sel.sentenceIdx == sentence.index, sel.tokenIdx == tokenIdx {
-            selectedWord = nil
-        } else {
-            selectedWord = SelectedWord(sentenceIdx: sentence.index, tokenIdx: tokenIdx, raw: raw)
-        }
-    }
-
-    func toggleRevealSentence(_ idx: Int) {
-        if maskAll {
-            if revealedIndices.contains(idx) {
-                revealedIndices.remove(idx)
-            } else {
-                revealedIndices.insert(idx)
-            }
-        } else {
-            maskAll = true
-            revealedIndices.remove(idx)
-        }
-    }
-
-    func toggleBookmark(_ idx: Int) {
-        studyState.toggleBookmark(idx)
-        persistStudyState()
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
-
-    func toggleStarWord(_ raw: String) {
-        if studyState.toggleStarWord(raw) {
-            persistStudyState()
-            UISelectionFeedbackGenerator().selectionChanged()
-        }
-    }
-
-    func saveLastPosition() {
-        guard videoId != nil else { return }
-        studyState.lastOpenedAt = Int64(Date().timeIntervalSince1970 * 1000)
-        if currentTimeSec > 0 {
-            studyState.lastPositionSec = currentTimeSec
-        }
-        if !sentences.isEmpty {
-            studyState.lastSentenceIndex = activeIndex
-            studyState.totalSentences = sentences.count
-        }
-        persistStudyState()
-    }
-
-    func persistStudyState() {
-        guard let videoId, let engine else { return }
-        engine.saveStudyState(studyState, for: videoId, durationSec: durationSec)
-    }
-
     func updateNowPlaying() {
         audioController.updateNowPlaying(
-            title: activeItem?.title ?? "Ear",
+            title: activeTitle,
             subtitle: currentSentence?.text,
             currentTimeSec: currentTimeSec,
             durationSec: durationSec,
             isPlaying: isPlaying,
             rate: Double(effectivePlaybackRate)
         )
-    }
-
-    // MARK: - Private Observers
-
-    private func installTimeControlObserver() {
-        timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] avPlayer, _ in
-            let status = avPlayer.timeControlStatus
-            Task { @MainActor [weak self] in
-                guard let self, self.mediaURL != nil, !self.dlnaController.isCasting else { return }
-                switch status {
-                case .playing:
-                    if self.isPlaybackEnded {
-                        self.isPlaybackEnded = false
-                    }
-                    if !self.isPlaying {
-                        self.isPlaying = true
-                        self.updateNowPlaying()
-                    }
-                case .paused:
-                    if self.isPlaying {
-                        self.isPlaying = false
-                        self.isBoosted2x = false
-                        self.saveLastPosition()
-                        self.updateNowPlaying()
-                    }
-                case .waitingToPlayAtSpecifiedRate:
-                    break
-                @unknown default:
-                    break
-                }
-            }
-        }
-    }
-
-    private func configureAudioAndObservers(for avItem: AVPlayerItem) {
-        audioController.onPlay = { [weak self] in
-            guard let self, !self.isPlaying else { return }
-            self.togglePlay()
-        }
-        audioController.onPause = { [weak self] in
-            guard let self, self.isPlaying else { return }
-            self.togglePlay()
-        }
-        audioController.onTogglePlayPause = { [weak self] in
-            self?.togglePlay()
-        }
-        audioController.onPreviousSentence = { [weak self] in
-            self?.prevSentence()
-        }
-        audioController.onNextSentence = { [weak self] in
-            self?.nextSentence()
-        }
-        audioController.activate()
-
-        let interval = CMTime(seconds: 0.08, preferredTimescale: 600)
-        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
-            Task { @MainActor [weak self] in
-                guard let self, !self.isSeekInFlight, !self.dlnaController.isCasting else { return }
-                let sec = time.seconds.isFinite ? max(0, time.seconds) : 0
-                let eval = CaptionPlayback.evaluatePlaybackProgress(
-                    currentTimeSec: sec,
-                    sentences: self.sentences,
-                    paused: !self.isPlaying,
-                    sentencePause: self.sentencePause,
-                    clipEndMs: self.clipEndMs,
-                    activeIndex: self.activeIndex
-                )
-                switch eval {
-                case .pause(let clearClip):
-                    self.pausePlayback()
-                    if clearClip { self.clipEndMs = nil }
-                case .advance(let nextIdx, let newEnd, let shouldUpdate):
-                    self.activeIndex = nextIdx
-                    self.refreshActiveTokens()
-                    // Assign only on change: @Observable notifies on every write, even nil → nil.
-                    if self.selectedWord != nil { self.selectedWord = nil }
-                    if shouldUpdate { self.clipEndMs = newEnd }
-                    self.updateNowPlaying()
-                case .none(let newEnd, let shouldUpdate):
-                    if shouldUpdate { self.clipEndMs = newEnd }
-                }
-                self.refreshPlaybackTime(timeSec: sec)
-            }
-        }
-
-        endObserver = NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime,
-            object: avItem,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if !self.sentences.isEmpty {
-                    self.activeIndex = self.sentences.count - 1
-                    self.refreshActiveTokens()
-                }
-                if self.durationSec > 0 {
-                    self.refreshPlaybackTime(timeSec: self.durationSec)
-                }
-                self.pausePlayback(reachedEnd: true)
-                self.clipEndMs = nil
-            }
-        }
-    }
-
-    private func teardownActiveItem(deactivateAudio: Bool) {
-        pendingSeekGeneration += 1
-        isSeekInFlight = false
-        if dlnaController.isCasting {
-            dlnaController.stopImmediate()
-        }
-        pipController.detach()
-        player.pause()
-        player.replaceCurrentItem(with: nil)
-        if let timeObserver {
-            player.removeTimeObserver(timeObserver)
-            self.timeObserver = nil
-        }
-        if let endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-            self.endObserver = nil
-        }
-        if deactivateAudio {
-            audioController.deactivate()
-        }
     }
 }

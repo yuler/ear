@@ -30,7 +30,7 @@ extension HTTPMirrorAPIClient {
         return req
     }
 
-    private func classifyUnauthorized(_ data: Data) -> MirrorAPIError {
+    func classifyUnauthorized(_ data: Data) -> MirrorAPIError {
         if let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
            let err = (obj["error"] as? String)?.lowercased(),
            err == "revoked" {
@@ -321,7 +321,7 @@ extension HTTPMirrorAPIClient {
         )
     }
 
-    private func encodePathId(_ videoId: String) -> String {
+    func encodePathId(_ videoId: String) -> String {
         videoId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? videoId
     }
 

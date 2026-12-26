@@ -266,3 +266,9 @@
 "settings.group.reset_key_confirm_title" = "确认重置群组密钥？";
 "settings.group.reset_key_confirm_message" = "重置后将生成新密钥并使所有现有设备失效，所有手机都需要重新扫码配对。";
 "settings.group.reset_key_confirm_action" = "确认重置";
+
+"handoff.playing_on" = "正在 %@ 上播放";
+"handoff.paused_on" = "在 %@ 上暂停";
+"handoff.continue_here" = "在此继续";
+"handoff.not_in_library" = "本机尚未下载此视频";
+"player.resumed_from_device" = "已从 %@ 同步进度 · %@";

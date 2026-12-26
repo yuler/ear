@@ -5,10 +5,12 @@ use crate::commands::serve::catalog::now_secs;
 use crate::commands::serve::crypto::generate_hex_secret;
 use crate::commands::serve::group::{
     is_device_revoked, merge_members, merge_revocations, sanitize_inventory, DeviceRole,
-    GroupJoinPayload, GroupMember, GroupSyncRequest, RevokedDevice, MAX_MEMBER_ENDPOINTS,
+    GroupJoinPayload, GroupMember, GroupSyncRequest, NowPlayingPresence, RevokedDevice,
+    MAX_MEMBER_ENDPOINTS, NOW_PLAYING_TTL_SECS,
 };
 use crate::commands::serve::lan::{build_server_endpoints, parse_manual_endpoint, DeviceEndpoint};
 use crate::commands::serve::state::{MirrorState, PairError, PairedDevice};
+use crate::commands::serve::util::is_safe_video_id;
 use std::collections::HashMap;
 
 impl MirrorState {
@@ -196,6 +198,93 @@ impl MirrorState {
         Ok(parsed)
     }
 
+    pub fn set_now_playing(&mut self, presence: NowPlayingPresence) -> bool {
+        self.set_now_playing_at(now_secs(), presence)
+    }
+
+    pub fn set_now_playing_at(&mut self, now: u64, mut presence: NowPlayingPresence) -> bool {
+        let device_id = presence.device_id.trim().to_string();
+        if device_id.is_empty()
+            || device_id.len() > 64
+            || !is_safe_video_id(&presence.video_id)
+            || is_device_revoked(&self.revocations, &device_id)
+        {
+            return false;
+        }
+        presence.device_id = device_id.clone();
+        presence.device_name = {
+            let trimmed = presence.device_name.trim();
+            if trimmed.is_empty() {
+                if device_id == self.server_id {
+                    self.server_name.clone()
+                } else {
+                    self.devices
+                        .iter()
+                        .find(|d| d.id == device_id)
+                        .map(|d| d.name.clone())
+                        .unwrap_or_else(|| "Group Device".to_string())
+                }
+            } else {
+                trimmed.chars().take(64).collect()
+            }
+        };
+        presence.title = presence.title.trim().chars().take(256).collect();
+        if !presence.position_sec.is_finite() || presence.position_sec < 0.0 {
+            presence.position_sec = 0.0;
+        }
+        if let Some(dur) = presence.duration_sec {
+            if !dur.is_finite() || dur < 0.0 {
+                presence.duration_sec = None;
+            }
+        }
+        if presence.updated_at == 0 {
+            presence.updated_at = now;
+        }
+        self.prune_now_playing_at(now);
+        if now.saturating_sub(presence.updated_at) > NOW_PLAYING_TTL_SECS {
+            return self.now_playing.remove(&device_id).is_some();
+        }
+        self.now_playing.insert(device_id, presence);
+        true
+    }
+
+    pub fn clear_now_playing(&mut self, device_id: &str) -> bool {
+        self.now_playing.remove(device_id.trim()).is_some()
+    }
+
+    pub fn prune_expired_now_playing(&mut self) -> bool {
+        self.prune_now_playing_at(now_secs())
+    }
+
+    pub fn prune_now_playing_at(&mut self, now: u64) -> bool {
+        let before = self.now_playing.len();
+        self.now_playing
+            .retain(|_, p| now.saturating_sub(p.updated_at) <= NOW_PLAYING_TTL_SECS);
+        self.now_playing.len() != before
+    }
+
+    pub fn active_sessions(&self) -> Vec<NowPlayingPresence> {
+        self.active_sessions_at(now_secs())
+    }
+
+    pub fn active_sessions_at(&self, now: u64) -> Vec<NowPlayingPresence> {
+        let mut sessions: Vec<NowPlayingPresence> = self
+            .now_playing
+            .values()
+            .filter(|p| {
+                !is_device_revoked(&self.revocations, &p.device_id)
+                    && now.saturating_sub(p.updated_at) <= NOW_PLAYING_TTL_SECS
+            })
+            .cloned()
+            .collect();
+        sessions.sort_by(|a, b| {
+            b.updated_at
+                .cmp(&a.updated_at)
+                .then_with(|| a.device_id.cmp(&b.device_id))
+        });
+        sessions
+    }
+
     pub fn sync_group(
         &mut self,
         caller_id: &str,
@@ -221,6 +310,8 @@ impl MirrorState {
         merge_revocations(&mut self.revocations, &filtered_revocations);
         self.devices
             .retain(|d| !is_device_revoked(&self.revocations, &d.id));
+        self.now_playing
+            .retain(|id, _| !is_device_revoked(&self.revocations, id));
 
         if caller_id != self.server_id && !is_device_revoked(&self.revocations, caller_id) {
             if let Some(dev) = self.devices.iter_mut().find(|d| d.id == caller_id) {
@@ -254,6 +345,23 @@ impl MirrorState {
                 }
             }
         }
+
+        if !is_device_revoked(&self.revocations, caller_id) {
+            if req.clear_now_playing {
+                self.clear_now_playing(caller_id);
+            } else if let Some(mut np) = req.now_playing {
+                np.device_id = caller_id.to_string();
+                if np.device_name.trim().is_empty() {
+                    if caller_id == self.server_id {
+                        np.device_name = self.server_name.clone();
+                    } else if let Some(dev) = self.devices.iter().find(|d| d.id == caller_id) {
+                        np.device_name = dev.name.clone();
+                    }
+                }
+                self.set_now_playing_at(now, np);
+            }
+        }
+        self.prune_now_playing_at(now);
 
         let token_map: HashMap<String, String> = self
             .devices
@@ -291,6 +399,7 @@ impl MirrorState {
         }
         let now = now_secs();
         self.devices.retain(|d| d.id != target);
+        self.now_playing.remove(target);
         let by: String = revoked_by.trim().chars().take(64).collect();
         if let Some(existing) = self.revocations.iter_mut().find(|r| r.device_id == target) {
             existing.version = existing.version.saturating_add(1);
@@ -315,6 +424,7 @@ impl MirrorState {
         self.group_key_version = self.group_key_version.saturating_add(1).max(1);
         self.devices.clear();
         self.revocations.clear();
+        self.now_playing.retain(|id, _| id == &self.server_id);
         self.nonce_cache.clear();
         self.reopen_pairing()?;
         let _ = self.persist();

@@ -238,3 +238,9 @@
 "delete_from_group" = "Delete from Group";
 "delete_from_group_alert_title" = "Delete from Group?";
 "delete_from_group_alert_message" = "Permanently delete \"%@\" from this iPhone and online hubs in the group? This cannot be undone.";
+"handoff_playing_on" = "Playing on %@";
+"handoff_paused_on" = "Paused on %@";
+"handoff_continue" = "Continue";
+"handoff_stream_badge" = "Stream";
+"synced_from_notice" = "Synced from %@ (%@)";
+"handoff_streaming_notice" = "Streaming from %@ · Downloading";

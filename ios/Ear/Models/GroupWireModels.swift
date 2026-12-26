@@ -82,6 +82,8 @@ public struct GroupSyncRequest: Codable, Equatable, Sendable {
     public let inventory: [DeviceInventoryItem]?
     public let members: [GroupMember]?
     public let revocations: [RevokedDevice]?
+    public let nowPlaying: NowPlayingPresence?
+    public let clearNowPlaying: Bool?
 
     public init(
         deviceName: String,
@@ -92,7 +94,9 @@ public struct GroupSyncRequest: Codable, Equatable, Sendable {
         background: Bool,
         inventory: [DeviceInventoryItem]? = nil,
         members: [GroupMember]? = nil,
-        revocations: [RevokedDevice]? = nil
+        revocations: [RevokedDevice]? = nil,
+        nowPlaying: NowPlayingPresence? = nil,
+        clearNowPlaying: Bool? = nil
     ) {
         self.deviceName = deviceName
         self.role = role
@@ -103,6 +107,8 @@ public struct GroupSyncRequest: Codable, Equatable, Sendable {
         self.inventory = inventory
         self.members = members
         self.revocations = revocations
+        self.nowPlaying = nowPlaying
+        self.clearNowPlaying = clearNowPlaying
     }
 }
 
@@ -115,6 +121,7 @@ public struct GroupSyncResponse: Codable, Equatable, Sendable {
     public let members: [GroupMember]
     public let revocations: [RevokedDevice]
     public let libraryCount: Int
+    public let activeSessions: [NowPlayingPresence]?
 
     public init(
         ok: Bool = true,
@@ -124,7 +131,8 @@ public struct GroupSyncResponse: Codable, Equatable, Sendable {
         hostDevice: GroupMember? = nil,
         members: [GroupMember] = [],
         revocations: [RevokedDevice] = [],
-        libraryCount: Int = 0
+        libraryCount: Int = 0,
+        activeSessions: [NowPlayingPresence]? = nil
     ) {
         self.ok = ok
         self.groupId = groupId
@@ -134,10 +142,11 @@ public struct GroupSyncResponse: Codable, Equatable, Sendable {
         self.members = members
         self.revocations = revocations
         self.libraryCount = libraryCount
+        self.activeSessions = activeSessions
     }
 
     private enum CodingKeys: String, CodingKey {
-        case ok, groupId, groupName, keyVersion, hostDevice, members, revocations, libraryCount
+        case ok, groupId, groupName, keyVersion, hostDevice, members, revocations, libraryCount, activeSessions
     }
 
     public init(from decoder: Decoder) throws {
@@ -150,6 +159,7 @@ public struct GroupSyncResponse: Codable, Equatable, Sendable {
         self.members = try c.decodeIfPresent([GroupMember].self, forKey: .members) ?? []
         self.revocations = try c.decodeIfPresent([RevokedDevice].self, forKey: .revocations) ?? []
         self.libraryCount = try c.decodeIfPresent(Int.self, forKey: .libraryCount) ?? 0
+        self.activeSessions = try c.decodeIfPresent([NowPlayingPresence].self, forKey: .activeSessions)
     }
 }
 
