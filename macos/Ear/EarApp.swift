@@ -189,7 +189,8 @@ struct EarApp: App {
     }
 
     private func handleIncomingURL(_ url: URL) {
-        guard url.scheme?.lowercased() == "ear" else { return }
+        // Production registers `ear://`; the Canary dev app registers `ear-dev://`.
+        guard let scheme = url.scheme?.lowercased(), scheme == "ear" || scheme == "ear-dev" else { return }
         if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
            let target = components.queryItems?.first(where: { $0.name == "url" || $0.name == "v" })?.value,
            !target.isEmpty {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build and launch the native macOS Ear Dev app in Debug configuration under .build/macos/.
+# Sparkle is disabled (empty SUPublicEDKey) so the Canary app never updates itself to production Ear.
 
 set -euo pipefail
 
@@ -27,7 +28,8 @@ xcodebuild build \
   PRODUCT_BUNDLE_IDENTIFIER="dev.yuler.ear.dev" \
   EAR_DISPLAY_NAME="Ear Dev" \
   EAR_URL_SCHEME="ear-dev" \
-  ASSETCATALOG_COMPILER_APPICON_NAME="AppIconDev"
+  ASSETCATALOG_COMPILER_APPICON_NAME="AppIconDev" \
+  SPARKLE_PUBLIC_ED_KEY=""
 
 BUILT_APP="$DERIVED_DATA/Build/Products/Debug/Ear.app"
 DEV_APP="$DERIVED_DATA/Ear Dev.app"

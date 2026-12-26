@@ -261,7 +261,7 @@ main() {
     ASSETCATALOG_COMPILER_APPICON_NAME="AppIconDev" \
     MARKETING_VERSION="$APP_VERSION" \
     CURRENT_PROJECT_VERSION="$APP_BUILD" \
-    SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY:-}"
+    SPARKLE_PUBLIC_ED_KEY=""
 
   local built_app="$derived_data/Build/Products/Release/Ear.app"
   [[ -d "$built_app" ]] || die "Built Release app not found at $built_app"
