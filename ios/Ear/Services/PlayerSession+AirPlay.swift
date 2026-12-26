@@ -30,13 +30,13 @@ extension PlayerSession {
     }
 
     func castToDLNA(_ device: DLNADevice) async throws {
-        guard let url = mediaURL else { return }
+        guard let url = mediaURL, url.isFileURL else { return }
         // Pause local AVPlayer and pull back AirPlay if active so only DLNA plays.
         player.pause()
         if player.isExternalPlaybackActive {
             player.allowsExternalPlayback = false
         }
-        let title = activeItem?.title ?? "Ear"
+        let title = activeTitle
         let startSec = currentTimeSec
         try await dlnaController.cast(fileURL: url, title: title, startPositionSec: startSec, to: device)
         isBoosted2x = false

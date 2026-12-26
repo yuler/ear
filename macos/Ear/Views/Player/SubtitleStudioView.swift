@@ -15,8 +15,11 @@ struct SubtitleStudioView: View {
     @State private var copiedSentenceIndex: Int?
     @State private var bookmarkedIndices: Set<Int> = []
     @State private var notesByIndex: [Int: String] = [:]
-    @State private var starredWordsByIndex: [Int: Set<String>] = [:]
+    @State private var starredWords: Set<String> = []
     @State private var revealedWordsByIndex: [Int: Set<Int>] = [:]
+    @State private var isHydratingStudyState = false
+    @State private var lastPersistedNotes: [Int: String] = [:]
+    @State private var noteSaveTask: Task<Void, Never>?
 
     private var videoId: String {
         controller.entry?.videoId ?? ""
@@ -44,21 +47,34 @@ struct SubtitleStudioView: View {
         .onAppear {
             loadStudyState(for: videoId)
         }
-        .onChange(of: videoId) { _, newId in
+        .onChange(of: videoId) { oldId, newId in
+            flushPendingNoteSave(for: oldId)
             revealedWordsByIndex = [:]
-            starredWordsByIndex = [:]
+            starredWords = []
             loadStudyState(for: newId)
         }
-        .onChange(of: bookmarkedIndices) { _, newValue in
-            saveBookmarks(newValue, for: videoId)
+        .onDisappear {
+            flushPendingNoteSave(for: videoId)
+        }
+        .onChange(of: bookmarkedIndices) { oldValue, newValue in
+            guard !isHydratingStudyState, !videoId.isEmpty else { return }
+            _ = controller.resolvedStudyStore.updateBookmarks(
+                videoId: videoId,
+                previous: oldValue,
+                current: newValue
+            )
         }
         .onChange(of: notesByIndex) { _, newValue in
-            saveNotes(newValue, for: videoId)
+            guard !isHydratingStudyState, !videoId.isEmpty else { return }
+            scheduleDebouncedNoteSave(newValue, for: videoId)
         }
-        .onChange(of: starredWordsByIndex) { _, newValue in
-            if !videoId.isEmpty {
-                settings.setStarredWords(newValue, for: videoId)
-            }
+        .onChange(of: starredWords) { oldValue, newValue in
+            guard !isHydratingStudyState, !videoId.isEmpty else { return }
+            _ = controller.resolvedStudyStore.updateStarredWords(
+                videoId: videoId,
+                previous: oldValue,
+                current: newValue
+            )
         }
         .sheet(isPresented: $showRawSubtitles) {
             RawSubtitlesSheet(
@@ -104,7 +120,7 @@ struct SubtitleStudioView: View {
             hasRawCues: !controller.rawCues.isEmpty,
             bookmarkedIndices: $bookmarkedIndices,
             notesByIndex: $notesByIndex,
-            starredWordsByIndex: $starredWordsByIndex,
+            starredWords: $starredWords,
             revealedWordsByIndex: $revealedWordsByIndex,
             onSelectLength: { controller.setSentenceLengthPreset($0) },
             onToggleRevealSentence: {
@@ -165,40 +181,54 @@ struct SubtitleStudioView: View {
         }
     }
 
-    // MARK: - Local Study State Persistence
+    // MARK: - Unified Study State Persistence
 
     private func loadStudyState(for id: String) {
+        isHydratingStudyState = true
+        defer { isHydratingStudyState = false }
+
         guard !id.isEmpty else {
             bookmarkedIndices = []
             notesByIndex = [:]
-            starredWordsByIndex = [:]
+            lastPersistedNotes = [:]
+            starredWords = []
             return
         }
-        let defaults = UserDefaults.standard
-        if let savedBookmarks = defaults.array(forKey: "ear.bookmarks.\(id)") as? [Int] {
-            bookmarkedIndices = Set(savedBookmarks)
-        } else {
-            bookmarkedIndices = []
-        }
-        if let data = defaults.data(forKey: "ear.notes.\(id)"),
-           let decoded = try? JSONDecoder().decode([Int: String].self, from: data) {
-            notesByIndex = decoded
-        } else {
-            notesByIndex = [:]
-        }
-        starredWordsByIndex = settings.starredWords(for: id)
+        let state = controller.resolvedStudyStore.load(videoId: id)
+        bookmarkedIndices = state.activeBookmarkIndices
+        let loadedNotes = state.activeNotes
+        notesByIndex = loadedNotes
+        lastPersistedNotes = loadedNotes
+        starredWords = state.activeStarredWords
     }
 
-    private func saveBookmarks(_ set: Set<Int>, for id: String) {
-        guard !id.isEmpty else { return }
-        UserDefaults.standard.set(Array(set).sorted(), forKey: "ear.bookmarks.\(id)")
+    private func scheduleDebouncedNoteSave(_ currentNotes: [Int: String], for id: String) {
+        noteSaveTask?.cancel()
+        noteSaveTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            let prev = lastPersistedNotes
+            lastPersistedNotes = currentNotes
+            _ = controller.resolvedStudyStore.updateNotes(
+                videoId: id,
+                previous: prev,
+                current: currentNotes
+            )
+        }
     }
 
-    private func saveNotes(_ dict: [Int: String], for id: String) {
-        guard !id.isEmpty else { return }
-        if let data = try? JSONEncoder().encode(dict) {
-            UserDefaults.standard.set(data, forKey: "ear.notes.\(id)")
-        }
+    private func flushPendingNoteSave(for id: String) {
+        guard noteSaveTask != nil else { return }
+        noteSaveTask?.cancel()
+        noteSaveTask = nil
+        guard !id.isEmpty, notesByIndex != lastPersistedNotes else { return }
+        let prev = lastPersistedNotes
+        lastPersistedNotes = notesByIndex
+        _ = controller.resolvedStudyStore.updateNotes(
+            videoId: id,
+            previous: prev,
+            current: notesByIndex
+        )
     }
 }
 

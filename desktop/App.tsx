@@ -52,6 +52,7 @@ import {
 } from "./views/discover/source";
 import type { DiscoverItem } from "./views/discover/types";
 import { mirrorSnapshot, startMirrorServer } from "./mirror/service";
+import { HandoffBanner } from "./views/HandoffBanner";
 import { LibraryView } from "./views/LibraryView";
 import { VideoDetailView } from "./views/VideoDetailView";
 import type { ViewTransitionRect } from "./views/viewTransition";
@@ -64,6 +65,7 @@ function App() {
   const savedEntries = signal<LibraryEntry[]>([]);
   const playingEntry = signal<LibraryEntry | null>(null);
   const playingSrc = signal<string | null>(null);
+  const playingInitialPosSec = signal<number | null>(null);
   const transitionOriginRect = signal<ViewTransitionRect | null>(null);
   const settingsTab = signal<SettingsTab | null>(null);
   const showSettingsModal = () => settingsTab() !== null;
@@ -299,6 +301,7 @@ function App() {
   const openEntry = async (
     entry: LibraryEntry,
     originRect?: ViewTransitionRect | null,
+    initialPositionSec?: number | null,
   ) => {
     const latest =
       savedEntries().find((e) => e.videoId === entry.videoId) ?? entry;
@@ -308,6 +311,7 @@ function App() {
       showToast(shellT().noLocalFile(latest.title), "error");
       return;
     }
+    playingInitialPosSec.set(initialPositionSec ?? null);
     playingSrc.set(src);
     playingEntry.set(latest);
   };
@@ -478,6 +482,19 @@ function App() {
 
       <FfmpegBanner />
       <CliPrompt />
+      <If when={!playingEntry()}>
+        <HandoffBanner
+          hasLocalEntry={(vid) => Boolean(findReadyEntry(vid))}
+          onContinue={(session) => {
+            const local = findReadyEntry(session.videoId);
+            if (!local) {
+              showToast(shellT().handoffNotInLibrary, "info");
+              return;
+            }
+            void openEntry(local, null, session.positionSec);
+          }}
+        />
+      </If>
 
       <If when={activePage() === "library"}>
         <LibraryView
@@ -539,6 +556,7 @@ function App() {
           <VideoDetailView
             entry={() => playingEntry()!}
             src={() => playingSrc()!}
+            initialPositionSec={() => playingInitialPosSec()}
             originRect={() => transitionOriginRect()}
             disabled={() =>
               showSettingsModal() || globalUpdateModalOpen()
@@ -547,6 +565,7 @@ function App() {
             onClose={() => {
               playingEntry.set(null);
               playingSrc.set(null);
+              playingInitialPosSec.set(null);
               transitionOriginRect.set(null);
             }}
           />

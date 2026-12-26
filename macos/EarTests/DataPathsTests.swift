@@ -83,6 +83,8 @@ final class DataPathsTests: XCTestCase {
         XCTAssertEqual(paths.posterFile(videoId: "abc123").path, "/Users/tester/Library/Application Support/dev.yuler.ear/library/abc123/poster.jpg")
         XCTAssertEqual(paths.archiveFile.path, "/Users/tester/Library/Application Support/dev.yuler.ear/library/archive.jsonl")
         XCTAssertEqual(paths.stagedCaptionsRoot.path, "/Users/tester/Library/Application Support/dev.yuler.ear/mirror-captions")
+        XCTAssertEqual(paths.studyRoot.path, "/Users/tester/Library/Application Support/dev.yuler.ear/study")
+        XCTAssertEqual(paths.studyFile(videoId: "abc123").path, "/Users/tester/Library/Application Support/dev.yuler.ear/study/abc123.json")
 
         XCTAssertEqual(paths.videoFile(videoId: "abc123").path, "/Users/tester/Downloads/abc123.mp4")
         XCTAssertEqual(paths.audioFile(videoId: "abc123").path, "/Users/tester/Downloads/abc123.m4a")

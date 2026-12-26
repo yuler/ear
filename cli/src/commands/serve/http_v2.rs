@@ -1,11 +1,13 @@
 //! Group v2 HTTP endpoints with HMAC-SHA256 authentication, transitive trust, gossip sync, and video deletion.
 
 use crate::commands::serve::auth::SignedRequestHeaders;
-use crate::commands::serve::catalog::MediaCatalog;
+use crate::commands::serve::catalog::{now_secs, MediaCatalog};
 use crate::commands::serve::group::{DeviceRole, GroupSyncRequest};
 use crate::commands::serve::http_io::{serve_video_asset, write_json, HttpRequest};
 use crate::commands::serve::lan::DeviceEndpoint;
 use crate::commands::serve::state::{MirrorState, PairError, ServerSnapshot};
+use crate::commands::serve::study::{StudyStore, SyncedStudyState};
+use crate::commands::serve::util::is_safe_video_id;
 use serde::Deserialize;
 use serde_json::json;
 use std::net::TcpStream;
@@ -29,6 +31,15 @@ struct GroupJoinRequestBody {
 #[serde(rename_all = "camelCase")]
 struct GroupRevokeRequestBody {
     target_device_id: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StudySyncRequestBody {
+    #[serde(default)]
+    since: Option<u64>,
+    #[serde(default)]
+    states: Vec<SyncedStudyState>,
 }
 
 pub(crate) fn handle_v2_health(stream: &mut TcpStream, state: &Arc<Mutex<MirrorState>>) {
@@ -154,8 +165,10 @@ pub(crate) fn handle_v2_group_sync(
     let library_count = catalog.scan().len();
     let (body, snap) = {
         let mut guard = state.lock().unwrap();
+        let now = now_secs();
         let (host_device, members, revocations) =
-            guard.sync_group(&auth.device_id, payload, library_count);
+            guard.sync_group_at(now, &auth.device_id, payload, library_count);
+        let active_sessions = guard.active_sessions_at(now);
         let resp = json!({
             "ok": true,
             "groupId": guard.group_id,
@@ -164,6 +177,7 @@ pub(crate) fn handle_v2_group_sync(
             "hostDevice": host_device,
             "members": members,
             "revocations": revocations,
+            "activeSessions": active_sessions,
             "libraryCount": library_count,
         });
         let snapshot = guard.snapshot(library_count);
@@ -302,6 +316,78 @@ pub(crate) fn handle_v2_video_delete(
         }
         Err(err) => {
             let _ = write_json(stream, 400, "Bad Request", &json!({ "error": err }));
+        }
+    }
+}
+
+pub(crate) fn handle_v2_study_sync(
+    stream: &mut TcpStream,
+    req: &HttpRequest,
+    state: &Arc<Mutex<MirrorState>>,
+    catalog: &Arc<MediaCatalog>,
+    study_store: &Arc<StudyStore>,
+    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
+) {
+    let Some(_auth) = require_group_auth(stream, req, state, catalog, on_change) else {
+        return;
+    };
+    let payload = if req.body.is_empty() {
+        StudySyncRequestBody::default()
+    } else {
+        match serde_json::from_slice::<StudySyncRequestBody>(&req.body) {
+            Ok(p) => p,
+            Err(_) => {
+                let _ = write_json(
+                    stream,
+                    400,
+                    "Bad Request",
+                    &json!({ "error": "invalid_json" }),
+                );
+                return;
+            }
+        }
+    };
+    if !payload.states.is_empty() {
+        let _ = study_store.merge_batch(payload.states);
+    }
+    let states = study_store.load_since(payload.since);
+    let body = json!({
+        "ok": true,
+        "serverTime": now_secs(),
+        "states": states,
+    });
+    let _ = write_json(stream, 200, "OK", &body);
+}
+
+pub(crate) fn handle_v2_study_get(
+    stream: &mut TcpStream,
+    req: &HttpRequest,
+    path: &str,
+    state: &Arc<Mutex<MirrorState>>,
+    catalog: &Arc<MediaCatalog>,
+    study_store: &Arc<StudyStore>,
+    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
+) {
+    let Some(_auth) = require_group_auth(stream, req, state, catalog, on_change) else {
+        return;
+    };
+    let video_id = &path["/v2/study/".len()..];
+    if !is_safe_video_id(video_id) {
+        let _ = write_json(
+            stream,
+            400,
+            "Bad Request",
+            &json!({ "error": "invalid_video_id" }),
+        );
+        return;
+    }
+    match study_store.load_one(video_id) {
+        Some(study_state) => {
+            let body = serde_json::to_value(&study_state).unwrap_or_else(|_| json!({}));
+            let _ = write_json(stream, 200, "OK", &body);
+        }
+        None => {
+            let _ = write_json(stream, 404, "Not Found", &json!({ "error": "not_found" }));
         }
     }
 }
