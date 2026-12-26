@@ -1,10 +1,20 @@
-// Integration and security regression tests live in ./tests.rs.
+// Integration and security regression tests live in ./tests.rs and ./group_tests.rs.
+pub mod auth;
 pub mod catalog;
+pub mod catalog_ops;
 pub mod crypto;
-pub mod lan;
+pub mod group;
 pub mod http;
+pub mod http_io;
+pub mod http_v2;
+pub mod lan;
 pub mod port;
 pub mod state;
+pub mod state_group;
+pub mod state_types;
+pub mod util;
+#[cfg(test)]
+mod group_tests;
 #[cfg(test)]
 mod tests;
 
@@ -28,6 +38,7 @@ const MAX_CONCURRENT_CONNECTIONS: usize = 64;
 struct ControlCommand {
     cmd: String,
     device_id: Option<String>,
+    url: Option<String>,
 }
 
 struct ActiveConnectionGuard {
@@ -188,6 +199,26 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
                             };
                             emit_cb(snap);
                         }
+                    }
+                    "reset_group_key" => {
+                        let ok = {
+                            let mut guard = st.lock().unwrap();
+                            guard.reset_group_key().is_ok()
+                        };
+                        if ok {
+                            let count = cat.scan().len();
+                            let snap = st.lock().unwrap().snapshot(count);
+                            emit_cb(snap);
+                        }
+                    }
+                    "set_manual_endpoint" => {
+                        let count = cat.scan().len();
+                        let snap = {
+                            let mut guard = st.lock().unwrap();
+                            guard.set_manual_endpoint(cmd.url.clone());
+                            guard.snapshot(count)
+                        };
+                        emit_cb(snap);
                     }
                     "status" => {
                         let count = cat.scan().len();

@@ -33,14 +33,18 @@ struct TopBarView: View {
     let isSettingsOpen: Bool
     let hasUpdateDot: Bool
     let placeholder: String
+    var isGroupRunning: Bool = false
+    var onlineGroupPeerCount: Int = 0
 
     let onLogoPress: () -> Void
     let onSubmit: () -> Void
     let onClear: () -> Void
     let onPasteClipboard: () -> Void
     let onOpenSettings: () -> Void
+    var onOpenGroupSettings: (() -> Void)? = nil
 
     @State private var logoHovered = false
+    @State private var groupHovered = false
     @State private var settingsHovered = false
 
     var body: some View {
@@ -120,6 +124,40 @@ struct TopBarView: View {
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
+
+            // Subtle Group status pill when Hub server is running
+            if isGroupRunning {
+                Button {
+                    (onOpenGroupSettings ?? onOpenSettings)()
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(onlineGroupPeerCount > 0 ? theme.ready : theme.brand)
+                            .frame(width: 6, height: 6)
+                        Text(
+                            onlineGroupPeerCount > 0
+                                ? "\(L("topbar.group")) · \(onlineGroupPeerCount)"
+                                : L("topbar.group")
+                        )
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(theme.foreground)
+                        .lineLimit(1)
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 28)
+                    .background(
+                        Capsule()
+                            .fill(groupHovered ? theme.accent : theme.well)
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(theme.line, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .onHover { groupHovered = $0 }
+                .help(L("topbar.group_hint"))
+            }
 
             // Settings gear button (right-aligned, with brand-blue update dot)
             Button(action: onOpenSettings) {

@@ -13,6 +13,7 @@ struct LibrarySectionView: View {
     let copy: AppCopy
     let onTapItem: (MirrorItemView, CGRect?) -> Void
     let onDeleteItem: (MirrorItemView) -> Void
+    let onDeleteFromGroup: (MirrorItemView) -> Void
     let onOpenRemoved: () -> Void
 
     var body: some View {
@@ -216,7 +217,14 @@ struct LibrarySectionView: View {
         Button(role: .destructive) {
             onDeleteItem(item)
         } label: {
-            Label(copy.delete, systemImage: "trash")
+            Label(engine.isInGroup ? copy.removeDownload : copy.delete, systemImage: "trash")
+        }
+        if engine.isInGroup {
+            Button(role: .destructive) {
+                onDeleteFromGroup(item)
+            } label: {
+                Label(copy.deleteFromGroup, systemImage: "trash.slash")
+            }
         }
     }
 }

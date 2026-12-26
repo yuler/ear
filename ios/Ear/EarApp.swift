@@ -90,7 +90,7 @@ private struct EarSceneRootView: View {
     let coordinator: AppSceneCoordinator
 
     @State private var sceneId = UUID()
-    @State private var incomingPairPayload: PairPayload?
+    @State private var incomingDeepLink: IncomingDeepLink?
     @State private var lastSystemColorScheme: ColorScheme = .light
 
     private var resolvedAppColorScheme: ColorScheme {
@@ -104,7 +104,7 @@ private struct EarSceneRootView: View {
         LibraryView(
             engine: engine,
             playerSession: playerSession,
-            incomingPairPayload: $incomingPairPayload
+            incomingDeepLink: $incomingDeepLink
         )
         .environment(\.colorScheme, resolvedAppColorScheme)
         .onChange(of: environmentColorScheme, initial: true) { _, scheme in
@@ -123,8 +123,8 @@ private struct EarSceneRootView: View {
             coordinator.removeScene(sceneId, engine: engine)
         }
         .onOpenURL { url in
-            if let payload = MirrorValidation.parsePairUrl(url.absoluteString) {
-                incomingPairPayload = payload
+            if let link = MirrorValidation.parseDeepLink(url.absoluteString) {
+                incomingDeepLink = link
             }
         }
     }

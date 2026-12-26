@@ -248,3 +248,21 @@
 "clipboard.secondary_subtitle" = "副字幕";
 "clipboard.track.manual" = "人工";
 "clipboard.track.cc" = "CC";
+
+"topbar.group" = "群组";
+"topbar.group_hint" = "群组同步状态";
+"settings.group.endpoints" = "可用连接地址";
+"settings.group.custom_endpoint_placeholder" = "自定义公网 / 反代地址 (https://ear.example.com)";
+"settings.group.save" = "保存";
+"settings.group.clear" = "清除";
+"settings.group.endpoint.custom" = "自定义";
+"settings.group.members" = "群组成员";
+"settings.group.members_empty" = "暂无其他群组成员。用 iPhone 扫描上方二维码，或在 Ear iOS 中输入配对码加入。";
+"settings.group.revoked_count" = "已吊销 %d 台";
+"settings.group.revoke_device" = "吊销";
+"settings.group.reset_key" = "重置群组密钥";
+"settings.group.reset_key_subtitle" = "轮换群组主密钥并吊销所有历史凭证（需重新配对）。";
+"settings.group.reset_key_action" = "重置密钥";
+"settings.group.reset_key_confirm_title" = "确认重置群组密钥？";
+"settings.group.reset_key_confirm_message" = "重置后将生成新密钥并使所有现有设备失效，所有手机都需要重新扫码配对。";
+"settings.group.reset_key_confirm_action" = "确认重置";

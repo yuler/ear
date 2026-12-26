@@ -25,15 +25,15 @@ extension MirrorEngine {
             guard finishedPosterAttempts.contains(item.videoId) else { continue }
             guard let source = item.sources.first(where: \.online),
                   let mac = macs.first(where: { $0.id == source.id }),
-                  let token = tokens.token(forServerId: mac.id),
+                  let auth = resolveTransferAuth(for: mac.id),
                   let remote = (catalogs[mac.id] ?? []).first(where: { $0.videoId == item.videoId }) else {
                 continue
             }
-            startTransfer(remote: remote, mac: mac, token: token)
+            startTransfer(remote: remote, mac: mac, auth: auth)
         }
     }
 
-    private func startTransfer(remote: RemoteCatalogItem, mac: PairedMac, token: String) {
+    private func startTransfer(remote: RemoteCatalogItem, mac: PairedMac, auth: TransferAuth) {
         let videoId = remote.videoId
         guard !activeVideoIds.contains(videoId) else { return }
         activeVideoIds.insert(videoId)
@@ -41,12 +41,12 @@ extension MirrorEngine {
 
         let task = Task { [weak self] in
             guard let self else { return }
-            await self.runTransfer(remote: remote, mac: mac, token: token)
+            await self.runTransfer(remote: remote, mac: mac, auth: auth)
         }
         activeTasks[videoId] = task
     }
 
-    private func runTransfer(remote: RemoteCatalogItem, mac: PairedMac, token: String) async {
+    private func runTransfer(remote: RemoteCatalogItem, mac: PairedMac, auth: TransferAuth) async {
         let videoId = remote.videoId
         defer {
             activeTasks.removeValue(forKey: videoId)
@@ -80,7 +80,7 @@ extension MirrorEngine {
                     localItems[videoId] = cleared
                 }
                 offset = 0
-                await refreshPosterAttempt(remote: remote, mac: mac, token: token)
+                await refreshPosterAttempt(remote: remote, mac: mac, auth: auth)
             }
 
             upsertPartialRecord(remote: remote, mac: mac, downloadedBytes: offset)
@@ -89,17 +89,31 @@ extension MirrorEngine {
                 try Task.checkCancellation()
                 let chunkStart = ContinuousClock.now
                 let end = min(remote.sizeBytes - 1, offset + MirrorConstants.rangeChunkBytes - 1)
-                let chunk = try await api.fetchMediaRange(
-                    mac: mac,
-                    token: token,
-                    videoId: videoId,
-                    start: offset,
-                    end: end,
-                    options: MediaRangeOptions(
-                        expectedTotalBytes: remote.sizeBytes,
-                        expectedContentSha256: remote.contentSha256
-                    )
+                let rangeOptions = MediaRangeOptions(
+                    expectedTotalBytes: remote.sizeBytes,
+                    expectedContentSha256: remote.contentSha256
                 )
+                let chunk: Data
+                switch auth {
+                case .group(let groupAuth):
+                    chunk = try await api.fetchGroupMediaRange(
+                        mac: mac,
+                        auth: groupAuth,
+                        videoId: videoId,
+                        start: offset,
+                        end: end,
+                        options: rangeOptions
+                    )
+                case .legacy(let token):
+                    chunk = try await api.fetchMediaRange(
+                        mac: mac,
+                        token: token,
+                        videoId: videoId,
+                        start: offset,
+                        end: end,
+                        options: rangeOptions
+                    )
+                }
                 try Task.checkCancellation()
                 offset = try await files.appendMediaChunk(
                     videoId: videoId,
@@ -138,18 +152,35 @@ extension MirrorEngine {
 
             var captionsFileName: String?
             var captionsSha256: String?
-            if remote.hasCaptions, let capData = try await api.fetchCaptions(mac: mac, token: token, videoId: videoId) {
-                captionsFileName = try await files.writeCaptions(videoId: videoId, title: remote.title, data: capData)
-                captionsSha256 = remote.captionsSha256 ?? Self.sha256Hex(capData)
+            if remote.hasCaptions {
+                let capData: Data?
+                switch auth {
+                case .group(let groupAuth):
+                    capData = try await api.fetchGroupCaptions(mac: mac, auth: groupAuth, videoId: videoId)
+                case .legacy(let token):
+                    capData = try await api.fetchCaptions(mac: mac, token: token, videoId: videoId)
+                }
+                if let capData {
+                    captionsFileName = try await files.writeCaptions(videoId: videoId, title: remote.title, data: capData)
+                    captionsSha256 = remote.captionsSha256 ?? Self.sha256Hex(capData)
+                }
             }
 
             var secondaryCaptionsFileName: String?
             var secondaryCaptionsSha256: String?
-            if remote.hasSecondaryCaptions,
-               let secData = try await api.fetchSecondaryCaptions(mac: mac, token: token, videoId: videoId) {
-                secondaryCaptionsFileName = try? await files.writeSecondaryCaptions(videoId: videoId, title: remote.title, data: secData)
-                if secondaryCaptionsFileName != nil {
-                    secondaryCaptionsSha256 = remote.secondaryCaptionsSha256 ?? Self.sha256Hex(secData)
+            if remote.hasSecondaryCaptions {
+                let secData: Data?
+                switch auth {
+                case .group(let groupAuth):
+                    secData = try await api.fetchGroupSecondaryCaptions(mac: mac, auth: groupAuth, videoId: videoId)
+                case .legacy(let token):
+                    secData = try await api.fetchSecondaryCaptions(mac: mac, token: token, videoId: videoId)
+                }
+                if let secData {
+                    secondaryCaptionsFileName = try? await files.writeSecondaryCaptions(videoId: videoId, title: remote.title, data: secData)
+                    if secondaryCaptionsFileName != nil {
+                        secondaryCaptionsSha256 = remote.secondaryCaptionsSha256 ?? Self.sha256Hex(secData)
+                    }
                 }
             }
 
@@ -206,19 +237,31 @@ extension MirrorEngine {
             persist()
             await refreshAvailableDeviceBytes()
 
-            let counts = macSyncCounts(for: mac.id)
-            await api.reportStatus(
-                mac: mac,
-                token: token,
-                syncedCount: counts.done,
-                totalCount: counts.total,
-                background: pausedInBackground,
-                items: buildDeviceInventory()
-            )
+            switch auth {
+            case .group(let groupAuth):
+                await syncGroupStatus(for: mac, auth: groupAuth)
+            case .legacy(let token):
+                let counts = macSyncCounts(for: mac.id)
+                await api.reportStatus(
+                    mac: mac,
+                    token: token,
+                    syncedCount: counts.done,
+                    totalCount: counts.total,
+                    background: pausedInBackground,
+                    items: buildDeviceInventory()
+                )
+            }
         } catch is CancellationError {
             persist()
+        } catch MirrorAPIError.revoked {
+            handleSelfRevoked()
         } catch MirrorAPIError.unpaired {
-            removeMacLocally(id: mac.id, notifyRemovedByPC: true)
+            if isInGroup {
+                onlineMacIds.remove(mac.id)
+                persist()
+            } else {
+                removeMacLocally(id: mac.id, notifyRemovedByPC: true)
+            }
         } catch MirrorAPIError.representationChanged, MirrorFileStoreError.checksumMismatch {
             let existing = localItems[videoId]
             await files.removeVideoFiles(

@@ -49,6 +49,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ear._tcp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Ear uses the local network to mirror your downloaded videos and captions to Ear on iOS.</string>
 	<key>NSHumanReadableCopyright</key>

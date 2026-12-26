@@ -15,31 +15,31 @@ extension MirrorEngine {
         }
         guard let source = item.sources.first(where: \.online),
               let mac = macs.first(where: { $0.id == source.id }),
-              let token = tokens.token(forServerId: mac.id),
+              let auth = resolveTransferAuth(for: mac.id),
               let remote = (catalogs[mac.id] ?? []).first(where: { $0.videoId == videoId }) else {
             return
         }
         let task = Task { [weak self] in
             guard let self else { return }
-            await self.runPosterAttempt(remote: remote, mac: mac, token: token)
+            await self.runPosterAttempt(remote: remote, mac: mac, auth: auth)
         }
         posterTasks[videoId] = task
     }
 
-    func refreshPosterAttempt(remote: RemoteCatalogItem, mac: PairedMac, token: String) async {
+    func refreshPosterAttempt(remote: RemoteCatalogItem, mac: PairedMac, auth: TransferAuth) async {
         let videoId = remote.videoId
         guard !finishedPosterAttempts.contains(videoId) else { return }
         if posterTasks[videoId] == nil {
             let task = Task { [weak self] in
                 guard let self else { return }
-                await self.runPosterAttempt(remote: remote, mac: mac, token: token)
+                await self.runPosterAttempt(remote: remote, mac: mac, auth: auth)
             }
             posterTasks[videoId] = task
         }
         await posterTasks[videoId]?.value
     }
 
-    private func runPosterAttempt(remote: RemoteCatalogItem, mac: PairedMac, token: String) async {
+    private func runPosterAttempt(remote: RemoteCatalogItem, mac: PairedMac, auth: TransferAuth) async {
         let videoId = remote.videoId
         var keepFinished = true
         defer {
@@ -53,7 +53,13 @@ extension MirrorEngine {
         }
 
         do {
-            let data = try await api.fetchPoster(mac: mac, token: token, videoId: videoId)
+            let data: Data?
+            switch auth {
+            case .group(let groupAuth):
+                data = try await api.fetchGroupPoster(mac: mac, auth: groupAuth, videoId: videoId)
+            case .legacy(let token):
+                data = try await api.fetchPoster(mac: mac, token: token, videoId: videoId)
+            }
             try Task.checkCancellation()
             guard let data else { return }
             let fileName = try await files.writeThumbnail(videoId: videoId, title: remote.title, data: data)
@@ -61,9 +67,16 @@ extension MirrorEngine {
             await storePosterFileName(fileName, remote: remote, mac: mac)
         } catch is CancellationError {
             keepFinished = false
+        } catch MirrorAPIError.revoked {
+            keepFinished = false
+            handleSelfRevoked()
         } catch MirrorAPIError.unpaired {
             keepFinished = false
-            removeMacLocally(id: mac.id, notifyRemovedByPC: true)
+            if isInGroup {
+                onlineMacIds.remove(mac.id)
+            } else {
+                removeMacLocally(id: mac.id, notifyRemovedByPC: true)
+            }
         } catch {
             keepFinished = !Task.isCancelled
         }

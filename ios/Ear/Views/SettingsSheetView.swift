@@ -141,42 +141,53 @@ struct SettingsSheetView: View {
                     Text(copy.offlineStorageFooter)
                 }
 
-                Section {
-                    ForEach(engine.macs) { mac in
-                        let online = engine.onlineMacIds.contains(mac.id)
-                        let counts = engine.macSyncCounts(for: mac.id)
-                        HStack(spacing: 10) {
-                            Circle()
-                                .fill(online ? Color.green : Color.secondary.opacity(0.4))
-                                .frame(width: 8, height: 8)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(mac.name)
-                                    .font(.subheadline.weight(.medium))
-                                Text("\(online ? copy.onlineBadge : copy.offlineBadge) · \(mac.host):\(mac.port) · \(counts.done)/\(counts.total)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .monospacedDigit()
+                if let group = engine.group {
+                    GroupSettingsSectionView(
+                        engine: engine,
+                        group: group,
+                        theme: theme,
+                        copy: copy,
+                        onPairNew: onPairNew,
+                        onToast: onToast
+                    )
+                } else {
+                    Section {
+                        ForEach(engine.macs) { mac in
+                            let online = engine.onlineMacIds.contains(mac.id)
+                            let counts = engine.macSyncCounts(for: mac.id)
+                            HStack(spacing: 10) {
+                                Circle()
+                                    .fill(online ? Color.green : Color.secondary.opacity(0.4))
+                                    .frame(width: 8, height: 8)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(mac.name)
+                                        .font(.subheadline.weight(.medium))
+                                    Text("\(online ? copy.onlineBadge : copy.offlineBadge) · \(mac.host):\(mac.port) · \(counts.done)/\(counts.total)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
+                                Spacer(minLength: 8)
+                                Button(copy.disconnectMac, role: .destructive) {
+                                    Task { await engine.unpairMac(id: mac.id) }
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(.red)
+                                .controlSize(.small)
                             }
-                            Spacer(minLength: 8)
-                            Button(copy.disconnectMac, role: .destructive) {
-                                Task { await engine.unpairMac(id: mac.id) }
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(.red)
-                            .controlSize(.small)
                         }
-                    }
 
-                    Button {
-                        onPairNew()
-                    } label: {
-                        Label(copy.pairNewMac, systemImage: "plus")
-                            .foregroundStyle(theme.brand)
+                        Button {
+                            onPairNew()
+                        } label: {
+                            Label(engine.macs.isEmpty ? copy.groupJoinNew : copy.pairNewMac, systemImage: "plus")
+                                .foregroundStyle(theme.brand)
+                        }
+                    } header: {
+                        Text(engine.macs.isEmpty ? copy.groupSection : copy.pairedMacsSection)
+                    } footer: {
+                        Text(engine.macs.isEmpty ? copy.groupMembersFooter : copy.pairedMacsFooter)
                     }
-                } header: {
-                    Text(copy.pairedMacsSection)
-                } footer: {
-                    Text(copy.pairedMacsFooter)
                 }
             }
             .navigationTitle(copy.settingsTitle)
