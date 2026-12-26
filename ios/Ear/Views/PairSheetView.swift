@@ -5,12 +5,26 @@ enum PairSheetMode: Identifiable, Equatable {
     case scanner
     case manual
     case deepLink(PairPayload)
+    case groupDeepLink(GroupJoinPayload)
 
     var id: String {
         switch self {
         case .scanner: return "scanner"
         case .manual: return "manual"
         case .deepLink(let p): return "deepLink-\(p.host)-\(p.port)-\(p.code)"
+        case .groupDeepLink(let p): return "groupDeepLink-\(p.groupId ?? "")-\(p.code)"
+        }
+    }
+}
+
+enum PairConnectionResult: Equatable {
+    case group(GroupIdentity)
+    case mac(PairedMac)
+
+    var displayName: String {
+        switch self {
+        case .group(let g): return g.groupName
+        case .mac(let m): return m.name
         }
     }
 }
@@ -19,7 +33,7 @@ struct PairSheetView: View {
     @Environment(\.dismiss) private var dismiss
     let engine: MirrorEngine
     let initialMode: PairSheetMode
-    let onPaired: (PairedMac) -> Void
+    let onConnected: (PairConnectionResult) -> Void
 
     @State private var showingScanner: Bool = true
     @State private var cameraStatus: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
@@ -28,17 +42,17 @@ struct PairSheetView: View {
     @State private var linkInput: String = ""
     @State private var isPairing: Bool = false
     @State private var errorMessage: String?
-    @State private var pairedMac: PairedMac?
+    @State private var connectionResult: PairConnectionResult?
 
     private var copy: AppCopy { AppCopy(engine.settings.language) }
 
     var body: some View {
         NavigationStack {
             Group {
-                if let pairedMac {
-                    pairedSuccessView(pairedMac)
+                if let connectionResult {
+                    connectedSuccessView(connectionResult)
                 } else if isPairing {
-                    ProgressView(copy.pairingBusy)
+                    ProgressView(copy.groupJoiningBusy)
                         .controlSize(.large)
                 } else if showingScanner {
                     scannerStage
@@ -46,13 +60,13 @@ struct PairSheetView: View {
                     manualForm
                 }
             }
-            .navigationTitle(showingScanner ? copy.scannerTitle : copy.pairTitle)
+            .navigationTitle(showingScanner ? copy.scannerTitle : copy.groupJoinTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(copy.cancel) { dismiss() }
                 }
-                if !showingScanner && pairedMac == nil && !isPairing {
+                if !showingScanner && connectionResult == nil && !isPairing {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             showingScanner = true
@@ -72,7 +86,10 @@ struct PairSheetView: View {
                     showingScanner = false
                 case .deepLink(let payload):
                     showingScanner = false
-                    await performPair(host: payload.host, port: payload.port, code: payload.code)
+                    await performLegacyPair(host: payload.host, port: payload.port, code: payload.code)
+                case .groupDeepLink(let payload):
+                    showingScanner = false
+                    await performGroupJoin(payload: payload)
                 }
             }
         }
@@ -170,7 +187,7 @@ struct PairSheetView: View {
             }
 
             Section {
-                TextField(copy.pasteLinkPlaceholder, text: $linkInput)
+                TextField(copy.groupPasteLinkPlaceholder, text: $linkInput)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -188,7 +205,7 @@ struct PairSheetView: View {
                 Button {
                     submitManualPair()
                 } label: {
-                    Text(copy.connectButton)
+                    Text(copy.groupJoinButton)
                         .frame(maxWidth: .infinity)
                 }
                 .disabled(!canSubmitManual)
@@ -196,16 +213,21 @@ struct PairSheetView: View {
         }
     }
 
-    private func pairedSuccessView(_ mac: PairedMac) -> some View {
-        ContentUnavailableView {
-            Label(copy.pairSuccess, systemImage: "checkmark.circle.fill")
+    private func connectedSuccessView(_ result: PairConnectionResult) -> some View {
+        let title: String
+        switch result {
+        case .group: title = copy.groupJoinedSuccess
+        case .mac: title = copy.pairSuccess
+        }
+        return ContentUnavailableView {
+            Label(title, systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         } description: {
-            Text(mac.name)
+            Text(result.displayName)
         }
         .task {
             try? await Task.sleep(for: .seconds(0.9))
-            onPaired(mac)
+            onConnected(result)
             dismiss()
         }
     }
@@ -228,11 +250,26 @@ struct PairSheetView: View {
     }
 
     private func handleScannedQR(_ raw: String) {
-        switch MirrorValidation.diagnosePairUrl(raw) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("ear://group/join?") {
+            switch MirrorValidation.diagnoseGroupJoinUrl(trimmed) {
+            case .valid(let payload):
+                errorMessage = nil
+                showingScanner = false
+                Task { await performGroupJoin(payload: payload) }
+            case .invalid(let reason):
+                errorMessage = "\(copy.pairError(.httpError(status: 0, detail: nil))) (\(reason.rawValue))"
+                showingScanner = false
+                linkInput = raw
+            }
+            return
+        }
+
+        switch MirrorValidation.diagnosePairUrl(trimmed) {
         case .valid(let payload):
             errorMessage = nil
             showingScanner = false
-            Task { await performPair(host: payload.host, port: payload.port, code: payload.code) }
+            Task { await performLegacyPair(host: payload.host, port: payload.port, code: payload.code) }
         case .invalid(let reason):
             errorMessage = "\(copy.pairError(.httpError(status: 0, detail: nil))) (\(reason.rawValue))"
             showingScanner = false
@@ -244,31 +281,79 @@ struct PairSheetView: View {
         errorMessage = nil
         let trimmedLink = linkInput.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedLink.isEmpty {
-            switch MirrorValidation.diagnosePairUrl(trimmedLink) {
-            case .valid(let payload):
-                Task { await performPair(host: payload.host, port: payload.port, code: payload.code) }
-            case .invalid(let reason):
-                errorMessage = "\(copy.pairError(.httpError(status: 0, detail: nil))) (\(reason.rawValue))"
+            if trimmedLink.lowercased().hasPrefix("ear://group/join?") {
+                switch MirrorValidation.diagnoseGroupJoinUrl(trimmedLink) {
+                case .valid(let payload):
+                    Task { await performGroupJoin(payload: payload) }
+                case .invalid(let reason):
+                    errorMessage = "\(copy.pairError(.httpError(status: 0, detail: nil))) (\(reason.rawValue))"
+                }
+            } else {
+                switch MirrorValidation.diagnosePairUrl(trimmedLink) {
+                case .valid(let payload):
+                    Task { await performLegacyPair(host: payload.host, port: payload.port, code: payload.code) }
+                case .invalid(let reason):
+                    errorMessage = "\(copy.pairError(.httpError(status: 0, detail: nil))) (\(reason.rawValue))"
+                }
             }
             return
         }
 
-        guard let parsed = MirrorValidation.parseHostAndPort(addressInput),
+        guard let endpoint = MirrorValidation.parseManualEndpoint(addressInput),
               codeInput.count == 4 else {
             errorMessage = copy.pairError(.invalidCode(attemptsRemaining: nil))
             return
         }
-        Task { await performPair(host: parsed.host, port: parsed.port, code: codeInput) }
+        let kind: EndpointKind = endpoint.scheme == "https" ? .manual : .lan
+        let ep = DeviceEndpoint(kind: kind, scheme: endpoint.scheme, host: endpoint.host, port: endpoint.port)
+        let payload = GroupJoinPayload(endpoints: [ep], code: codeInput)
+        Task { await performGroupJoin(payload: payload, allowLegacyFallback: true) }
     }
 
-    private func performPair(host: String, port: Int, code: String) async {
+    private func performGroupJoin(payload: GroupJoinPayload, allowLegacyFallback: Bool = false) async {
+        isPairing = true
+        errorMessage = nil
+        defer { isPairing = false }
+        do {
+            let group = try await engine.joinGroup(payload: payload)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            connectionResult = .group(group)
+        } catch MirrorAPIError.httpError(let status, _) where allowLegacyFallback && status == 404 {
+            if let ep = payload.primaryEndpoint {
+                do {
+                    let mac = try await engine.pairWith(host: ep.host, port: ep.port, code: payload.code)
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    connectionResult = .mac(mac)
+                    return
+                } catch let apiError as MirrorAPIError {
+                    UINotificationFeedbackGenerator().notificationOccurred(.error)
+                    errorMessage = copy.pairError(apiError)
+                    return
+                } catch {
+                    UINotificationFeedbackGenerator().notificationOccurred(.error)
+                    errorMessage = error.localizedDescription
+                    return
+                }
+            }
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            errorMessage = copy.pairError(.httpError(status: status, detail: nil))
+        } catch let apiError as MirrorAPIError {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            errorMessage = copy.pairError(apiError)
+        } catch {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func performLegacyPair(host: String, port: Int, code: String) async {
         isPairing = true
         errorMessage = nil
         defer { isPairing = false }
         do {
             let mac = try await engine.pairWith(host: host, port: port, code: code)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
-            pairedMac = mac
+            connectionResult = .mac(mac)
         } catch let apiError as MirrorAPIError {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             errorMessage = copy.pairError(apiError)

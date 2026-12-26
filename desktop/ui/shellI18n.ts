@@ -9,6 +9,8 @@ export interface ShellMessages {
   discover: string;
   library: string;
   settings: string;
+  groupShort: string;
+  groupStatus: string;
   close: string;
   backToLibrary: string;
   linkPlaceholder: string;
@@ -141,6 +143,8 @@ const EN: ShellMessages = {
   discover: "Discover",
   library: "Library",
   settings: "Settings",
+  groupShort: "Group",
+  groupStatus: "Group Sync Status",
   close: "Close",
   backToLibrary: "Back to Library",
   linkPlaceholder: "Search library or paste a YouTube link",
@@ -270,6 +274,8 @@ const ZH: ShellMessages = {
   discover: "发现",
   library: "媒体库",
   settings: "设置",
+  groupShort: "群组",
+  groupStatus: "群组同步状态",
   close: "关闭",
   backToLibrary: "返回媒体库",
   linkPlaceholder: "搜索媒体库，或粘贴 YouTube 链接",

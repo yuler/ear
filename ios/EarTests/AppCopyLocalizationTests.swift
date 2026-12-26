@@ -30,6 +30,15 @@ final class AppCopyLocalizationTests: XCTestCase {
         XCTAssertEqual(zh.primaryOnlyMode, "仅主语")
         XCTAssertEqual(en.primaryOnlyMode, "Primary")
         XCTAssertNotEqual(zh.toggleBilingual, en.toggleBilingual)
+
+        XCTAssertEqual(zh.groupSection, "设备组")
+        XCTAssertEqual(en.groupSection, "Group")
+        XCTAssertEqual(zh.deleteFromGroup, "从设备组删除")
+        XCTAssertEqual(en.deleteFromGroup, "Delete from Group")
+        XCTAssertEqual(zh.groupRoleBadge(.hub), "主机")
+        XCTAssertEqual(en.groupRoleBadge(.hub), "Hub")
+        XCTAssertEqual(zh.endpointKindBadge(.tailscale), "Tailscale")
+        XCTAssertEqual(en.endpointKindBadge(.lan), "LAN")
     }
 
     func testFormattedStringsInterpolate() {

@@ -10,10 +10,21 @@ struct LibraryHomeTopSectionView: View {
     let copy: AppCopy
     let onResume: (MirrorItemView, CGRect?) -> Void
     let onTapSyncing: (MirrorItemView) -> Void
+    let onOpenSettings: () -> Void
 
     var body: some View {
         let candidate = engine.continueLearningCandidate
         let hasSyncing = !syncingItems.isEmpty
+
+        if let group = engine.group {
+            GroupStatusStripView(
+                engine: engine,
+                group: group,
+                theme: theme,
+                copy: copy,
+                onTap: onOpenSettings
+            )
+        }
 
         if let candidate,
            hasSyncing,
@@ -90,6 +101,13 @@ struct LibraryHomeTopSectionView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+struct LibraryHeaderMinYPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 

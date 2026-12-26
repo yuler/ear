@@ -37,6 +37,14 @@ extension MirrorEngine {
         token: String,
         catalog: CatalogResponse
     ) async {
+        await syncUpdatedCaptionsIfNeeded(for: mac, auth: .legacy(token), catalog: catalog)
+    }
+
+    func syncUpdatedCaptionsIfNeeded(
+        for mac: PairedMac,
+        auth: TransferAuth,
+        catalog: CatalogResponse
+    ) async {
         struct RemoteCaptionMeta {
             let hasCaptions: Bool
             let hasSecondaryCaptions: Bool
@@ -110,26 +118,42 @@ extension MirrorEngine {
             guard needPrimary || needSecondary else { continue }
 
             var updated = false
-            if needPrimary,
-               let capData = try? await api.fetchCaptions(mac: mac, token: token, videoId: videoId),
-               let savedName = try? await files.writeCaptions(videoId: videoId, title: local.title, data: capData) {
-                local.captionsFileName = savedName
-                local.hasCaptions = true
-                local.captionsSha256 = remote.captionsSha256 ?? Self.sha256Hex(capData)
-                if let label = remote.subtitleLabel { local.subtitleLabel = label }
-                if let isAuto = remote.subtitleIsAuto { local.subtitleIsAuto = isAuto }
-                updated = true
+            if needPrimary {
+                let capData: Data?
+                switch auth {
+                case .group(let groupAuth):
+                    capData = try? await api.fetchGroupCaptions(mac: mac, auth: groupAuth, videoId: videoId)
+                case .legacy(let token):
+                    capData = try? await api.fetchCaptions(mac: mac, token: token, videoId: videoId)
+                }
+                if let capData,
+                   let savedName = try? await files.writeCaptions(videoId: videoId, title: local.title, data: capData) {
+                    local.captionsFileName = savedName
+                    local.hasCaptions = true
+                    local.captionsSha256 = remote.captionsSha256 ?? Self.sha256Hex(capData)
+                    if let label = remote.subtitleLabel { local.subtitleLabel = label }
+                    if let isAuto = remote.subtitleIsAuto { local.subtitleIsAuto = isAuto }
+                    updated = true
+                }
             }
 
-            if needSecondary,
-               let secData = try? await api.fetchSecondaryCaptions(mac: mac, token: token, videoId: videoId),
-               let savedSecName = try? await files.writeSecondaryCaptions(videoId: videoId, title: local.title, data: secData) {
-                local.secondaryCaptionsFileName = savedSecName
-                local.hasSecondaryCaptions = true
-                local.secondaryCaptionsSha256 = remote.secondaryCaptionsSha256 ?? Self.sha256Hex(secData)
-                if let label = remote.secondarySubtitleLabel { local.secondarySubtitleLabel = label }
-                if let isAuto = remote.secondarySubtitleIsAuto { local.secondarySubtitleIsAuto = isAuto }
-                updated = true
+            if needSecondary {
+                let secData: Data?
+                switch auth {
+                case .group(let groupAuth):
+                    secData = try? await api.fetchGroupSecondaryCaptions(mac: mac, auth: groupAuth, videoId: videoId)
+                case .legacy(let token):
+                    secData = try? await api.fetchSecondaryCaptions(mac: mac, token: token, videoId: videoId)
+                }
+                if let secData,
+                   let savedSecName = try? await files.writeSecondaryCaptions(videoId: videoId, title: local.title, data: secData) {
+                    local.secondaryCaptionsFileName = savedSecName
+                    local.hasSecondaryCaptions = true
+                    local.secondaryCaptionsSha256 = remote.secondaryCaptionsSha256 ?? Self.sha256Hex(secData)
+                    if let label = remote.secondarySubtitleLabel { local.secondarySubtitleLabel = label }
+                    if let isAuto = remote.secondarySubtitleIsAuto { local.secondarySubtitleIsAuto = isAuto }
+                    updated = true
+                }
             }
 
             if updated {

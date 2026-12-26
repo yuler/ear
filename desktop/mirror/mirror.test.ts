@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { encodeQr } from "./qr";
-import { parseServeEventLine } from "./service";
+import { formatEndpointUrl, parseServeEventLine } from "./service";
 
 test("encodeQr produces valid QR matrix with finder patterns for ear://pair URLs", () => {
   const url = "ear://pair?transport=lan&host=192.168.1.42&port=7890&code=4821&name=Home%20Mac";
@@ -51,4 +51,72 @@ test("parseServeEventLine parses ready, state, and error NDJSON lines", () => {
   const err = parseServeEventLine(JSON.stringify({ type: "error", message: "port busy" }));
   expect(err?.type).toBe("error");
   expect(parseServeEventLine("plain log line")).toBe(null);
+});
+
+test("parseServeEventLine parses v2 Group snapshot with endpoints, roles, and revokedDeviceIds", () => {
+  const v2Url =
+    "ear://group/join?v=2&gid=grp_0123456789abcdef&h=192.168.1.10&p=32783&c=4829&name=Home%20Mac";
+  const line = JSON.stringify({
+    v: 2,
+    type: "state",
+    state: {
+      serverId: "srv-hub-1",
+      serverName: "Home Mac",
+      shortName: "Home",
+      host: "192.168.1.10",
+      port: 32783,
+      code: "4829",
+      codeExpiresAt: 1700000300,
+      pairUrl: v2Url,
+      libraryCount: 12,
+      groupId: "grp_0123456789abcdef",
+      groupName: "Yule's Devices",
+      groupKeyVersion: 2,
+      role: "hub",
+      endpoints: [
+        { kind: "lan", scheme: "http", host: "192.168.1.10", port: 32783, label: "en0" },
+        { kind: "tailscale", scheme: "http", host: "100.64.1.22", port: 32783, label: "utun4" },
+        { kind: "manual", scheme: "https", host: "ear.example.com", port: 443, label: null },
+      ],
+      manualEndpoint: "https://ear.example.com",
+      revokedDeviceIds: ["dev-old-1"],
+      devices: [
+        {
+          id: "dev-ios-1",
+          name: "iPhone 16 Pro",
+          pairedAt: 1700000000,
+          lastSeenAt: 1700000200,
+          syncedCount: 10,
+          totalCount: 12,
+          background: false,
+          online: true,
+          role: "mobile",
+          endpoints: [
+            { kind: "lan", scheme: "http", host: "192.168.1.55", port: 32783 },
+          ],
+        },
+      ],
+    },
+  });
+
+  const ev = parseServeEventLine(line);
+  expect(ev?.type).toBe("state");
+  if (ev?.type === "state") {
+    expect(ev.state.groupId).toBe("grp_0123456789abcdef");
+    expect(ev.state.groupName).toBe("Yule's Devices");
+    expect(ev.state.groupKeyVersion).toBe(2);
+    expect(ev.state.role).toBe("hub");
+    expect(ev.state.manualEndpoint).toBe("https://ear.example.com");
+    expect(ev.state.revokedDeviceIds).toEqual(["dev-old-1"]);
+    expect(ev.state.endpoints?.length).toBe(3);
+    expect(ev.state.endpoints?.map((e) => e.kind)).toEqual(["lan", "tailscale", "manual"]);
+    expect(formatEndpointUrl(ev.state.endpoints![0]!)).toBe("http://192.168.1.10:32783");
+    expect(formatEndpointUrl(ev.state.endpoints![2]!)).toBe("https://ear.example.com");
+    expect(ev.state.devices[0]?.role).toBe("mobile");
+    expect(ev.state.devices[0]?.endpoints?.length).toBe(1);
+  }
+
+  const qr = encodeQr(v2Url);
+  expect(qr.size).toBe(17 + qr.version * 4);
+  expect(qr.modules.length).toBe(qr.size * qr.size);
 });

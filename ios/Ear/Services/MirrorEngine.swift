@@ -2,25 +2,33 @@ import Foundation
 import Observation
 import UIKit
 
-// Transfer scheduling lives in MirrorEngine+Transfer.swift; local storage mutations live in MirrorEngine+Storage.swift.
+// Transfer scheduling: MirrorEngine+Transfer.swift. Storage: MirrorEngine+Storage.swift. Group v2: MirrorEngine+Group.swift.
 
 public enum MirrorNotice: Equatable, Sendable {
     case removedByPC(macName: String)
+    case revokedFromGroup(groupName: String)
+}
+
+enum TransferAuth: Sendable {
+    case group(GroupAuthContext)
+    case legacy(String)
 }
 
 @MainActor
 @Observable
 public final class MirrorEngine {
     public private(set) var settings: MirrorSettings = MirrorSettings()
-    public private(set) var macs: [PairedMac] = []
+    public internal(set) var macs: [PairedMac] = []
     public internal(set) var onlineMacIds: Set<String> = []
-    public private(set) var catalogs: [String: [RemoteCatalogItem]] = [:]
+    public internal(set) var catalogs: [String: [RemoteCatalogItem]] = [:]
     public internal(set) var localItems: [String: LocalItemRecord] = [:]
     public private(set) var studyProgress: [String: StudyProgressSummary] = [:]
+    public internal(set) var group: GroupIdentity?
+    public internal(set) var activeEndpointByMacId: [String: DeviceEndpoint] = [:]
     public internal(set) var activeVideoIds: Set<String> = []
     public internal(set) var priorityQueue: [String] = []
     public private(set) var pausedInBackground: Bool = false
-    public private(set) var lastNotice: MirrorNotice?
+    public internal(set) var lastNotice: MirrorNotice?
     public private(set) var isHydrated: Bool = false
     public internal(set) var availableDeviceBytes: Int64?
     public internal(set) var transferBytesPerSecond: Double = 0
@@ -28,6 +36,10 @@ public final class MirrorEngine {
     let api: MirrorAPIClientProtocol
     let files: MirrorFileStoring
     let tokens: TokenStoring
+    public let endpointRouter: EndpointRouter
+    let enableBonjour: Bool
+    var bonjourBrowser: GroupBonjourBrowser?
+    var bonjourDiscoveredDeviceIds: Set<String> = []
     let posterFrameExtractor: @Sendable (URL) async -> Data?
     var activeTasks: [String: Task<Void, Never>] = [:]
     var activeTransferMacs: [String: String] = [:]
@@ -42,6 +54,7 @@ public final class MirrorEngine {
         api: MirrorAPIClientProtocol = HTTPMirrorAPIClient(),
         files: MirrorFileStoring = DiskMirrorFileStore(),
         tokens: TokenStoring = KeychainTokenStore(),
+        enableBonjour: Bool = true,
         posterFrameExtractor: @escaping @Sendable (URL) async -> Data? = {
             await PosterFrameExtractor.extractJPEG(from: $0)
         }
@@ -49,6 +62,12 @@ public final class MirrorEngine {
         self.api = api
         self.files = files
         self.tokens = tokens
+        self.enableBonjour = enableBonjour
+        if let httpClient = api as? HTTPMirrorAPIClient {
+            self.endpointRouter = httpClient.router
+        } else {
+            self.endpointRouter = EndpointRouter()
+        }
         self.posterFrameExtractor = posterFrameExtractor
         if let initial = files.loadStateSync() {
             self.settings = initial.settings
@@ -56,6 +75,7 @@ public final class MirrorEngine {
             self.catalogs = initial.catalogs
             self.localItems = initial.localItems
             self.studyProgress = initial.studyProgress
+            self.group = initial.group
         }
     }
 
@@ -120,6 +140,7 @@ public final class MirrorEngine {
         macs = data.macs
         catalogs = data.catalogs
         studyProgress = data.studyProgress
+        group = data.group
 
         let migrated = await files.migrateLegacyFilesIfNeeded(localItems: data.localItems)
         localItems = migrated
@@ -127,6 +148,10 @@ public final class MirrorEngine {
         await files.cleanupOrphanedPublicFiles(forRemovedItems: localItems)
         await reconcileExternalDeletions()
         await refreshAvailableDeviceBytes()
+        if let group {
+            endpointRouter.setManualEndpoints(group.manualEndpoints)
+            startGroupBonjourIfNeeded()
+        }
         isHydrated = true
         persist()
         Task { [weak self] in
@@ -183,7 +208,8 @@ public final class MirrorEngine {
             macs: macs,
             localItems: localItems,
             catalogs: catalogs,
-            studyProgress: studyProgress
+            studyProgress: studyProgress,
+            group: group
         )
         Task { await files.saveState(snapshot) }
     }
@@ -402,6 +428,10 @@ public final class MirrorEngine {
     }
 
     private func pollMac(_ mac: PairedMac) async {
+        if let group, let secret = tokens.loadGroupSecret(forGroupId: group.groupId) {
+            await pollGroupHub(mac, group: group, secret: secret)
+            return
+        }
         guard let token = tokens.token(forServerId: mac.id) else {
             onlineMacIds.remove(mac.id)
             return
