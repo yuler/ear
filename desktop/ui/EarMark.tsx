@@ -12,7 +12,7 @@ import {
   type CanvasSize,
 } from "nsh";
 
-/** ViewBox & Loop Resonance geometry matching `web/public/index.html` and `style.css`. */
+/** ViewBox & Loop Resonance geometry matching `website/public/index.html` and `style.css`. */
 const VIEWBOX = 24;
 /** Extra canvas margin in viewBox units so the 1.3x ripple arc never clips. */
 const PAD = 4;

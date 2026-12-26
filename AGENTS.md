@@ -17,6 +17,7 @@ Guidelines for coding agents for this repo
 
 - **Simplicity first**: Keep everything from design to code as simple as possible. Avoid speculative over-engineering.
 - **File size limit**: Keep each agent-authored file under 5,000 tokens (bytes ÷ 4). Lockfiles and generated code sit outside this limit. Split a file that would cross it by responsibility: one module per concern, helpers and types in a sibling file, and a one-line pointer in the original naming the new path.
+- **Monorepo layout & tasks**: Top-level flat directories (`cli/`, `desktop/`, `macos/`, `ios/`, `extension/`, `website/`, `api/`, `scripts/`, `prototypes/`, `docs/`) managed via `mise.toml` (`mise run menu` for interactive task selection). Local installs use Canary isolation (`Ear Dev.app` with `dev.yuler.ear.dev` and `dev.yuler.ear/dev` data dir; `extension-dev` unpacked) or symlink switching (`cli:install` / `cli:install:prod` / `cli:status` for `~/.local/bin/ear`).
 
 ### Agent Behavior & Formatting
 

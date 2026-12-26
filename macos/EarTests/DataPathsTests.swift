@@ -15,11 +15,12 @@ final class DataPathsTests: XCTestCase {
         XCTAssertEqual(resolved.path, "/Users/tester/Library/Application Support/dev.yuler.ear")
     }
 
-    func testDevIsolationForDebugAndPlaceholderVersion() {
+    func testDevIsolationForDebugPlaceholderAndCanaryBundleId() {
         let debugResolved = DataPaths.resolveDataDir(
             baseDataDir: baseDir,
             environment: [:],
             bundleShortVersion: "1.2.3",
+            bundleIdentifier: "dev.yuler.ear",
             isDebugBuild: true
         )
         XCTAssertEqual(debugResolved.path, "/Users/tester/Library/Application Support/dev.yuler.ear/dev")
@@ -28,9 +29,19 @@ final class DataPathsTests: XCTestCase {
             baseDataDir: baseDir,
             environment: [:],
             bundleShortVersion: "0.0.0",
+            bundleIdentifier: "dev.yuler.ear",
             isDebugBuild: false
         )
         XCTAssertEqual(placeholderResolved.path, "/Users/tester/Library/Application Support/dev.yuler.ear/dev")
+
+        let canaryResolved = DataPaths.resolveDataDir(
+            baseDataDir: baseDir,
+            environment: [:],
+            bundleShortVersion: "1.2.3",
+            bundleIdentifier: "dev.yuler.ear.dev",
+            isDebugBuild: false
+        )
+        XCTAssertEqual(canaryResolved.path, "/Users/tester/Library/Application Support/dev.yuler.ear/dev")
     }
 
     func testEarEnvOverridesMode() {

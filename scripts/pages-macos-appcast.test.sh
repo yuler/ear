@@ -46,7 +46,7 @@ export PATH="$tmp/bin:$PATH"
 copy_site() {
   local dest="$1"
   mkdir -p "$dest"
-  cp "$root/web/public/index.html" "$dest/index.html"
+  cp "$root/website/public/index.html" "$dest/index.html"
 }
 
 # Case 1: picks newest published macos-vX.Y.Z, ignoring drafts, prereleases, and other tags.

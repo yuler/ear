@@ -1,6 +1,6 @@
 import { deflateSync } from "node:zlib";
 
-// Pure-TS PNG generator (RGBA) rendering the official Ear website logo (web/public/favicon.svg)
+// Pure-TS PNG generator (RGBA) rendering the official Ear website logo (website/public/favicon.svg)
 // with 4x4 supersampled anti-aliasing for both active (YouTube) and muted (inactive) states.
 const CRC_TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n++) {
@@ -70,7 +70,7 @@ function distArc(
   return Math.min(d0, d1);
 }
 
-// Geometry in 32x32 viewBox matching web/public/favicon.svg (translate(4, 4) on 24x24):
+// Geometry in 32x32 viewBox matching website/public/favicon.svg (translate(4, 4) on 24x24):
 // - Center: (15, 16)
 // - White ear loop: H segment (9,16)-(21,16) + R=6 arc from 0 CCW (large-arc) to +45° (PI/4)
 // - Blue wave arc: R=10 arc from -35° to +35°

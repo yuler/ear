@@ -17,15 +17,17 @@ public struct DataPaths: Sendable, Equatable {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         fileManager: FileManager = .default,
         bundleShortVersion: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+        bundleIdentifier: String? = Bundle.main.bundleIdentifier,
         isDebugBuild: Bool = Self.defaultIsDebugBuild
     ) -> DataPaths {
         let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
-        let baseDataDir = appSupport.appendingPathComponent(bundleIdentifier, isDirectory: true)
+        let baseDataDir = appSupport.appendingPathComponent(Self.bundleIdentifier, isDirectory: true)
         let resolvedDataDir = resolveDataDir(
             baseDataDir: baseDataDir,
             environment: environment,
             bundleShortVersion: bundleShortVersion,
+            bundleIdentifier: bundleIdentifier,
             isDebugBuild: isDebugBuild
         )
         let downloads = fileManager.urls(for: .downloadsDirectory, in: .userDomainMask).first
@@ -46,10 +48,11 @@ public struct DataPaths: Sendable, Equatable {
     /// Matches `desktop/env.ts`:
     /// - `EAR_ENV=dev` forces dev mode
     /// - `EAR_ENV=prod` forces prod mode
-    /// - Otherwise, `"0.0.0"` version or Debug builds default to dev mode
+    /// - Otherwise, `.dev` bundle IDs, `"0.0.0"` version, or Debug builds default to dev mode
     public static func isDevMode(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         bundleShortVersion: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+        bundleIdentifier: String? = Bundle.main.bundleIdentifier,
         isDebugBuild: Bool = Self.defaultIsDebugBuild
     ) -> Bool {
         let override = environment["EAR_ENV"]?
@@ -57,6 +60,9 @@ public struct DataPaths: Sendable, Equatable {
             .lowercased()
         if override == "dev" { return true }
         if override == "prod" { return false }
+        if bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(".dev") == true {
+            return true
+        }
         if bundleShortVersion?.trimmingCharacters(in: .whitespacesAndNewlines) == "0.0.0" {
             return true
         }
@@ -71,6 +77,7 @@ public struct DataPaths: Sendable, Equatable {
         baseDataDir: URL,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         bundleShortVersion: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+        bundleIdentifier: String? = Bundle.main.bundleIdentifier,
         isDebugBuild: Bool = Self.defaultIsDebugBuild
     ) -> URL {
         if let override = environment["EAR_DATA_DIR"]?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -78,7 +85,12 @@ public struct DataPaths: Sendable, Equatable {
             let expanded = (override as NSString).expandingTildeInPath
             return URL(fileURLWithPath: expanded, isDirectory: true).standardizedFileURL
         }
-        if isDevMode(environment: environment, bundleShortVersion: bundleShortVersion, isDebugBuild: isDebugBuild) {
+        if isDevMode(
+            environment: environment,
+            bundleShortVersion: bundleShortVersion,
+            bundleIdentifier: bundleIdentifier,
+            isDebugBuild: isDebugBuild
+        ) {
             return baseDataDir.appendingPathComponent("dev", isDirectory: true).standardizedFileURL
         }
         return baseDataDir.standardizedFileURL

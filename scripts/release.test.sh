@@ -241,7 +241,7 @@ done
 if grep -qF -- 'macos-appcast' "$macos_wf"; then exit 1; fi
 
 web_deploy_wf="$root/.github/workflows/web-deploy.yml"
-for marker in "'scripts/pages-macos-appcast.sh'" "bash scripts/pages-macos-appcast.sh web/public/releases/macos web/public"; do
+for marker in "'scripts/pages-macos-appcast.sh'" "bash scripts/pages-macos-appcast.sh website/public/releases/macos website/public"; do
   grep -qF -- "$marker" "$web_deploy_wf" || { echo "Missing web-deploy.yml marker: $marker" >&2; exit 1; }
 done
 

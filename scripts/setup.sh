@@ -4,8 +4,8 @@ set -euo pipefail
 mise install
 
 if command -v cargo >/dev/null 2>&1; then
-  echo "Building Ear CLI (release)…"
-  mise run cli:build
+  echo "Building & linking Ear CLI (release)…"
+  mise run cli:install -- --release
 fi
 
 # Doctor treats playback codecs as optional, so its exit status only covers
