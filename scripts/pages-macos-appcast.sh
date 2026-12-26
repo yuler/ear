@@ -4,13 +4,13 @@
 # macOS Native version + download URL.
 # Fails if no matching published release, appcast.xml, or Ear-macos-arm64.zip exists.
 # Called by .github/workflows/web-deploy.yml.
-# Usage: pages-macos-appcast.sh [out-dir] [web-public-dir]
-#   defaults: web/public/releases/macos  and  web/public
+# Usage: pages-macos-appcast.sh [out-dir] [website-public-dir]
+#   defaults: website/public/releases/macos  and  website/public
 # Env: REPO (default: yuler/ear); needs gh (GH_TOKEN), jq, and python3.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-OUT=${1:-$ROOT/web/public/releases/macos}
+OUT=${1:-$ROOT/website/public/releases/macos}
 PUBLIC=${2:-}
 REPO=${REPO:-yuler/ear}
 
@@ -18,7 +18,7 @@ if [[ -z $PUBLIC ]]; then
   if [[ $OUT == */releases/macos ]]; then
     PUBLIC=$(dirname "$(dirname "$OUT")")
   else
-    PUBLIC=$ROOT/web/public
+    PUBLIC=$ROOT/website/public
   fi
 fi
 

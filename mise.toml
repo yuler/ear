@@ -1,21 +1,78 @@
+# Toolchain & daily tasks managed by mise (https://mise.jdx.dev)
+# Run `mise install` once, then `mise run menu` (or `mise tasks`).
+# Note: Xcode / Swift on macOS are provided by the host OS rather than mise.
+
 [tools]
 "github:longbridge/nsh" = "0.9.0"
-# Interactive CLI prompts used by scripts/prototypes.sh
+# Interactive CLI prompts used by scripts/menu.sh, scripts/prototypes.sh, and scripts/release.sh
 gum = "0.17.0"
 xcodegen = { version = "2.48.0", os = ["macos"] }
 
 [env]
 _.file = ".env"
 
-[tasks."cli:build"]
-description = "Release-build Ear CLI and install to ~/.local/bin/ear"
-alias = ["build-cli"]
-run = "cargo build --release --manifest-path cli/Cargo.toml && install -Dm755 cli/target/release/ear ~/.local/bin/ear"
+# ── Workspace ─────────────────────────────────────────────────────────────────
+
+[tasks.menu]
+description = "Interactive task launcher (gum)"
+run = "./scripts/menu.sh"
+
+[tasks.setup]
+description = "Install tools, local Ear CLI (release), and Linux host deps (WebKitGTK 6)"
+run = "bash scripts/setup.sh"
+
+[tasks.dev]
+description = "Run all active dev tasks in parallel (cli + desktop + website)"
+depends = ["cli:dev", "desktop:dev", "website:dev"]
+
+[tasks.test]
+description = "Run all *:test tasks (CLI, Desktop, Extension, Website, macOS, iOS)"
+depends = ["*:test"]
+
+[tasks.clean]
+description = "Remove build artifacts across all *:clean tasks (CLI, Desktop, Extension, Website, macOS, iOS)"
+depends = ["*:clean"]
+
+[tasks.doctor]
+description = "Check system dependencies (WebKitGTK, GStreamer, ffmpeg)"
+depends = ["cli:dev"]
+run = "cli/target/debug/ear doctor"
+
+[tasks.prototypes]
+description = "Select a prototype under prototypes/ and open it in the browser (accepts optional name)"
+run = "./scripts/prototypes.sh"
+
+[tasks.release]
+description = "Interactive release tagger for desktop / cli / extension / macos / ios (pass -- --dry-run to preview)"
+run = "./scripts/release.sh"
+
+[tasks."dev:import-prod"]
+description = "Copy Production library data into the isolated Dev library directory"
+run = "bash scripts/import-prod.sh"
+
+# ── CLI (Rust) ────────────────────────────────────────────────────────────────
 
 [tasks."cli:dev"]
 description = "Debug-build Ear CLI for development (keeps ~/.local/bin/ear untouched)"
 alias = ["build-cli-dev"]
 run = "cargo build --manifest-path cli/Cargo.toml"
+
+[tasks."cli:build"]
+description = "Release-build Ear CLI into cli/target/release/ear (keeps ~/.local/bin/ear untouched)"
+alias = ["build-cli"]
+run = "cargo build --release --manifest-path cli/Cargo.toml"
+
+[tasks."cli:install"]
+description = "Build local Ear CLI (default debug, pass -- --release for release) and symlink ~/.local/bin/ear"
+run = "./scripts/cli-install.sh local"
+
+[tasks."cli:install:prod"]
+description = "Download production Ear CLI from GitHub Releases and symlink ~/.local/bin/ear"
+run = "./scripts/cli-install.sh prod"
+
+[tasks."cli:status"]
+description = "Show whether ~/.local/bin/ear points to local or prod"
+run = "./scripts/cli-install.sh status"
 
 [tasks."cli:test"]
 description = "Run Ear CLI Rust test suite"
@@ -25,15 +82,13 @@ run = "cargo test --manifest-path cli/Cargo.toml"
 description = "Remove Ear CLI Cargo build artifacts (cli/target)"
 run = "cargo clean --manifest-path cli/Cargo.toml"
 
+# ── Desktop (Native Shell) ────────────────────────────────────────────────────
+
 [tasks."desktop:dev"]
 description = "Rebuild CLI (debug) then start native host"
 alias = ["run"]
 depends = ["cli:dev"]
 run = 'PATH="$PWD/cli/target/debug:$PATH" nsh run desktop'
-
-[tasks.dev]
-description = "Run all active dev tasks in parallel (cli + desktop + web)"
-depends = ["cli:dev", "desktop:dev", "web:dev"]
 
 [tasks."desktop:check"]
 description = "Run TypeScript and styling checks on Native Shell desktop app"
@@ -44,9 +99,50 @@ run = "nsh check desktop"
 description = "Run tests on Native Shell desktop app"
 run = "nsh test desktop"
 
+[tasks."desktop:install:prod"]
+description = "Download and install production Native Shell Ear desktop app from GitHub Releases"
+run = "bash scripts/install-prod.sh"
+
 [tasks."desktop:clean"]
 description = "Remove Native Shell desktop caches and package output (desktop/.nsh, .nsh)"
 run = "rm -rf desktop/.nsh .nsh"
+
+# ── macOS (Native SwiftUI) ────────────────────────────────────────────────────
+
+[tasks."macos:gen"]
+description = "Generate macos/Ear.xcodeproj from macos/project.yml with the resolved version"
+run = "bash scripts/macos-xcodegen.sh"
+
+[tasks."macos:open"]
+description = "Generate macos/Ear.xcodeproj and open it in Xcode"
+depends = ["macos:gen"]
+run = "open macos/Ear.xcodeproj"
+
+[tasks."macos:build"]
+description = "Build native macOS Ear app (Debug)"
+run = "bash scripts/macos-build.sh"
+
+[tasks."macos:dev"]
+description = "Build Debug Ear Dev.app under .build/macos/ and launch it (Canary isolated)"
+run = "bash scripts/macos-dev.sh"
+
+[tasks."macos:install"]
+description = "Build local Release Ear Dev.app (Canary), install to /Applications/Ear Dev.app, and launch"
+run = "bash scripts/macos-install.sh"
+
+[tasks."macos:install:prod"]
+description = "Download latest signed Ear.app from GitHub Releases and install to /Applications/Ear.app"
+run = "bash scripts/macos-install-prod.sh"
+
+[tasks."macos:test"]
+description = "Run native macOS unit tests (EarTests)"
+run = "bash scripts/macos-test.sh"
+
+[tasks."macos:clean"]
+description = "Remove macOS DerivedData under .build/macos"
+run = "rm -rf .build/macos"
+
+# ── iOS (Native SwiftUI) ──────────────────────────────────────────────────────
 
 [tasks."ios:gen"]
 description = "Generate ios/Ear.xcodeproj from ios/project.yml with the resolved version"
@@ -65,50 +161,11 @@ run = "bash scripts/ios-test.sh"
 description = "Remove iOS DerivedData under .build/ios"
 run = "rm -rf .build/ios"
 
-[tasks."macos:gen"]
-description = "Generate macos/Ear.xcodeproj from macos/project.yml with the resolved version"
-run = "bash scripts/macos-xcodegen.sh"
-
-[tasks."macos:open"]
-description = "Generate macos/Ear.xcodeproj and open it in Xcode"
-depends = ["macos:gen"]
-run = "open macos/Ear.xcodeproj"
-
-[tasks."macos:build"]
-description = "Build native macOS Ear app (Debug)"
-run = "bash scripts/macos-build.sh"
-
-[tasks."macos:run"]
-description = "Build and launch native macOS Ear app (Debug)"
-run = "bash scripts/macos-run.sh"
-
-[tasks."macos:install"]
-description = "Build Release native macOS Ear.app (with bundled ear CLI), install to /Applications/Ear.app + ~/.local/bin/ear, and launch it"
-run = "bash scripts/macos-install.sh"
-
-[tasks."macos:test"]
-description = "Run native macOS unit tests (EarTests)"
-run = "bash scripts/macos-test.sh"
-
-[tasks."macos:clean"]
-description = "Remove macOS DerivedData under .build/macos"
-run = "rm -rf .build/macos"
-
 [tasks."ios:testflight:check"]
 description = "Check TestFlight tooling (asc, gh), .env secrets, and ASC_APP_ID"
 run = "bash scripts/setup-testflight.sh check"
 
-[tasks."ci:mac:local"]
-description = "Route GitHub Actions macOS/iOS jobs to local Mac mini runner (updates repo var + .env)"
-run = "bash scripts/ci-mac-runner.sh local"
-
-[tasks."ci:mac:hosted"]
-description = "Route GitHub Actions macOS/iOS jobs to GitHub-hosted macos-latest (updates repo var + .env)"
-run = "bash scripts/ci-mac-runner.sh hosted"
-
-[tasks."ci:mac:status"]
-description = "Show CI_USE_SELF_HOSTED_MAC state (remote + .env) and Mac mini runner status"
-run = "bash scripts/ci-mac-runner.sh status"
+# ── Extension (Chrome & Firefox MV3) ──────────────────────────────────────────
 
 [tasks."extension:build"]
 description = "Build Chrome & Firefox MV3 browser extension bundles"
@@ -125,6 +182,14 @@ description = "Build debug CLI + extension and launch an isolated Chrome with th
 depends = ["cli:dev", "extension:build"]
 run = "bash scripts/extension-dev-chrome.sh"
 
+[tasks."extension:install"]
+description = "Build local DEV extension and install unpacked to ~/.local/share/ear/extension-dev"
+run = "./scripts/extension-install.sh local"
+
+[tasks."extension:install:prod"]
+description = "Download production extension from GitHub Releases and install to ~/.local/share/ear/extension-prod"
+run = "./scripts/extension-install.sh prod"
+
 [tasks."extension:zip"]
 description = "Build and zip Chrome & Firefox browser extension packages"
 dir = "extension"
@@ -139,10 +204,11 @@ run = "bun test"
 description = "Remove browser extension build output (extension/dist)"
 run = "rm -rf extension/dist"
 
-[tasks."web:dev"]
+# ── Website (GitHub Pages) ────────────────────────────────────────────────────
+
+[tasks."website:dev"]
 description = "Preview the static website locally (deployed to GitHub Pages by CI)"
-alias = ["www:dev"]
-dir = "web/public"
+dir = "website/public"
 run = '''
 bun -e '
 const fetch = async (req) => {
@@ -163,43 +229,28 @@ for (let p = base; p < base + 20; p++) {
 }
 s ??= Bun.serve({ port: 0, fetch });
 if (base && s.port !== base) console.log(`Port ${base} is in use, using ${s.port}`);
-console.log("Previewing web/public at " + s.url);
+console.log("Previewing website/public at " + s.url);
 '
 '''
 
-[tasks."web:clean"]
-description = "Remove web publish artifacts (web/public/releases)"
-run = "rm -rf web/public/releases"
+[tasks."website:test"]
+description = "Run website regression tests"
+run = "node --test website/tests/*.test.cjs"
 
-[tasks.test]
-description = "Run all *:test tasks (CLI, Desktop, Extension, macOS, iOS)"
-depends = ["*:test"]
+[tasks."website:clean"]
+description = "Remove website publish artifacts (website/public/releases)"
+run = "rm -rf website/public/releases"
 
-[tasks.clean]
-description = "Remove build artifacts across all *:clean tasks (CLI, Desktop, Extension, Web, macOS, iOS)"
-depends = ["*:clean"]
+# ── CI Runner Management ──────────────────────────────────────────────────────
 
-[tasks.doctor]
-description = "Check system dependencies (WebKitGTK, GStreamer, ffmpeg)"
-depends = ["cli:dev"]
-run = "cli/target/debug/ear doctor"
+[tasks."ci:mac:local"]
+description = "Route GitHub Actions macOS/iOS jobs to local Mac mini runner (updates repo var + .env)"
+run = "bash scripts/ci-mac-runner.sh local"
 
-[tasks.setup]
-description = "Install tools, Ear CLI (release), and Linux host deps (WebKitGTK 6)"
-run = "bash scripts/setup.sh"
+[tasks."ci:mac:hosted"]
+description = "Route GitHub Actions macOS/iOS jobs to GitHub-hosted macos-latest (updates repo var + .env)"
+run = "bash scripts/ci-mac-runner.sh hosted"
 
-[tasks.prototypes]
-description = "Select a prototype under prototypes/ and open it in the browser (accepts optional name)"
-run = "./scripts/prototypes.sh"
-
-[tasks.release]
-description = "Interactive release tagger for desktop / cli / extension / macos / ios (pass -- --dry-run to preview)"
-run = "./scripts/release.sh"
-
-[tasks."prod:install"]
-description = "Download and install Production Ear desktop app & CLI from GitHub Releases"
-run = "bash scripts/install-prod.sh"
-
-[tasks."dev:import-prod"]
-description = "Copy Production library data into the isolated Dev library directory"
-run = "bash scripts/import-prod.sh"
+[tasks."ci:mac:status"]
+description = "Show CI_USE_SELF_HOSTED_MAC state (remote + .env) and Mac mini runner status"
+run = "bash scripts/ci-mac-runner.sh status"

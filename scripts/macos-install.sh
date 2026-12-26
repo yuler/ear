@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build Release native macOS Ear.app (with bundled ear CLI), sign it,
-# install to /Applications/Ear.app + ~/.local/bin/ear, and launch it.
+# Build local Release native macOS Ear Dev.app (Canary, with bundled ear CLI),
+# sign it, install to /Applications/Ear Dev.app, and launch it.
 #
 # Signing priority:
 #   1. Developer ID from APPLE_DEVELOPER_ID_P12_BASE64 + APPLE_DEVELOPER_ID_P12_PASSWORD
@@ -10,28 +10,24 @@
 #
 # Env overrides:
 #   APP_VERSION, APP_BUILD, SPARKLE_PUBLIC_ED_KEY, ENV_FILE,
-#   INSTALL_DEST (default /Applications/Ear.app),
-#   EAR_BIN_DIR  (default ~/.local/bin),
+#   INSTALL_DEST (default /Applications/Ear Dev.app),
 #   EAR_SIGN_IDENTITY, EAR_NO_LAUNCH (set to 1 to skip launching).
 
 set -euo pipefail
 
 # shellcheck source=scripts/macos-lib.sh
 source "$(dirname "$0")/macos-lib.sh"
+# shellcheck source=scripts/lib/ui.sh
+source "$ROOT/scripts/lib/ui.sh"
 
-INSTALL_DEST="${INSTALL_DEST:-/Applications/Ear.app}"
-BIN_DIR="${EAR_BIN_DIR:-${HOME}/.local/bin}"
+INSTALL_DEST="${INSTALL_DEST:-/Applications/Ear Dev.app}"
 
 log_step() {
-  if command -v gum >/dev/null 2>&1 && [[ -t 1 ]]; then
-    gum style --foreground 212 --bold "==> $*"
-  else
-    printf '==> %s\n' "$*"
-  fi
+  ui_step "$*"
 }
 
 die() {
-  printf 'error: %s\n' "$*" >&2
+  ui_err "$*"
   exit 1
 }
 
@@ -242,7 +238,7 @@ main() {
   local cli_bin="$ROOT/cli/target/release/ear"
   [[ -x "$cli_bin" ]] || die "Expected release CLI binary not found at $cli_bin"
 
-  log_step "Generating Xcode project and building Ear $APP_VERSION ($APP_BUILD, Release)..."
+  log_step "Generating Xcode project and building Ear Dev $APP_VERSION ($APP_BUILD, Release)..."
   generate_macos_project
   local derived_data
   derived_data="$(macos_derived_data_path)"
@@ -259,6 +255,10 @@ main() {
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY="" \
+    PRODUCT_BUNDLE_IDENTIFIER="dev.yuler.ear.dev" \
+    EAR_DISPLAY_NAME="Ear Dev" \
+    EAR_URL_SCHEME="ear-dev" \
+    ASSETCATALOG_COMPILER_APPICON_NAME="AppIconDev" \
     MARKETING_VERSION="$APP_VERSION" \
     CURRENT_PROJECT_VERSION="$APP_BUILD" \
     SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY:-}"
@@ -266,7 +266,7 @@ main() {
   local built_app="$derived_data/Build/Products/Release/Ear.app"
   [[ -d "$built_app" ]] || die "Built Release app not found at $built_app"
 
-  local staged_app="$WORK/Ear.app"
+  local staged_app="$WORK/Ear Dev.app"
   ditto "$built_app" "$staged_app"
   mkdir -p "$staged_app/Contents/Helpers"
   cp "$cli_bin" "$staged_app/Contents/Helpers/ear"
@@ -274,14 +274,14 @@ main() {
 
   SIGN_IDENTITY=""
   if [[ -n "${APPLE_DEVELOPER_ID_P12_BASE64:-}" && -n "${APPLE_DEVELOPER_ID_P12_PASSWORD:-}" ]]; then
-    log_step "Signing Ear.app with Developer ID..."
+    log_step "Signing Ear Dev.app with Developer ID..."
     setup_developer_id_keychain "$WORK"
     sign_app_inside_out "$staged_app" --force --options runtime --timestamp --keychain "$KEYCHAIN_PATH" --sign "$SIGN_IDENTITY"
   elif [[ -n "${EAR_SIGN_IDENTITY:-}" ]]; then
-    log_step "Signing Ear.app with $EAR_SIGN_IDENTITY..."
+    log_step "Signing Ear Dev.app with $EAR_SIGN_IDENTITY..."
     sign_app_inside_out "$staged_app" --force --options runtime --timestamp=none --sign "$EAR_SIGN_IDENTITY"
   else
-    log_step "Signing Ear.app ad-hoc (set APPLE_DEVELOPER_ID_P12_BASE64/PASSWORD in .env or EAR_SIGN_IDENTITY for Developer ID)..."
+    log_step "Signing Ear Dev.app ad-hoc (set APPLE_DEVELOPER_ID_P12_BASE64/PASSWORD in .env or EAR_SIGN_IDENTITY for Developer ID)..."
     sign_app_inside_out "$staged_app" --force --timestamp=none --sign -
   fi
 
@@ -300,24 +300,12 @@ main() {
   rm -rf "$INSTALL_STAGE"
   INSTALL_STAGE=""
 
-  log_step "Symlinking CLI to $BIN_DIR/ear..."
-  mkdir -p "$BIN_DIR"
-  ln -sf "$INSTALL_DEST/Contents/Helpers/ear" "$BIN_DIR/ear"
-
   if [[ "${EAR_NO_LAUNCH:-0}" != "1" ]]; then
     log_step "Launching $INSTALL_DEST..."
     open "$INSTALL_DEST"
   fi
 
-  if command -v gum >/dev/null 2>&1 && [[ -t 1 ]]; then
-    gum style --border rounded --padding "0 1" --border-foreground 42 \
-      "Installed Ear ${APP_VERSION} (${APP_BUILD}):" \
-      "  App : ${INSTALL_DEST}" \
-      "  CLI : ${BIN_DIR}/ear"
-  else
-    printf '\nInstalled Ear %s (%s):\n  App : %s\n  CLI : %s/ear\n' \
-      "$APP_VERSION" "$APP_BUILD" "$INSTALL_DEST" "$BIN_DIR"
-  fi
+  ui_ok "Installed Ear Dev ${APP_VERSION} (${APP_BUILD}) to ${INSTALL_DEST}"
 }
 
 main "$@"

@@ -69,7 +69,7 @@ EOF
     ICON_VALUE="$ICON_PATH"
   else
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    ICON_SRC="${SCRIPT_DIR}/../web/public/favicon.svg"
+    ICON_SRC="${SCRIPT_DIR}/../website/public/favicon.svg"
     if [[ -f "$ICON_SRC" ]]; then
       mkdir -p "${HOME}/.local/share/icons/hicolor/scalable/apps"
       cp "$ICON_SRC" "${HOME}/.local/share/icons/hicolor/scalable/apps/ear.svg"

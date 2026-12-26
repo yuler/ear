@@ -8,6 +8,7 @@ node_modules/
 package-lock.json
 .env
 .env*.local
+mise.toml.local
 *.secret
 keys/*.secret
 ios/Ear.xcodeproj/
@@ -15,7 +16,7 @@ ios/Signing.xcconfig
 macos/Ear.xcodeproj/
 macos/Signing.xcconfig
 extension/dist/
-web/public/releases/
+website/public/releases/
 
 TODOS.md
 tmp

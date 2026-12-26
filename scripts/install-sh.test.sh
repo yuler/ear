@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Behavior test for web/public/install.sh against a fake HOME with mocked
+# Behavior test for website/public/install.sh against a fake HOME with mocked
 # curl/uname and tiny fixture archives. No network, no real macOS needed.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-INSTALLER="$REPO_ROOT/web/public/install.sh"
+INSTALLER="$REPO_ROOT/website/public/install.sh"
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
