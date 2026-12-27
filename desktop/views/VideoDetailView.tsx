@@ -372,8 +372,8 @@ export function VideoDetailView(props: VideoDetailViewProps) {
         language={language}
         visible={controlsVisible}
         videoWidth={() => layout().videoWidth}
-        onControlsMouseEnter={onControlsMouseEnter}
-        onControlsMouseLeave={onControlsMouseLeave}
+        onControlsMouseEnter={hover.onControlsEnter}
+        onControlsMouseLeave={hover.onControlsLeave}
       />
     </View>
   );

@@ -275,7 +275,8 @@ final class HandoffPlaybackTests: XCTestCase {
 
         // Case 1: Uncached video -> Stream-then-Mirror returns signed remoteStream, fetches captions, & prioritizes download!
         let streamSession = try XCTUnwrap(engine.remoteActiveSessions.first)
-        let streamTarget = try XCTUnwrap(await engine.prepareHandoffPlayback(for: streamSession))
+        let rawStreamTarget = await engine.prepareHandoffPlayback(for: streamSession)
+        let streamTarget = try XCTUnwrap(rawStreamTarget)
         XCTAssertTrue(streamTarget.isStreaming)
         XCTAssertEqual(streamTarget.positionSec, 222.5)
         XCTAssertEqual(streamTarget.captions?.sentences.first?.text, "Streamed caption line")
@@ -310,7 +311,8 @@ final class HandoffPlaybackTests: XCTestCase {
             isPlaying: true,
             updatedAt: nowSec
         )
-        let localTarget = try XCTUnwrap(await engine.prepareHandoffPlayback(for: readySession))
+        let rawLocalTarget = await engine.prepareHandoffPlayback(for: readySession)
+        let localTarget = try XCTUnwrap(rawLocalTarget)
         XCTAssertFalse(localTarget.isStreaming)
         XCTAssertEqual(localTarget.positionSec, 45.0)
         if case .localFile(let fileURL) = localTarget.source {

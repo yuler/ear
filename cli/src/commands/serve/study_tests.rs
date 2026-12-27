@@ -483,11 +483,12 @@ fn now_playing_presence_sync_spoof_prevention_clear_and_ttl() {
     // Unit-level 90s TTL expiration check.
     {
         let mut guard = st.lock().unwrap();
+        let server_id = guard.server_id.clone();
         let t0 = 1_735_240_000u64;
         assert!(guard.set_now_playing_at(
             t0,
             NowPlayingPresence {
-                device_id: guard.server_id.clone(),
+                device_id: server_id,
                 device_name: "Handoff Hub Mac".to_string(),
                 role: DeviceRole::Hub,
                 video_id: "ttl12345678".to_string(),
