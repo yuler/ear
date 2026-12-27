@@ -205,17 +205,19 @@ final class GroupPeerServerTests: XCTestCase {
 
     @MainActor
     func testRouteOrigin403AndHealth() throws {
-        let (server, _) = makeServer()
-        let blocked = server.routeRequest(GroupPeerHTTPRequest(method: "GET", path: "/v2/health", headers: ["Origin": "https://evil.test"]))
-        XCTAssertEqual(blocked.statusCode, 403)
+        let (server, source) = makeServer()
+        try withExtendedLifetime(source) {
+            let blocked = server.routeRequest(GroupPeerHTTPRequest(method: "GET", path: "/v2/health", headers: ["Origin": "https://evil.test"]))
+            XCTAssertEqual(blocked.statusCode, 403)
 
-        let ok = server.routeRequest(GroupPeerHTTPRequest(method: "GET", path: "/v2/health"))
-        XCTAssertEqual(ok.statusCode, 200)
-        let obj = try XCTUnwrap(try JSONSerialization.jsonObject(with: try XCTUnwrap(ok.bodyData)) as? [String: Any])
-        XCTAssertEqual(obj["ok"] as? Bool, true)
-        XCTAssertEqual(obj["protocolVersion"] as? Int, 2)
-        XCTAssertEqual(obj["groupId"] as? String, groupId)
-        XCTAssertEqual(obj["role"] as? String, "mobile")
+            let ok = server.routeRequest(GroupPeerHTTPRequest(method: "GET", path: "/v2/health"))
+            XCTAssertEqual(ok.statusCode, 200)
+            let obj = try XCTUnwrap(try JSONSerialization.jsonObject(with: try XCTUnwrap(ok.bodyData)) as? [String: Any])
+            XCTAssertEqual(obj["ok"] as? Bool, true)
+            XCTAssertEqual(obj["protocolVersion"] as? Int, 2)
+            XCTAssertEqual(obj["groupId"] as? String, groupId)
+            XCTAssertEqual(obj["role"] as? String, "mobile")
+        }
     }
 
     @MainActor
