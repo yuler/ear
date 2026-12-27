@@ -27,6 +27,10 @@ public final class MirrorEngine {
     public internal(set) var group: GroupIdentity?
     public internal(set) var activeEndpointByMacId: [String: DeviceEndpoint] = [:]
     public internal(set) var remoteActiveSessions: [NowPlayingPresence] = []
+    public internal(set) var onlinePeerIds: Set<String> = []
+    public internal(set) var pendingPeerPulls: [PendingPeerPull] = []
+    public internal(set) var peerCatalogs: [String: [RemoteCatalogItem]] = [:]
+    public internal(set) var activeInviteSession: GroupPeerInviteSession?
     public internal(set) var activeVideoIds: Set<String> = []
     public internal(set) var priorityQueue: [String] = []
     public private(set) var pausedInBackground: Bool = false
@@ -40,8 +44,11 @@ public final class MirrorEngine {
     let tokens: TokenStoring
     public let endpointRouter: EndpointRouter
     let enableBonjour: Bool
+    let enablePeerServer: Bool
     var bonjourBrowser: GroupBonjourBrowser?
     var bonjourDiscoveredDeviceIds: Set<String> = []
+    var peerServer: GroupPeerHTTPServer?
+    var cachedSyncedStudyStates: [String: SyncedStudyState] = [:]
     let posterFrameExtractor: @Sendable (URL) async -> Data?
     var activeTasks: [String: Task<Void, Never>] = [:]
     var activeTransferMacs: [String: String] = [:]
@@ -65,6 +72,7 @@ public final class MirrorEngine {
         files: MirrorFileStoring = DiskMirrorFileStore(),
         tokens: TokenStoring = KeychainTokenStore(),
         enableBonjour: Bool = true,
+        enablePeerServer: Bool = true,
         posterFrameExtractor: @escaping @Sendable (URL) async -> Data? = {
             await PosterFrameExtractor.extractJPEG(from: $0)
         }
@@ -73,6 +81,7 @@ public final class MirrorEngine {
         self.files = files
         self.tokens = tokens
         self.enableBonjour = enableBonjour
+        self.enablePeerServer = enablePeerServer
         if let httpClient = api as? HTTPMirrorAPIClient {
             self.endpointRouter = httpClient.router
         } else {
@@ -162,6 +171,7 @@ public final class MirrorEngine {
         if let group {
             endpointRouter.setManualEndpoints(group.manualEndpoints)
             startGroupBonjourIfNeeded()
+            startPeerServerIfNeeded()
         }
         isHydrated = true
         persist()
@@ -383,7 +393,7 @@ public final class MirrorEngine {
     }
 
     public func pollAllMacs() async {
-        guard !isPolling, !macs.isEmpty else { return }
+        guard !isPolling, (!macs.isEmpty || !mobilePeers.isEmpty) else { return }
         if pausedInBackground { return }
         isPolling = true
         defer { isPolling = false }
@@ -393,6 +403,7 @@ public final class MirrorEngine {
             await pollMac(mac)
         }
         if isInGroup {
+            await syncWithMobilePeers()
             await syncStudyStatesWithGroup()
         }
         scheduleTransfers()
@@ -449,7 +460,8 @@ public final class MirrorEngine {
         scheduleTransfers()
     }
 
-    public func setAppLifecycle(isBackground: Bool) {
+    public func setAppLifecycle(isBackground: Bool, hasActiveAudio: Bool = false) {
+        updatePeerServerLifecycle(isBackground: isBackground, hasActiveAudio: hasActiveAudio)
         if isBackground {
             if !settings.backgroundSync {
                 pausedInBackground = true

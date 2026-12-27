@@ -33,7 +33,7 @@ extension MirrorEngine {
         }
     }
 
-    private func startTransfer(remote: RemoteCatalogItem, mac: PairedMac, auth: TransferAuth) {
+    func startTransfer(remote: RemoteCatalogItem, mac: PairedMac, auth: TransferAuth) {
         let videoId = remote.videoId
         guard !activeVideoIds.contains(videoId) else { return }
         activeVideoIds.insert(videoId)
@@ -258,6 +258,7 @@ extension MirrorEngine {
         } catch MirrorAPIError.unpaired {
             if isInGroup {
                 onlineMacIds.remove(mac.id)
+                if mac.role == .mobile { onlinePeerIds.remove(mac.id) }
                 persist()
             } else {
                 removeMacLocally(id: mac.id, notifyRemovedByPC: true)
@@ -276,6 +277,7 @@ extension MirrorEngine {
             persist()
         } catch {
             onlineMacIds.remove(mac.id)
+            if mac.role == .mobile { onlinePeerIds.remove(mac.id) }
             persist()
         }
     }

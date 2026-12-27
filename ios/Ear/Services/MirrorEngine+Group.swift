@@ -21,7 +21,7 @@ extension MirrorEngine {
                 if onlineMacIds.contains(member.id) || member.online {
                     count += 1
                 }
-            } else if member.online {
+            } else if onlinePeerIds.contains(member.id) || member.online {
                 count += 1
             }
         }
@@ -77,7 +77,7 @@ extension MirrorEngine {
             code: payload.code,
             deviceName: deviceName,
             deviceId: existingDeviceId,
-            selfEndpoints: []
+            selfEndpoints: currentSelfEndpoints()
         )
 
         // Clean break: stop previous group / legacy pairing state while preserving local .ready media & study state.
@@ -131,6 +131,7 @@ extension MirrorEngine {
 
         persist()
         startGroupBonjourIfNeeded()
+        startPeerServerIfNeeded()
         await pollAllMacs()
         return self.group ?? identity
     }
@@ -181,7 +182,7 @@ extension MirrorEngine {
         let req = GroupSyncRequest(
             deviceName: currentGroup.selfDeviceName,
             role: .mobile,
-            endpoints: [],
+            endpoints: currentSelfEndpoints(),
             syncedCount: counts.done,
             totalCount: counts.total,
             background: pausedInBackground,
@@ -298,6 +299,7 @@ extension MirrorEngine {
             tokens.deleteGroupSecret(forGroupId: oldGroupId)
         }
         stopGroupBonjour()
+        resetMobilePeerState()
         endpointRouter.setManualEndpoints([])
         group = nil
 
@@ -443,6 +445,7 @@ extension MirrorEngine {
             }
         }
         bonjourDiscoveredDeviceIds = currentIds
+        handleBonjourMobilePeers(peersByDeviceId, staleIds: staleIds)
         if wokeOfflineHub && !pausedInBackground {
             Task { await pollAllMacs() }
         }

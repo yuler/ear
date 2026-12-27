@@ -78,30 +78,81 @@ extension MirrorEngine {
             )
         }
 
-        // 2. Remote streaming fallback + background mirror download.
-        guard let auth = activeGroupAuth(),
-              let hub = resolveOnlineHub(for: videoId, preferredDeviceId: session.deviceId),
-              let signed = api.buildSignedStreamRequest(for: hub, videoId: videoId, auth: auth) else {
+        // 2. Remote streaming fallback + background mirror download (Hub first, then online mobile peer).
+        guard let auth = activeGroupAuth() else { return nil }
+
+        if let hub = resolveOnlineHub(for: videoId, preferredDeviceId: session.deviceId),
+           let signed = api.buildSignedStreamRequest(for: hub, videoId: videoId, auth: auth) {
+            prioritizeDownload(videoId)
+
+            let remoteMeta = (catalogs[hub.id] ?? []).first(where: { $0.videoId == videoId })
+            let captions = await fetchStreamingCaptions(from: hub, auth: auth, videoId: videoId)
+            let title = (remoteMeta?.title.isEmpty == false ? remoteMeta?.title : nil) ?? session.title
+            let resolvedDur = session.durationSec ?? resolvedDurationSec(for: videoId)
+
+            return HandoffPlaybackTarget(
+                videoId: videoId,
+                title: title,
+                positionSec: max(0, session.positionSec),
+                durationSec: resolvedDur,
+                source: .remoteStream(url: signed.url, headers: signed.headers, hubId: hub.id),
+                fromDeviceName: session.deviceName,
+                captions: captions,
+                isStreaming: true
+            )
+        }
+
+        // 3. Online mobile peer fallback (iPhone <-> iPad when no Hub is online).
+        guard let peer = resolveOnlineMobilePeer(for: videoId, preferredDeviceId: session.deviceId) else {
+            return nil
+        }
+        let peerMac = makePairedMac(for: peer)
+        guard let signed = api.buildSignedStreamRequest(for: peerMac, videoId: videoId, auth: auth) else {
             return nil
         }
 
-        prioritizeDownload(videoId)
+        Task { [weak self] in
+            guard let self else { return }
+            _ = await self.pullVideoFromMobilePeer(videoId: videoId, peerId: peer.id)
+        }
 
-        let remoteMeta = (catalogs[hub.id] ?? []).first(where: { $0.videoId == videoId })
-        let captions = await fetchStreamingCaptions(from: hub, auth: auth, videoId: videoId)
-        let title = (remoteMeta?.title.isEmpty == false ? remoteMeta?.title : nil) ?? session.title
-        let resolvedDur = session.durationSec ?? resolvedDurationSec(for: videoId)
+        let peerMeta = (peerCatalogs[peer.id] ?? []).first(where: { $0.videoId == videoId })
+        let captions = await fetchStreamingCaptions(from: peerMac, auth: auth, videoId: videoId)
+        let title = (peerMeta?.title.isEmpty == false ? peerMeta?.title : nil) ?? session.title
+        let resolvedDur = session.durationSec ?? peerMeta?.durationMs.map { Double($0) / 1000.0 } ?? resolvedDurationSec(for: videoId)
 
         return HandoffPlaybackTarget(
             videoId: videoId,
             title: title,
             positionSec: max(0, session.positionSec),
             durationSec: resolvedDur,
-            source: .remoteStream(url: signed.url, headers: signed.headers, hubId: hub.id),
+            source: .remoteStream(url: signed.url, headers: signed.headers, hubId: peerMac.id),
             fromDeviceName: session.deviceName,
             captions: captions,
             isStreaming: true
         )
+    }
+
+    private func resolveOnlineMobilePeer(for videoId: String, preferredDeviceId: String) -> GroupMember? {
+        let onlinePeers = mobilePeers.filter { peer in
+            isMobilePeerOnline(peer.id) && !resolvedEndpoints(for: peer).isEmpty
+        }
+        guard !onlinePeers.isEmpty else { return nil }
+
+        let servingPeers = onlinePeers.filter { peer in
+            (peerCatalogs[peer.id] ?? []).contains(where: { $0.videoId == videoId })
+                || (peer.inventory ?? []).contains(where: { $0.videoId == videoId })
+        }
+        if let preferred = servingPeers.first(where: { $0.id == preferredDeviceId }) {
+            return preferred
+        }
+        if let firstServing = servingPeers.first {
+            return firstServing
+        }
+        if let sourcePeer = onlinePeers.first(where: { $0.id == preferredDeviceId }) {
+            return sourcePeer
+        }
+        return nil
     }
 
     private func resolveOnlineHub(for videoId: String, preferredDeviceId: String) -> PairedMac? {

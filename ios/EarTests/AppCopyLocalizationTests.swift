@@ -46,6 +46,13 @@ final class AppCopyLocalizationTests: XCTestCase {
         XCTAssertEqual(en.handoffStreamBadge, "Stream")
         XCTAssertEqual(zh.syncedFromNotice(deviceName: "Mac", timeText: "03:42"), "已从 Mac 同步进度 (03:42)")
         XCTAssertEqual(en.syncedFromNotice(deviceName: "Mac", timeText: "03:42"), "Synced from Mac (03:42)")
+
+        XCTAssertEqual(zh.groupInviteAction, "邀请设备加入组")
+        XCTAssertEqual(en.groupInviteAction, "Invite Device to Group")
+        XCTAssertEqual(zh.peerLibraryOpenBanner("iPad"), "在 iPad 上打开 Ear 即可开始互传")
+        XCTAssertEqual(en.peerLibraryOpenBanner("iPad"), "Open Ear on iPad to start transfer")
+        XCTAssertEqual(zh.peerLibraryPullAction, "拉取")
+        XCTAssertEqual(en.peerLibraryPullAction, "Pull")
     }
 
     func testFormattedStringsInterpolate() {
