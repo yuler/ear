@@ -92,7 +92,7 @@ struct RemoteControlPopoverView: View {
         }
         .padding(14)
         .frame(width: 300)
-        .background(theme.surface)
+        .background(theme.popover)
     }
 
     @ViewBuilder

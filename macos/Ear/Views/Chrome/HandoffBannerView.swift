@@ -93,7 +93,7 @@ struct HandoffBannerView: View {
                         .padding(.vertical, 4)
                         .background(
                             Capsule(style: .continuous)
-                                .fill(showRemotePopover ? theme.brand : theme.surface)
+                                .fill(showRemotePopover ? theme.brand : theme.card)
                         )
                         .overlay(
                             Capsule(style: .continuous)
