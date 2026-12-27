@@ -43,6 +43,8 @@ public final class MirrorEngine {
     let files: MirrorFileStoring
     let tokens: TokenStoring
     public let endpointRouter: EndpointRouter
+    public let remoteController = GroupRemoteController()
+    @ObservationIgnored public var onRemoteCommand: ((RemoteControlCommand) -> Void)?
     let enableBonjour: Bool
     let enablePeerServer: Bool
     var bonjourBrowser: GroupBonjourBrowser?
@@ -463,6 +465,9 @@ public final class MirrorEngine {
     public func setAppLifecycle(isBackground: Bool, hasActiveAudio: Bool = false) {
         updatePeerServerLifecycle(isBackground: isBackground, hasActiveAudio: hasActiveAudio)
         if isBackground {
+            if !hasActiveAudio {
+                disconnectRemoteControl()
+            }
             if !settings.backgroundSync {
                 pausedInBackground = true
                 cancelAllTransfers()
@@ -472,10 +477,12 @@ public final class MirrorEngine {
         } else {
             pausedInBackground = false
             endBackgroundGraceTask()
+            refreshRemoteControlConnection()
             Task {
                 await reconcileExternalDeletions()
                 await refreshAvailableDeviceBytes()
                 await pollAllMacs()
+                refreshRemoteControlConnection()
             }
         }
     }

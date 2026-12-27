@@ -272,3 +272,12 @@
 "handoff.continue_here" = "在此继续";
 "handoff.not_in_library" = "本机尚未下载此视频";
 "player.resumed_from_device" = "已从 %@ 同步进度 · %@";
+
+"remote.control" = "遥控";
+"remote.prev_sentence" = "上一句";
+"remote.next_sentence" = "下一句";
+"remote.play_pause" = "播放 / 暂停";
+"remote.ab_loop" = "单句循环";
+"remote.push_current_video" = "推送当前视频";
+"remote.idle" = "当前无播放视频";
+"remote.pushed_toast" = "已推送视频到 %@";

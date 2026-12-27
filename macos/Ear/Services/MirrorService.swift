@@ -245,6 +245,8 @@ public enum MirrorServeEvent: Equatable, Sendable {
     case ready(MirrorServerSnapshot)
     case state(MirrorServerSnapshot)
     case error(String)
+    case remoteCommand(RemoteControlCommand)
+    case remoteStates([RemotePlaybackState])
 }
 
 /// Manages the `ear serve` LAN mirror child process for iOS pairing and sync.
@@ -257,8 +259,10 @@ public final class MirrorService {
     public private(set) var isRunning = false
     public private(set) var isStarting = false
     public private(set) var snapshot: MirrorServerSnapshot?
+    public private(set) var remoteStates: [RemotePlaybackState] = []
     public private(set) var qrImage: NSImage?
     public private(set) var errorMessage: String?
+    @ObservationIgnored public var onRemoteCommand: ((RemoteControlCommand) -> Void)?
 
     @ObservationIgnored private var activeProcess: Process?
     @ObservationIgnored private var stdinHandle: FileHandle?
@@ -281,6 +285,8 @@ public final class MirrorService {
             let type: String?
             let state: MirrorServerSnapshot?
             let message: String?
+            let command: RemoteControlCommand?
+            let states: [RemotePlaybackState]?
         }
 
         guard let decoded = try? JSONDecoder().decode(RawEvent.self, from: data) else {
@@ -293,6 +299,10 @@ public final class MirrorService {
             if let state = decoded.state { return .state(state) }
         case "error":
             if let message = decoded.message { return .error(message) }
+        case "remote_command":
+            if let command = decoded.command { return .remoteCommand(command) }
+        case "remote_states":
+            if let states = decoded.states { return .remoteStates(states) }
         default:
             break
         }
@@ -407,6 +417,7 @@ public final class MirrorService {
                 }
                 self.isStarting = false
                 self.isRunning = false
+                self.remoteStates = []
                 self.bonjourAdvertiser.stop()
                 if exitCode != 0 && self.errorMessage == nil {
                     self.errorMessage = "ear serve exited with status \(exitCode)."
@@ -429,6 +440,7 @@ public final class MirrorService {
         stdinHandle = nil
         isRunning = false
         isStarting = false
+        remoteStates = []
         bonjourAdvertiser.stop()
     }
 
@@ -510,6 +522,10 @@ public final class MirrorService {
             }
         case .error(let message):
             errorMessage = message
+        case .remoteCommand(let command):
+            onRemoteCommand?(command)
+        case .remoteStates(let states):
+            remoteStates = states
         }
     }
 
@@ -521,7 +537,7 @@ public final class MirrorService {
         writeControlLine(line)
     }
 
-    private func writeControlLine(_ line: String) {
+    func writeControlLine(_ line: String) {
         guard let handle = stdinHandle,
               let bytes = (line + "\n").data(using: .utf8) else {
             return

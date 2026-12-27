@@ -89,6 +89,7 @@ extension PlayerController {
         if !playing {
             lastPresenceSentAt = nil
             onReportNowPlaying?(nil)
+            publishRemoteStateNow()
             return
         }
         guard let entry, !entry.videoId.isEmpty else { return }
@@ -106,5 +107,6 @@ extension PlayerController {
             updatedAt: SyncedStudyState.nowEpochSec()
         )
         onReportNowPlaying?(presence)
+        publishRemoteStateNow()
     }
 }

@@ -166,6 +166,7 @@ extension MirrorEngine {
             )
             await syncUpdatedCaptionsIfNeeded(for: mac, auth: .group(auth), catalog: catalogAdapter)
             await syncGroupStatus(for: mac, auth: auth)
+            refreshRemoteControlConnection()
             persist()
         } catch MirrorAPIError.revoked {
             handleSelfRevoked()
@@ -299,6 +300,7 @@ extension MirrorEngine {
             tokens.deleteGroupSecret(forGroupId: oldGroupId)
         }
         stopGroupBonjour()
+        disconnectRemoteControl()
         resetMobilePeerState()
         endpointRouter.setManualEndpoints([])
         group = nil

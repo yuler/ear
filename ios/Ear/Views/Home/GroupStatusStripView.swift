@@ -6,6 +6,7 @@ struct GroupStatusStripView: View {
     let theme: EarTheme
     let copy: AppCopy
     let onTap: () -> Void
+    var onOpenRemote: (() -> Void)? = nil
 
     @State private var selectedPeerId: String?
 
@@ -17,42 +18,60 @@ struct GroupStatusStripView: View {
         let mobilePeers = engine.mobilePeers
 
         VStack(alignment: .leading, spacing: 8) {
-            Button(action: onTap) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(hasOnlinePeer ? Color.green : theme.amber)
-                        .frame(width: 8, height: 8)
+            HStack(spacing: 8) {
+                Button(action: onTap) {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(hasOnlinePeer ? Color.green : theme.amber)
+                            .frame(width: 8, height: 8)
 
-                    Text(group.groupName)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        Text(group.groupName)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
 
-                    if let routeKind {
-                        Text(copy.endpointKindBadge(routeKind))
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(theme.brand)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(theme.brandSoft, in: Capsule())
+                        if let routeKind {
+                            Text(copy.endpointKindBadge(routeKind))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(theme.brand)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(theme.brandSoft, in: Capsule())
+                        }
+
+                        Spacer(minLength: 4)
+
+                        Text(copy.groupOnlineCount(online: onlineCount, total: totalCount))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
                     }
-
-                    Spacer(minLength: 4)
-
-                    Text(copy.groupOnlineCount(online: onlineCount, total: totalCount))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .buttonStyle(.plain)
+
+                if let onOpenRemote, hasOnlinePeer || engine.remoteController.isConnected {
+                    Button(action: onOpenRemote) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "antenna.radiowaves.left.and.right")
+                                .font(.caption.weight(.semibold))
+                            Text(copy.remoteControlAction)
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(theme.brand)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 9)
+                        .background(theme.brandSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .buttonStyle(.plain)
 
             if !mobilePeers.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {

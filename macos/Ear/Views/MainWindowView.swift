@@ -33,6 +33,7 @@ struct MainWindowView: View {
     @State private var selectedVideoIds: Set<String> = []
     @State private var openedEntry: LibraryEntry?
     @State private var openedStartSec: Double?
+    @State private var pendingRemoteCommand: RemoteControlCommand?
 
     // Anchored ClipboardCardPopover state
     @State private var previewVideoId: String?
@@ -72,6 +73,7 @@ struct MainWindowView: View {
                     heroNamespace: heroNamespace,
                     initialPositionSec: openedStartSec,
                     mirrorService: mirrorService,
+                    pendingRemoteCommand: $pendingRemoteCommand,
                     onBack: {
                         withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.26)) {
                             openedEntry = nil
@@ -149,15 +151,9 @@ struct MainWindowView: View {
                                     onSelectDiscoverItem: { item in
                                         openURLPreview(url: item.youtubeURL, videoId: item.videoId, source: .discover)
                                     },
-                                    onBrowseDiscover: {
-                                        currentPage = .discover
-                                    },
-                                    onFocusOmnibar: {
-                                        isOmnibarFocused = true
-                                    },
-                                    onClearSearch: {
-                                        omnibarText = ""
-                                    }
+                                    onBrowseDiscover: { currentPage = .discover },
+                                    onFocusOmnibar: { isOmnibarFocused = true },
+                                    onClearSearch: { omnibarText = "" }
                                 )
 
                             case .discover:
@@ -166,16 +162,12 @@ struct MainWindowView: View {
                                     libraryStore: libraryStore,
                                     downloadManager: downloadManager,
                                     searchText: activeSearchQuery,
-                                    onBackToLibrary: {
-                                        currentPage = .library
-                                    },
+                                    onBackToLibrary: { currentPage = .library },
                                     onSelectItem: { item in
                                         openURLPreview(url: item.youtubeURL, videoId: item.videoId, source: .discover)
                                     },
                                     onOpenEntry: { openPlayer($0) },
-                                    onClearSearch: {
-                                        omnibarText = ""
-                                    }
+                                    onClearSearch: { omnibarText = "" }
                                 )
                             }
                         }
@@ -213,7 +205,6 @@ struct MainWindowView: View {
                 .background(theme.ground)
             }
 
-            // In-window centered Settings split modal (680x500); backdrop lives in `ShellBannersView.swift`.
             if showSettingsModal {
                 SettingsModalBackdrop(
                     settings: settings,
@@ -226,13 +217,8 @@ struct MainWindowView: View {
                 )
                 .zIndex(30)
             }
-            // Dev corner ribbon (`desktop/ui/DevRibbon.tsx`)
-            DevRibbonView()
-                .zIndex(40)
-
-            // Bottom-centered Toast host (`desktop/ui/Toast.tsx`)
-            ToastHostView(toastCenter: ToastCenter.shared)
-                .zIndex(50)
+            DevRibbonView().zIndex(40)
+            ToastHostView(toastCenter: ToastCenter.shared).zIndex(50)
         }
         .animation(.easeInOut(duration: 0.16), value: showSettingsModal)
         .onKeyPress { press in
@@ -270,6 +256,12 @@ struct MainWindowView: View {
             }
             downloadManager.onBeforeMergeCompletion = { [mergeCoordinator] task in
                 mergeCoordinator.captureBeforeMerge(task: task)
+            }
+            mirrorService.onRemoteCommand = { cmd in
+                if cmd.action == .openVideo, let vid = cmd.videoId,
+                   let local = libraryStore.entry(for: vid), local.state == .ready {
+                    openPlayer(local, startAtSec: cmd.positionSec)
+                } else if openedEntry != nil { pendingRemoteCommand = cmd }
             }
             consumePendingImportURL()
             selectedQuality = settings.defaultQuality.rawValue

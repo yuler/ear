@@ -1,4 +1,4 @@
-// Integration and security regression tests live in ./tests.rs, ./group_tests.rs, and ./study_tests.rs.
+// Integration and security regression tests live in ./tests.rs, ./group_tests.rs, ./study_tests.rs, and ./remote_tests.rs.
 pub mod auth;
 pub mod catalog;
 pub mod catalog_ops;
@@ -7,15 +7,20 @@ pub mod group;
 pub mod http;
 pub mod http_io;
 pub mod http_v2;
+pub mod http_v2_ws;
 pub mod lan;
 pub mod port;
+pub mod remote;
 pub mod state;
 pub mod state_group;
 pub mod state_types;
 pub mod study;
 pub mod util;
+pub mod ws;
 #[cfg(test)]
 mod group_tests;
+#[cfg(test)]
+mod remote_tests;
 #[cfg(test)]
 mod study_tests;
 #[cfg(test)]
@@ -45,6 +50,8 @@ struct ControlCommand {
     device_id: Option<String>,
     url: Option<String>,
     now_playing: Option<NowPlayingPresence>,
+    command: Option<remote::RemoteControlCommand>,
+    state: Option<remote::RemotePlaybackState>,
 }
 
 struct ActiveConnectionGuard {
@@ -112,6 +119,13 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
     )?));
     let running = Arc::new(AtomicBool::new(true));
     let active_connections = Arc::new(AtomicUsize::new(0));
+    let remote_broker = Arc::new(remote::RemoteBroker::new(if emit_events {
+        Some(Arc::new(|event: serde_json::Value| {
+            emit_json(event);
+        }))
+    } else {
+        None
+    }));
 
     let emit_snapshot = Arc::new(move |snap: ServerSnapshot| {
         if emit_events {
@@ -178,6 +192,7 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
         let cat = Arc::clone(&catalog);
         let run_flag = Arc::clone(&running);
         let emit_cb = Arc::clone(&emit_snapshot);
+        let broker = Arc::clone(&remote_broker);
         thread::spawn(move || {
             let stdin = io::stdin();
             for line in stdin.lock().lines().map_while(Result::ok) {
@@ -208,6 +223,7 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
                                 guard.remove_device(id);
                                 guard.snapshot(count)
                             };
+                            broker.clear_state(id);
                             emit_cb(snap);
                         }
                     }
@@ -250,6 +266,58 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
                         };
                         emit_cb(snap);
                     }
+                    "send_remote_command" => {
+                        if let Some(mut remote_cmd) = cmd.command {
+                            let (server_id, server_name) = {
+                                let guard = st.lock().unwrap();
+                                (guard.server_id.clone(), guard.server_name.clone())
+                            };
+                            if remote_cmd.from_device_id.trim().is_empty() {
+                                remote_cmd.from_device_id = server_id.clone();
+                            }
+                            if remote_cmd.from_device_name.trim().is_empty() {
+                                remote_cmd.from_device_name = server_name;
+                            }
+                            if remote_cmd.sent_at == 0 {
+                                remote_cmd.sent_at = state::now_secs();
+                            }
+                            let _ = broker.route_command(remote_cmd, &server_id);
+                        }
+                    }
+                    "publish_remote_state" => {
+                        let count = cat.scan().len();
+                        let (snap, updated_state, clear_id) = {
+                            let mut guard = st.lock().unwrap();
+                            let server_id = guard.server_id.clone();
+                            let server_name = guard.server_name.clone();
+                            let role = guard.role;
+                            if let Some(mut playback) = cmd.state {
+                                playback.device_id = server_id.clone();
+                                if playback.device_name.trim().is_empty() {
+                                    playback.device_name = server_name;
+                                }
+                                playback.role = role;
+                                if playback.updated_at == 0 {
+                                    playback.updated_at = state::now_secs();
+                                }
+                                if let Some(presence) = playback.to_now_playing_presence() {
+                                    guard.set_now_playing(presence);
+                                } else {
+                                    guard.clear_now_playing(&server_id);
+                                }
+                                (guard.snapshot(count), Some(playback), None)
+                            } else {
+                                guard.clear_now_playing(&server_id);
+                                (guard.snapshot(count), None, Some(server_id))
+                            }
+                        };
+                        if let Some(playback) = updated_state {
+                            broker.update_state(playback);
+                        } else if let Some(id) = clear_id {
+                            broker.clear_state(&id);
+                        }
+                        emit_cb(snap);
+                    }
                     "status" => {
                         let count = cat.scan().len();
                         let snap = st.lock().unwrap().snapshot(count);
@@ -283,12 +351,20 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
                 let st = Arc::clone(&mirror_state);
                 let cat = Arc::clone(&catalog);
                 let study = Arc::clone(&study_store);
+                let broker = Arc::clone(&remote_broker);
                 let emit_cb = Arc::clone(&emit_snapshot);
                 let spawned = thread::Builder::new()
                     .name("ear-serve-conn".to_string())
                     .spawn(move || {
                         let _guard = conn_guard;
-                        http::handle_connection_with_study(stream, st, cat, study, emit_cb.as_ref());
+                        http::handle_connection_full(
+                            stream,
+                            st,
+                            cat,
+                            study,
+                            broker,
+                            emit_cb.as_ref(),
+                        );
                     });
                 if spawned.is_err() {
                     // conn_guard was moved into closure and dropped on failure.

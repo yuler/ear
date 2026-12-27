@@ -1,5 +1,6 @@
 // Casting (DLNA + AirPlay) helpers: PlayerController+Casting.swift
 // Unified study state & presence sync helpers: PlayerController+StudySync.swift
+// Real-time remote playback control helpers: PlayerController+RemoteControl.swift
 import AVFoundation
 import Foundation
 import Observation
@@ -44,6 +45,7 @@ public final class PlayerController {
     public var syncedFromDeviceBanner: String?
 
     @ObservationIgnored public var onReportNowPlaying: ((NowPlayingPresence?) -> Void)?
+    @ObservationIgnored public var onPublishRemoteState: ((RemotePlaybackState?) -> Void)?
     @ObservationIgnored public var localDeviceIdentity: (() -> (id: String, name: String, role: DeviceRole))?
     @ObservationIgnored let injectedStudyStore: StudyStore?
     @ObservationIgnored var activeStudyStore: StudyStore?
@@ -137,6 +139,7 @@ public final class PlayerController {
             self.currentTimeSec = resumeSec
             self.activeIndex = CaptionPlayback.findSentenceIndexAtTime(sentences, currentTimeSec: resumeSec)
         }
+        publishRemoteStateNow()
 
         guard let mediaURL else { return }
 
@@ -171,6 +174,7 @@ public final class PlayerController {
     public func teardown() {
         persistStudyProgressNow()
         reportNowPlayingNow(playing: false)
+        publishRemoteStateNow(clearing: true)
         syncedFromDeviceBanner = nil
         lastProgressSavedAt = nil
         lastPresenceSentAt = nil
@@ -297,6 +301,7 @@ public final class PlayerController {
         if isPlaying {
             player.rate = Float(newRate.rawValue)
         }
+        publishRemoteStateNow()
     }
 
     public func stepRate(by delta: Int) {
@@ -390,6 +395,7 @@ public final class PlayerController {
             sentencePause = false
         }
         clipEndMs = (sentencePause || loopSentence) ? currentSentence?.endMs : nil
+        publishRemoteStateNow()
     }
 
     public func toggleMaskAll() {

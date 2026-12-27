@@ -144,6 +144,16 @@ export interface ShellMessages {
   handoffContinueHere: string;
   handoffNotInLibrary: string;
   resumedFromDevice: (device: string, time: string) => string;
+
+  // Remote playback control
+  remoteControl: string;
+  remotePrevSentence: string;
+  remoteNextSentence: string;
+  remotePlayPause: string;
+  remoteABLoop: string;
+  remotePushCurrentVideo: string;
+  remoteIdle: string;
+  remotePushedToast: (device: string) => string;
 }
 
 const EN: ShellMessages = {
@@ -281,6 +291,15 @@ const EN: ShellMessages = {
   handoffContinueHere: "Continue here",
   handoffNotInLibrary: "Not downloaded on this device yet",
   resumedFromDevice: (device, time) => `Resumed from ${device} · ${time}`,
+
+  remoteControl: "Remote",
+  remotePrevSentence: "Previous sentence",
+  remoteNextSentence: "Next sentence",
+  remotePlayPause: "Play / Pause",
+  remoteABLoop: "A-B Loop",
+  remotePushCurrentVideo: "Push current video",
+  remoteIdle: "No active video",
+  remotePushedToast: (device) => `Pushed video to ${device}`,
 };
 
 const ZH: ShellMessages = {
@@ -418,6 +437,15 @@ const ZH: ShellMessages = {
   handoffContinueHere: "在此继续",
   handoffNotInLibrary: "本机尚未下载此视频",
   resumedFromDevice: (device, time) => `已从 ${device} 同步进度 · ${time}`,
+
+  remoteControl: "遥控",
+  remotePrevSentence: "上一句",
+  remoteNextSentence: "下一句",
+  remotePlayPause: "播放 / 暂停",
+  remoteABLoop: "单句循环",
+  remotePushCurrentVideo: "推送当前视频",
+  remoteIdle: "当前无播放视频",
+  remotePushedToast: (device) => `已推送视频到 ${device}`,
 };
 
 export const SHELL_MESSAGES: Record<EarLocale, ShellMessages> = { en: EN, zh: ZH };

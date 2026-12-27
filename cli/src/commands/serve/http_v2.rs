@@ -1,4 +1,5 @@
 //! Group v2 HTTP endpoints with HMAC-SHA256 authentication, transitive trust, gossip sync, and video deletion.
+// Real-time WebSocket remote playback endpoint lives in ./http_v2_ws.rs.
 
 use crate::commands::serve::auth::SignedRequestHeaders;
 use crate::commands::serve::catalog::{now_secs, MediaCatalog};
@@ -392,7 +393,7 @@ pub(crate) fn handle_v2_study_get(
     }
 }
 
-fn require_group_auth(
+pub(crate) fn require_group_auth(
     stream: &mut TcpStream,
     req: &HttpRequest,
     state: &Arc<Mutex<MirrorState>>,

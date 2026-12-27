@@ -3,14 +3,43 @@ import SwiftUI
 /// Compact top banner shown when another paired device in the group is actively studying a video.
 struct HandoffBannerView: View {
     @Environment(\.colorScheme) private var colorScheme
-    let sessions: [NowPlayingPresence]
+    let mirrorService: MirrorService
     let hasLocalEntry: (String) -> Bool
     let onContinue: (NowPlayingPresence) -> Void
+    var currentVideo: (videoId: String, title: String, positionSec: Double?)? = nil
 
     @State private var dismissedKeys: Set<String> = []
+    @State private var showRemotePopover = false
+
+    private var sessions: [NowPlayingPresence] {
+        mirrorService.snapshot?.remoteActiveSessions ?? []
+    }
 
     private var visibleSession: NowPlayingPresence? {
-        sessions.first { !dismissedKeys.contains(Self.dismissKey(for: $0)) }
+        if let active = sessions.first(where: { !dismissedKeys.contains(Self.dismissKey(for: $0)) }) {
+            return active
+        }
+        if let peer = mirrorService.remotePeerStates.first(where: { state in
+            let vid = state.videoId ?? ""
+            return !vid.isEmpty && !dismissedKeys.contains("\(state.deviceId):\(vid)")
+        }) {
+            return NowPlayingPresence(
+                deviceId: peer.deviceId,
+                deviceName: peer.deviceName,
+                role: peer.role,
+                videoId: peer.videoId ?? "",
+                title: peer.title ?? "",
+                positionSec: peer.positionSec,
+                durationSec: peer.durationSec ?? 0,
+                isPlaying: peer.isPlaying,
+                updatedAt: peer.updatedAt
+            )
+        }
+        return nil
+    }
+
+    private var hasRemoteTargets: Bool {
+        !mirrorService.remotePeerStates.isEmpty || !sessions.isEmpty
     }
 
     private static func dismissKey(for session: NowPlayingPresence) -> String {
@@ -49,6 +78,37 @@ struct HandoffBannerView: View {
                     .foregroundStyle(theme.muted)
 
                 Spacer(minLength: 8)
+
+                if hasRemoteTargets {
+                    Button {
+                        showRemotePopover.toggle()
+                    } label: {
+                        HStack(spacing: 4) {
+                            EarIcon(.sliders, size: 11)
+                            Text(L("remote.control"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(showRemotePopover ? Color.white : theme.brand)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(showRemotePopover ? theme.brand : theme.surface)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(theme.brand.opacity(0.35), lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $showRemotePopover, arrowEdge: .bottom) {
+                        RemoteControlPopoverView(
+                            mirrorService: mirrorService,
+                            initialDeviceId: session.deviceId,
+                            currentVideo: currentVideo
+                        )
+                    }
+                }
 
                 Button {
                     onContinue(session)

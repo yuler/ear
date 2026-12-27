@@ -3,6 +3,29 @@ import process, { type ChildProcess } from "process";
 import { libraryRoot } from "../library/paths";
 import { earBinaryCandidates } from "../youtube/earClient";
 import { isNativeHost } from "../youtube/host";
+import {
+  buildRemoteCommand,
+  dispatchIncomingRemoteCommand,
+  lastIncomingRemoteCommand,
+  onIncomingRemoteCommand,
+  remotePlaybackStates,
+  setRemotePlaybackStates,
+  type RemoteAction,
+  type RemoteCommandParams,
+  type RemoteControlCommand,
+  type RemotePlaybackState,
+} from "./remote";
+
+export {
+  buildRemoteCommand,
+  lastIncomingRemoteCommand,
+  onIncomingRemoteCommand,
+  remotePlaybackStates,
+  type RemoteAction,
+  type RemoteCommandParams,
+  type RemoteControlCommand,
+  type RemotePlaybackState,
+};
 
 export type DeviceRole = "hub" | "mobile";
 
@@ -96,7 +119,9 @@ export interface MirrorServerSnapshot {
 export type ServeEvent =
   | { type: "ready"; state: MirrorServerSnapshot }
   | { type: "state"; state: MirrorServerSnapshot }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "remote_command"; command: RemoteControlCommand }
+  | { type: "remote_states"; states: RemotePlaybackState[] };
 
 export const mirrorRunning = signal(false);
 export const mirrorStarting = signal(false);
@@ -114,12 +139,24 @@ export function parseServeEventLine(line: string): ServeEvent | null {
       type?: string;
       state?: MirrorServerSnapshot;
       message?: string;
+      command?: RemoteControlCommand;
+      states?: RemotePlaybackState[];
     };
     if ((parsed.type === "ready" || parsed.type === "state") && parsed.state) {
       return { type: parsed.type, state: parsed.state };
     }
     if (parsed.type === "error" && typeof parsed.message === "string") {
       return { type: "error", message: parsed.message };
+    }
+    if (
+      parsed.type === "remote_command" &&
+      parsed.command &&
+      typeof parsed.command === "object"
+    ) {
+      return { type: "remote_command", command: parsed.command };
+    }
+    if (parsed.type === "remote_states" && Array.isArray(parsed.states)) {
+      return { type: "remote_states", states: parsed.states };
     }
   } catch {
     // ignore non-JSON log lines
@@ -193,6 +230,10 @@ export function startMirrorServer(): void {
       mirrorError.set(null);
     } else if (ev.type === "error") {
       mirrorError.set(ev.message);
+    } else if (ev.type === "remote_command") {
+      dispatchIncomingRemoteCommand(ev.command);
+    } else if (ev.type === "remote_states") {
+      setRemotePlaybackStates(ev.states);
     }
   });
 
@@ -209,6 +250,7 @@ export function startMirrorServer(): void {
     }
     mirrorStarting.set(false);
     mirrorRunning.set(false);
+    setRemotePlaybackStates([]);
     if (res.code && res.code !== 0 && !mirrorError()) {
       mirrorError.set(res.error || `ear serve exited with code ${res.code}`);
     }
@@ -255,4 +297,27 @@ export function setMirrorManualEndpoint(url: string): void {
 
 export function setMirrorNowPlaying(presence: NowPlayingPresence | null): void {
   sendControlCommand({ cmd: "set_now_playing", nowPlaying: presence });
+}
+
+export function sendRemoteCommand(
+  targetDeviceId: string,
+  action: RemoteAction,
+  params?: RemoteCommandParams,
+): RemoteControlCommand {
+  const snap = mirrorSnapshot();
+  const command = buildRemoteCommand({
+    fromDeviceId: snap?.serverId || "desktop-local",
+    fromDeviceName: snap?.serverName || "Desktop",
+    targetDeviceId,
+    action,
+    positionSec: params?.positionSec,
+    rate: params?.rate,
+    videoId: params?.videoId,
+  });
+  sendControlCommand({ cmd: "send_remote_command", command });
+  return command;
+}
+
+export function publishRemotePlaybackState(state: RemotePlaybackState | null): void {
+  sendControlCommand({ cmd: "publish_remote_state", state });
 }

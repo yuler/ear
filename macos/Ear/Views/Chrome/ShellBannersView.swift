@@ -141,7 +141,7 @@ struct ShellDiagnosticBanners: View {
             }
 
             HandoffBannerView(
-                sessions: mirrorService.snapshot?.remoteActiveSessions ?? [],
+                mirrorService: mirrorService,
                 hasLocalEntry: { libraryStore.containsReady(videoId: $0) },
                 onContinue: { session in
                     if let local = libraryStore.entry(for: session.videoId), local.state == .ready {

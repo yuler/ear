@@ -7,6 +7,8 @@ use crate::commands::serve::http_io::{
     read_request, serve_video_asset, write_json, HttpReadError, HttpRequest,
 };
 use crate::commands::serve::http_v2;
+use crate::commands::serve::http_v2_ws;
+use crate::commands::serve::remote::RemoteBroker;
 use crate::commands::serve::state::{DeviceInventoryItem, MirrorState, PairError, ServerSnapshot};
 use crate::commands::serve::study::StudyStore;
 use serde::Deserialize;
@@ -54,10 +56,28 @@ pub fn handle_connection(
 }
 
 pub fn handle_connection_with_study(
+    stream: TcpStream,
+    state: Arc<Mutex<MirrorState>>,
+    catalog: Arc<MediaCatalog>,
+    study_store: Arc<StudyStore>,
+    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
+) {
+    handle_connection_full(
+        stream,
+        state,
+        catalog,
+        study_store,
+        Arc::new(RemoteBroker::noop()),
+        on_change,
+    );
+}
+
+pub fn handle_connection_full(
     mut stream: TcpStream,
     state: Arc<Mutex<MirrorState>>,
     catalog: Arc<MediaCatalog>,
     study_store: Arc<StudyStore>,
+    remote_broker: Arc<RemoteBroker>,
     on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
 ) {
     let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
@@ -118,6 +138,17 @@ pub fn handle_connection_with_study(
     match (req.method.as_str(), clean_path) {
         // ---- Group v2 API ----
         ("GET", "/v2/health") => http_v2::handle_v2_health(&mut stream, &state),
+        ("GET", "/v2/remote/ws") => {
+            http_v2_ws::handle_v2_remote_ws(
+                stream,
+                &req,
+                &state,
+                &catalog,
+                &remote_broker,
+                on_change,
+            );
+            return;
+        }
         ("POST", "/v2/group/join") => {
             http_v2::handle_v2_group_join(&mut stream, &req, &state, &catalog, on_change);
         }

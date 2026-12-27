@@ -10,6 +10,7 @@ struct LibraryHomeTopSectionView: View {
     let copy: AppCopy
     let onResume: (MirrorItemView, CGRect?) -> Void
     let onContinueHandoff: (NowPlayingPresence) -> Void
+    let onOpenRemote: (String?) -> Void
     let onTapSyncing: (MirrorItemView) -> Void
     let onOpenSettings: () -> Void
 
@@ -23,7 +24,8 @@ struct LibraryHomeTopSectionView: View {
                 group: group,
                 theme: theme,
                 copy: copy,
-                onTap: onOpenSettings
+                onTap: onOpenSettings,
+                onOpenRemote: { onOpenRemote(nil) }
             )
         }
 
@@ -33,7 +35,8 @@ struct LibraryHomeTopSectionView: View {
                 isVideoReadyLocally: { engine.isVideoReadyLocally($0) },
                 theme: theme,
                 copy: copy,
-                onContinue: onContinueHandoff
+                onContinue: onContinueHandoff,
+                onOpenRemote: { deviceId in onOpenRemote(deviceId) }
             )
         }
 
