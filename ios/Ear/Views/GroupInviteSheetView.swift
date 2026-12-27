@@ -59,7 +59,7 @@ struct GroupInviteSheetView: View {
                 }
                 .padding(20)
             }
-            .background(theme.bg.ignoresSafeArea())
+            .background(theme.groupedGround.ignoresSafeArea())
             .navigationTitle(copy.groupInviteTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

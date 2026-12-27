@@ -408,10 +408,15 @@ extension GroupPeerHTTPServer {
 
     // MARK: - Helpers
 
+    private enum SignedRequestVerification {
+        case success(GroupPeerSignedHeaders)
+        case failure(GroupPeerHTTPResponse)
+    }
+
     private func verifySignedRequest(
         _ request: GroupPeerHTTPRequest,
         now: Int64
-    ) -> Result<GroupPeerSignedHeaders, GroupPeerHTTPResponse> {
+    ) -> SignedRequestVerification {
         guard let identity = dataSource?.currentGroupIdentity,
               let secret = dataSource?.currentGroupSecret,
               !secret.isEmpty else {

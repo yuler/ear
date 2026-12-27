@@ -153,7 +153,7 @@ public final class GroupPeerHTTPServer {
     public private(set) var isRunning: Bool = false
     public private(set) var boundPort: Int?
     public private(set) var lanHost: String?
-    public private(set) var inviteSession: GroupPeerInviteSession?
+    public internal(set) var inviteSession: GroupPeerInviteSession?
 
     public var currentEndpoint: DeviceEndpoint? {
         guard isRunning, let host = lanHost, let port = boundPort, port > 0 else {
