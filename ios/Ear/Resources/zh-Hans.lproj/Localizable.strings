@@ -238,3 +238,9 @@
 "delete_from_group" = "从设备组删除";
 "delete_from_group_alert_title" = "从设备组永久删除？";
 "delete_from_group_alert_message" = "将从这台 iPhone 以及组内在线主机永久删除「%@」，此操作无法撤销。";
+"handoff_playing_on" = "正在 %@ 上播放";
+"handoff_paused_on" = "已在 %@ 上暂停";
+"handoff_continue" = "接续播放";
+"handoff_stream_badge" = "边播边下";
+"synced_from_notice" = "已从 %@ 同步进度 (%@)";
+"handoff_streaming_notice" = "正从 %@ 流式播放 · 后台缓存中";

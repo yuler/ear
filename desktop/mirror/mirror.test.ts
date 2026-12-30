@@ -1,6 +1,10 @@
 import { expect, test } from "nsh/test";
 import { encodeQr } from "./qr";
 import { formatEndpointUrl, parseServeEventLine } from "./service";
+import {
+  formatPlaybackTimestamp,
+  remoteActiveSessions,
+} from "../views/HandoffBanner";
 
 test("encodeQr produces valid QR matrix with finder patterns for ear://pair URLs", () => {
   const url = "ear://pair?transport=lan&host=192.168.1.42&port=7890&code=4821&name=Home%20Mac";
@@ -119,4 +123,68 @@ test("parseServeEventLine parses v2 Group snapshot with endpoints, roles, and re
   const qr = encodeQr(v2Url);
   expect(qr.size).toBe(17 + qr.version * 4);
   expect(qr.modules.length).toBe(qr.size * qr.size);
+});
+
+test("parseServeEventLine decodes activeSessions and remoteActiveSessions filters out local hub", () => {
+  const line = JSON.stringify({
+    v: 2,
+    type: "state",
+    state: {
+      serverId: "hub-1",
+      serverName: "Home Mac",
+      shortName: "Home",
+      host: "192.168.1.10",
+      port: 32783,
+      code: "1234",
+      codeExpiresAt: 1700000300,
+      pairUrl: "ear://group/join?v=2&gid=grp_1",
+      libraryCount: 5,
+      devices: [],
+      activeSessions: [
+        {
+          deviceId: "hub-1",
+          deviceName: "Home Mac",
+          role: "hub",
+          videoId: "vid-local",
+          title: "Local Video",
+          positionSec: 12,
+          durationSec: 100,
+          isPlaying: true,
+          updatedAt: 1735240010,
+        },
+        {
+          deviceId: "ios-2",
+          deviceName: "Yule's iPad",
+          role: "mobile",
+          videoId: "vid-paused",
+          title: "Paused Video",
+          positionSec: 65,
+          durationSec: 300,
+          isPlaying: false,
+          updatedAt: 1735240020,
+        },
+        {
+          deviceId: "ios-1",
+          deviceName: "Yule's iPhone",
+          role: "mobile",
+          videoId: "vid-playing",
+          title: "Playing Video",
+          positionSec: 222.5,
+          durationSec: 600,
+          isPlaying: true,
+          updatedAt: 1735240000,
+        },
+      ],
+    },
+  });
+
+  const ev = parseServeEventLine(line);
+  expect(ev?.type).toBe("state");
+  if (ev?.type === "state") {
+    expect(ev.state.activeSessions?.length).toBe(3);
+    const remote = remoteActiveSessions(ev.state);
+    expect(remote.map((s) => s.deviceId)).toEqual(["ios-1", "ios-2"]);
+    expect(formatPlaybackTimestamp(remote[0]!.positionSec)).toBe("3:42");
+    expect(formatPlaybackTimestamp(3665)).toBe("1:01:05");
+  }
 });

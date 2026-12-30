@@ -32,6 +32,7 @@ struct MainWindowView: View {
     @State private var selectionMode: Bool = false
     @State private var selectedVideoIds: Set<String> = []
     @State private var openedEntry: LibraryEntry?
+    @State private var openedStartSec: Double?
 
     // Anchored ClipboardCardPopover state
     @State private var previewVideoId: String?
@@ -69,9 +70,12 @@ struct MainWindowView: View {
                     paths: paths,
                     settings: settings,
                     heroNamespace: heroNamespace,
+                    initialPositionSec: openedStartSec,
+                    mirrorService: mirrorService,
                     onBack: {
                         withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.26)) {
                             openedEntry = nil
+                            openedStartSec = nil
                         }
                     }
                 )
@@ -110,14 +114,18 @@ struct MainWindowView: View {
                         }
                     )
 
-                    // Diagnostic banners live in `Views/Chrome/ShellBannersView.swift`.
                     ShellDiagnosticBanners(
                         diagnosticsService: diagnosticsService,
+                        mirrorService: mirrorService,
+                        libraryStore: libraryStore,
                         settings: settings,
                         ffmpegBannerDismissed: $ffmpegBannerDismissed,
                         onOpenSystemSettings: {
                             settingsTab = .system
                             showSettingsModal = true
+                        },
+                        onContinueHandoff: { entry, posSec in
+                            openPlayer(entry, startAtSec: posSec)
                         }
                     )
 
@@ -137,11 +145,7 @@ struct MainWindowView: View {
                                     heroNamespace: heroNamespace,
                                     selectionMode: $selectionMode,
                                     selectedVideoIds: $selectedVideoIds,
-                                    onOpenEntry: { entry in
-                                        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)) {
-                                            openedEntry = entry
-                                        }
-                                    },
+                                    onOpenEntry: { openPlayer($0) },
                                     onSelectDiscoverItem: { item in
                                         openURLPreview(url: item.youtubeURL, videoId: item.videoId, source: .discover)
                                     },
@@ -168,11 +172,7 @@ struct MainWindowView: View {
                                     onSelectItem: { item in
                                         openURLPreview(url: item.youtubeURL, videoId: item.videoId, source: .discover)
                                     },
-                                    onOpenEntry: { entry in
-                                        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)) {
-                                            openedEntry = entry
-                                        }
-                                    },
+                                    onOpenEntry: { openPlayer($0) },
                                     onClearSearch: {
                                         omnibarText = ""
                                     }
@@ -199,7 +199,7 @@ struct MainWindowView: View {
                                 onDownload: { startPreviewDownload(videoId: videoId, force: $0) },
                                 onOpenExisting: { entry in
                                     dismissPreview(clearOmnibar: true)
-                                    openedEntry = entry
+                                    openPlayer(entry)
                                 },
                                 onDismiss: {
                                     clipboardWatcher.dismissCurrent()
@@ -292,35 +292,19 @@ struct MainWindowView: View {
 
     private func handleWindowKeyPress(_ press: KeyPress) -> KeyPress.Result {
         switch resolveMainWindowKeyAction(
-            press,
-            showSettingsModal: showSettingsModal,
-            hasPreview: previewVideoId != nil,
-            selectionMode: selectionMode,
-            isOmnibarFocused: isOmnibarFocused,
-            hasOpenedEntry: openedEntry != nil,
-            currentPage: currentPage
+            press, showSettingsModal: showSettingsModal, hasPreview: previewVideoId != nil,
+            selectionMode: selectionMode, isOmnibarFocused: isOmnibarFocused,
+            hasOpenedEntry: openedEntry != nil, currentPage: currentPage
         ) {
-        case .closeSettings:
-            showSettingsModal = false
-            return .handled
-        case .dismissPreview:
-            clipboardWatcher.dismissCurrent()
-            dismissPreview(clearOmnibar: true)
-            return .handled
-        case .exitSelectionMode:
-            selectionMode = false
-            selectedVideoIds.removeAll()
-            return .handled
-        case .openShortcuts:
-            settingsTab = .shortcuts
-            showSettingsModal = true
-            return .handled
+        case .closeSettings: showSettingsModal = false; return .handled
+        case .dismissPreview: clipboardWatcher.dismissCurrent(); dismissPreview(clearOmnibar: true); return .handled
+        case .exitSelectionMode: selectionMode = false; selectedVideoIds.removeAll(); return .handled
+        case .openShortcuts: settingsTab = .shortcuts; showSettingsModal = true; return .handled
         case .toggleSelectionMode:
             selectionMode.toggle()
             if !selectionMode { selectedVideoIds.removeAll() }
             return .handled
-        case .ignored:
-            return .ignored
+        case .ignored: return .ignored
         }
     }
 
@@ -332,7 +316,7 @@ struct MainWindowView: View {
         if previewVideoId == videoId {
             if let existing = libraryStore.entry(for: videoId), existing.state == .ready {
                 dismissPreview(clearOmnibar: true)
-                openedEntry = existing
+                openPlayer(existing)
             } else {
                 startPreviewDownload(videoId: videoId, force: false)
             }
@@ -368,16 +352,15 @@ struct MainWindowView: View {
         }
     }
 
-    /// Handles `ear://` deep links, including ones delivered before this view appeared.
     private func consumePendingImportURL() {
         let target = pendingImportURL
         guard !target.isEmpty else { return }
         pendingImportURL = ""
+        openedEntry = nil
+        openedStartSec = nil
         if let videoId = YouTubeURLParser.extractVideoId(from: target) {
-            openedEntry = nil
             openURLPreview(url: target, videoId: videoId, source: .link)
         } else {
-            openedEntry = nil
             omnibarText = target
             isOmnibarFocused = true
         }
@@ -458,6 +441,13 @@ struct MainWindowView: View {
         previewRawURL = ""
         if clearOmnibar {
             omnibarText = ""
+        }
+    }
+
+    private func openPlayer(_ entry: LibraryEntry, startAtSec: Double? = nil) {
+        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)) {
+            openedStartSec = startAtSec
+            openedEntry = entry
         }
     }
 

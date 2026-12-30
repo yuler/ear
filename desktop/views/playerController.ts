@@ -1,7 +1,15 @@
 import { cleanup, effect, keymap, signal, untracked } from "nsh";
 import type { LibraryEntry } from "../library/types";
+import { mirrorSnapshot, setMirrorNowPlaying } from "../mirror/service";
 import { msToSeconds, type PlaybackRate } from "../player";
 import { setBlockerEnabled } from "../store";
+import {
+  emptyStudyState,
+  loadStudyState,
+  nowEpochSec,
+  saveStudyState,
+  withProgressUpdated,
+} from "../study/store";
 import { settings, updateSettings } from "../ui/settings";
 import type { CaptionCue, Sentence } from "../youtube/types";
 import {
@@ -18,12 +26,21 @@ import { fetchLessonCaptions } from "./videoDetailLoader";
 
 export type VideoNode = { seek(seconds: number): void };
 
+export type SyncedProgressNoticeData = {
+  deviceName: string;
+  positionSec: number;
+};
+
+const PROGRESS_SAVE_INTERVAL_MS = 5_000;
+const PRESENCE_INTERVAL_MS = 5_000;
+
 /**
  * Playback, sentence and mask state for the player page, plus its key bindings.
  * The view (VideoDetailView.tsx) only renders what this returns.
  */
 export function createPlayerController(opts: {
   entry: () => LibraryEntry;
+  initialPositionSec?: () => number | null;
   disabled?: () => boolean;
   onClose: () => void;
   onSeekBy?: (deltaSeconds: number) => void;
@@ -40,6 +57,7 @@ export function createPlayerController(opts: {
     entry().durationMs ? Math.round(entry().durationMs! / 1000) : 0,
   );
   const errorMsg = signal<string | null>(null);
+  const syncedProgressNotice = signal<SyncedProgressNoticeData | null>(null);
 
   const rawCues = signal<CaptionCue[]>([]);
   const sentences = signal<Sentence[]>([]);
@@ -70,6 +88,131 @@ export function createPlayerController(opts: {
     return list[clampSentenceIndex(activeIndex(), list.length)] ?? null;
   };
 
+  let pendingSeekSec: number | null = null;
+  let userInteracted = false;
+  let lastProgressSaveMs = 0;
+  let lastPresenceSentMs = 0;
+  let activeVideoId = "";
+
+  const localDeviceInfo = () => {
+    const snap = untracked(mirrorSnapshot);
+    return {
+      id: snap?.serverId || "desktop-local",
+      name: snap?.serverName || "Desktop",
+      role: snap?.role ?? ("hub" as const),
+    };
+  };
+
+  const persistProgress = (force: boolean, targetVideoId?: string) => {
+    const vid = targetVideoId ?? untracked(entry).videoId;
+    if (!vid) return;
+    const pos = untracked(currentTimeSec);
+    if (!force && pos <= 0) return;
+    if (pos <= 0) return;
+    const nowMs = Date.now();
+    if (!force && nowMs - lastProgressSaveMs < PROGRESS_SAVE_INTERVAL_MS) {
+      return;
+    }
+    lastProgressSaveMs = nowMs;
+    const dev = localDeviceInfo();
+    const next = withProgressUpdated(emptyStudyState(vid), {
+      positionSec: pos,
+      durationSec: untracked(durationSec),
+      sentenceIndex: untracked(activeIndex),
+      totalSentences: untracked(sentences).length,
+      deviceId: dev.id,
+      deviceName: dev.name,
+    });
+    void saveStudyState(next);
+  };
+
+  const reportNowPlaying = (playing: boolean, force = false) => {
+    if (!playing) {
+      lastPresenceSentMs = 0;
+      setMirrorNowPlaying(null);
+      return;
+    }
+    const nowMs = Date.now();
+    if (!force && nowMs - lastPresenceSentMs < PRESENCE_INTERVAL_MS) return;
+    lastPresenceSentMs = nowMs;
+    const cur = untracked(entry);
+    if (!cur.videoId) return;
+    const dev = localDeviceInfo();
+    setMirrorNowPlaying({
+      deviceId: dev.id,
+      deviceName: dev.name,
+      role: dev.role,
+      videoId: cur.videoId,
+      title: cur.title,
+      positionSec: untracked(currentTimeSec),
+      durationSec: untracked(durationSec),
+      isPlaying: true,
+      updatedAt: nowEpochSec(),
+    });
+  };
+
+  const applyPendingSeek = (sec: number) => {
+    pendingSeekSec = sec;
+    currentTimeSec.set(sec);
+    if (videoNode) {
+      videoNode.seek(sec);
+    }
+    const list = untracked(sentences);
+    if (list.length > 0) {
+      const idx = findSentenceIndexAtTime(list, sec);
+      if (idx >= 0) activeIndex.set(idx);
+    }
+  };
+
+  // Load saved study progress (or honor explicit Handoff position) when video changes.
+  let progressLoadSeq = 0;
+  cleanup(() => {
+    progressLoadSeq++;
+    if (activeVideoId) {
+      persistProgress(true, activeVideoId);
+    }
+    reportNowPlaying(false);
+  });
+
+  effect(() => {
+    const cur = entry();
+    if (cur.videoId === activeVideoId) return;
+    if (activeVideoId) {
+      persistProgress(true, activeVideoId);
+      reportNowPlaying(false);
+    }
+    activeVideoId = cur.videoId;
+    userInteracted = false;
+    pendingSeekSec = null;
+    lastProgressSaveMs = 0;
+    lastPresenceSentMs = 0;
+    syncedProgressNotice.set(null);
+
+    const explicitStart = untracked(() => opts.initialPositionSec?.() ?? null);
+    if (explicitStart != null && explicitStart > 0) {
+      applyPendingSeek(explicitStart);
+      return;
+    }
+
+    const seq = ++progressLoadSeq;
+    void loadStudyState(cur.videoId).then((loaded) => {
+      if (seq !== progressLoadSeq || userInteracted) return;
+      const prog = loaded.progress;
+      if (!prog || prog.positionSec <= 1) return;
+      const dur = untracked(durationSec);
+      const safePos = dur > 0 ? Math.min(prog.positionSec, Math.max(0, dur - 1)) : prog.positionSec;
+      if (safePos <= 1) return;
+      applyPendingSeek(safePos);
+      const localId = untracked(mirrorSnapshot)?.serverId ?? "";
+      if (prog.deviceId && prog.deviceId !== localId && prog.deviceId !== "desktop-local") {
+        syncedProgressNotice.set({
+          deviceName: prog.deviceName || prog.deviceId,
+          positionSec: safePos,
+        });
+      }
+    });
+  });
+
   // Load sentences when the caption source changes (ignores metadata-only updates like videoWidth/Height).
   let loadedCaptionKey: string | null = null;
   let captionLoadSeq = 0;
@@ -88,6 +231,11 @@ export function createPlayerController(opts: {
         if (seq !== captionLoadSeq) return;
         rawCues.set(data.cues);
         sentences.set(data.sentences);
+        const curSec = untracked(currentTimeSec);
+        if (curSec > 0 && data.sentences.length > 0) {
+          const idx = findSentenceIndexAtTime(data.sentences, curSec);
+          if (idx >= 0) activeIndex.set(idx);
+        }
       })
       .finally(() => {
         if (seq === captionLoadSeq) loadingSentences.set(false);
@@ -96,6 +244,19 @@ export function createPlayerController(opts: {
 
   const setVideoNode = (node: VideoNode | null) => {
     videoNode = node;
+    if (node && pendingSeekSec !== null && pendingSeekSec > 0) {
+      node.seek(pendingSeekSec);
+    }
+  };
+
+  const onMediaLoaded = () => {
+    if (pendingSeekSec !== null && pendingSeekSec > 0 && videoNode) {
+      videoNode.seek(pendingSeekSec);
+      pendingSeekSec = null;
+    }
+    if (!untracked(paused)) {
+      reportNowPlaying(true, true);
+    }
   };
 
   const togglePlay = () => {
@@ -105,6 +266,10 @@ export function createPlayerController(opts: {
     if (!next) {
       const cur = currentSentence();
       clipEndMs.set(sentencePause() && cur ? cur.endMs : null);
+      reportNowPlaying(true, true);
+    } else {
+      persistProgress(true);
+      reportNowPlaying(false);
     }
   };
 
@@ -116,11 +281,17 @@ export function createPlayerController(opts: {
   };
 
   const seek = (sec: number) => {
+    userInteracted = true;
+    pendingSeekSec = null;
+    syncedProgressNotice.set(null);
     currentTimeSec.set(sec);
     videoNode?.seek(sec);
     const idx = findSentenceIndexAtTime(sentences(), sec);
     if (idx >= 0) activeIndex.set(idx);
     clipEndMs.set(null);
+    if (!untracked(paused)) {
+      reportNowPlaying(true, true);
+    }
   };
 
   const seekBy = (deltaSeconds: number) => {
@@ -134,11 +305,14 @@ export function createPlayerController(opts: {
 
   const playSentence = (s: Sentence) => {
     if (!videoNode) return;
+    userInteracted = true;
+    pendingSeekSec = null;
     errorMsg.set(null);
     activeIndex.set(s.index);
     clipEndMs.set(s.endMs);
     videoNode.seek(msToSeconds(s.startMs));
     paused.set(false);
+    reportNowPlaying(true);
   };
 
   const repeatCurrent = () => {
@@ -219,7 +393,14 @@ export function createPlayerController(opts: {
       clipEndMs: clipEndMs(),
       activeIndex: activeIndex(),
     });
-    if (res.action === "pause") paused.set(true);
+    if (res.action === "pause") {
+      paused.set(true);
+      persistProgress(true);
+      reportNowPlaying(false);
+    } else if (!paused()) {
+      persistProgress(false);
+      reportNowPlaying(true);
+    }
     if (res.action === "advance") activeIndex.set(res.activeIndex);
     if (res.newClipEndMs !== undefined) clipEndMs.set(res.newClipEndMs);
   };
@@ -227,7 +408,11 @@ export function createPlayerController(opts: {
   const onEnd = () => {
     paused.set(true);
     clipEndMs.set(null);
+    persistProgress(true);
+    reportNowPlaying(false);
   };
+
+  const dismissSyncedProgressNotice = () => syncedProgressNotice.set(null);
 
   const guard = (fn: () => void) => () => {
     if (opts.disabled?.()) return;
@@ -266,6 +451,8 @@ export function createPlayerController(opts: {
     currentTimeSec,
     durationSec,
     errorMsg,
+    syncedProgressNotice,
+    dismissSyncedProgressNotice,
     rawCues,
     sentences,
     loadingSentences,
@@ -278,6 +465,7 @@ export function createPlayerController(opts: {
     showBilingual,
     hasSecondaryCaptions,
     setVideoNode,
+    onMediaLoaded,
     togglePlay,
     toggleMute,
     toggleSentencePause,

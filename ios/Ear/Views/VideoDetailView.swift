@@ -1,4 +1,5 @@
-// Dual-zone studio pane and keyboard shortcut triggers: ios/Ear/Views/Player/VideoDetailStudioPane.swift
+// Dual-zone studio pane: ios/Ear/Views/Player/VideoDetailStudioPane.swift
+// Synced notice pill & fullscreen/subtitle actions: ios/Ear/Views/Player/SyncedProgressNoticePill.swift
 import AVFoundation
 import SwiftUI
 import UIKit
@@ -25,30 +26,30 @@ struct VideoDetailView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    @State private var layoutOverride: PlayerLayoutMode?
+    @State var layoutOverride: PlayerLayoutMode?
     @State private var customVideoHeight: CGFloat?
     @State private var isEditingInlineNote = false
     /// Becomes true once the first expand settles and stays true for this overlay's lifetime, so a
     /// collapse fades the pane in place instead of unmounting it mid-animation.
     @State private var studioMounted = false
 
-    @State private var isFullscreen = false
-    @State private var fullscreenLockedByButton = false
-    @State private var infoPresented = false
-    @State private var rawSubsPresented = false
+    @State var isFullscreen = false
+    @State var fullscreenLockedByButton = false
+    @State var infoPresented = false
+    @State var rawSubsPresented = false
     @State private var castSheetPresented = false
-    @State private var noteSheetSentence: Sentence?
+    @State var noteSheetSentence: Sentence?
     @State private var stageControlsShown = true
     @State private var topInsetMemory = StableTopInsetMemory()
 
-    private var copy: AppCopy { AppCopy(engine.settings.language) }
+    var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: appColorScheme) }
-    private var showSubtitles: Bool { engine.settings.showSubtitles }
-    private var showVideoCaptions: Bool { engine.settings.showVideoCaptions }
-    private var showBilingual: Bool { engine.settings.showBilingualSubtitles }
+    var showSubtitles: Bool { engine.settings.showSubtitles }
+    var showVideoCaptions: Bool { engine.settings.showVideoCaptions }
+    var showBilingual: Bool { engine.settings.showBilingualSubtitles }
     private var item: MirrorItemView? { engine.library.first { $0.videoId == videoId } }
-    private var isPortraitVideo: Bool { PlayerLayoutMath.isPortraitMedia(item?.mediaAspect) }
-    private var isAudioOnly: Bool { item?.isAudioOnly ?? false }
+    var isPortraitVideo: Bool { PlayerLayoutMath.isPortraitMedia(item?.mediaAspect) }
+    var isAudioOnly: Bool { item?.isAudioOnly ?? false }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
     private var shortcutsDisabled: Bool {
         isEditingInlineNote || infoPresented || rawSubsPresented || castSheetPresented || noteSheetSentence != nil || isFullscreen
@@ -272,7 +273,24 @@ struct VideoDetailView: View {
                     }
                 }
                 .offset(x: morph.rect.minX, y: morph.rect.minY)
+
+                if let syncedNotice = session.syncedNotice, p <= 0.01 {
+                    SyncedProgressNoticeOverlay(
+                        notice: syncedNotice,
+                        fullWidth: fullW,
+                        topSafeArea: safeAreaInsets.top,
+                        cardOrigin: cardOrigin,
+                        brandColor: theme.brand,
+                        copy: copy,
+                        onTapDismiss: {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                session.dismissSyncedNotice()
+                            }
+                        }
+                    )
+                }
             }
+            .animation(.easeOut(duration: 0.22), value: session.syncedNotice?.id)
             .onChange(of: wantsLightStatusBar, initial: true) { _, wants in
                 if session.prefersLightStatusBar != wants {
                     session.prefersLightStatusBar = wants
@@ -378,101 +396,5 @@ struct VideoDetailView: View {
                 session.handleDetailDismissed(for: videoId)
             }
         }
-    }
-
-    private func toggleFullscreenByButton() {
-        if isFullscreen {
-            exitFullscreen(requestPortrait: true)
-        } else {
-            enterFullscreen(triggeredByRotation: false)
-        }
-    }
-
-    private func enterFullscreen(triggeredByRotation: Bool) {
-        guard !isFullscreen else { return }
-        fullscreenLockedByButton = !triggeredByRotation
-        withAnimation(.easeInOut(duration: 0.24)) {
-            isFullscreen = true
-        }
-        if !triggeredByRotation {
-            FullscreenDeviceController.requestOrientation(enteringFullscreen: true, isPortraitVideo: isPortraitVideo)
-        }
-    }
-
-    private func exitFullscreen(requestPortrait: Bool) {
-        guard isFullscreen else { return }
-        fullscreenLockedByButton = false
-        withAnimation(.easeInOut(duration: 0.24)) {
-            isFullscreen = false
-        }
-        if requestPortrait {
-            FullscreenDeviceController.requestOrientation(enteringFullscreen: false, isPortraitVideo: isPortraitVideo)
-        } else {
-            FullscreenDeviceController.releaseOrientationLock()
-        }
-    }
-
-    private func handlePhysicalOrientationChange() {
-        guard UIDevice.current.userInterfaceIdiom == .phone,
-              !isPortraitVideo,
-              !isAudioOnly,
-              session.mediaURL != nil,
-              !infoPresented,
-              !rawSubsPresented,
-              noteSheetSentence == nil else {
-            return
-        }
-
-        let orientation = UIDevice.current.orientation
-        if orientation.isLandscape {
-            if isFullscreen {
-                if fullscreenLockedByButton {
-                    fullscreenLockedByButton = false
-                    FullscreenDeviceController.releaseOrientationLock()
-                }
-            } else {
-                enterFullscreen(triggeredByRotation: true)
-            }
-        } else if orientation == .portrait {
-            if isFullscreen && !fullscreenLockedByButton {
-                exitFullscreen(requestPortrait: false)
-            }
-        }
-    }
-
-    private func toggleLayoutMode(current: PlayerLayoutMode, autoMode: PlayerLayoutMode) {
-        let next: PlayerLayoutMode = current == .side ? .stacked : .side
-        withAnimation(.easeInOut(duration: 0.24)) {
-            layoutOverride = (next == autoMode) ? nil : next
-        }
-    }
-
-    private func toggleSubtitles() {
-        let nextShow = !showSubtitles
-        withAnimation(.easeInOut(duration: 0.22)) {
-            engine.updateShowSubtitles(nextShow)
-        }
-        session.refreshPlaybackTime(showSubtitles: nextShow)
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
-
-    private func toggleVideoCaptions() {
-        withAnimation(.easeInOut(duration: 0.18)) {
-            engine.updateShowVideoCaptions(!showVideoCaptions)
-        }
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
-
-    private func toggleBilingual() {
-        guard session.hasSecondaryCaptions else { return }
-        withAnimation(.easeInOut(duration: 0.18)) {
-            engine.updateShowBilingualSubtitles(!showBilingual)
-        }
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
-
-    private func copySentence(_ sentence: Sentence) {
-        UIPasteboard.general.string = sentence.text
-        onToast(copy.toastCopied)
     }
 }

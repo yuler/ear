@@ -101,12 +101,15 @@ struct CliPromptBannerView: View {
     }
 }
 
-/// Combined FFmpeg + CLI diagnostic banner stack for `MainWindowView.swift`.
+/// Combined FFmpeg + CLI diagnostic + Handoff banner stack for `MainWindowView.swift`.
 struct ShellDiagnosticBanners: View {
     let diagnosticsService: CLIDiagnosticsService
+    let mirrorService: MirrorService
+    let libraryStore: LibraryStore
     let settings: AppSettings
     @Binding var ffmpegBannerDismissed: Bool
     let onOpenSystemSettings: () -> Void
+    let onContinueHandoff: (LibraryEntry, Double) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -136,6 +139,18 @@ struct ShellDiagnosticBanners: View {
                     onDismiss: { settings.cliPromptDismissed = true }
                 )
             }
+
+            HandoffBannerView(
+                sessions: mirrorService.snapshot?.remoteActiveSessions ?? [],
+                hasLocalEntry: { libraryStore.containsReady(videoId: $0) },
+                onContinue: { session in
+                    if let local = libraryStore.entry(for: session.videoId), local.state == .ready {
+                        onContinueHandoff(local, session.positionSec)
+                    } else {
+                        ToastCenter.shared.show(L("handoff.not_in_library"))
+                    }
+                }
+            )
         }
     }
 }

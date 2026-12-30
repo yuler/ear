@@ -8,6 +8,7 @@ pub const MAX_DEVICE_INVENTORY_ITEMS: usize = 2000;
 pub const MAX_MEMBER_ENDPOINTS: usize = 16;
 pub const MAX_GROUP_MEMBERS: usize = 128;
 pub const MAX_REVOCATIONS: usize = 1024;
+pub const NOW_PLAYING_TTL_SECS: u64 = 90;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -102,6 +103,36 @@ pub struct GroupJoinPayload {
     pub revocations: Vec<RevokedDevice>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NowPlayingPresence {
+    #[serde(default)]
+    pub device_id: String,
+    #[serde(default)]
+    pub device_name: String,
+    #[serde(default)]
+    pub role: DeviceRole,
+    pub video_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub position_sec: f64,
+    #[serde(default)]
+    pub duration_sec: Option<f64>,
+    #[serde(default)]
+    pub is_playing: bool,
+    #[serde(default)]
+    pub updated_at: u64,
+}
+
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    T: Default + Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::deserialize(deserializer)?.unwrap_or_default())
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupSyncRequest {
@@ -123,6 +154,10 @@ pub struct GroupSyncRequest {
     pub members: Option<Vec<GroupMember>>,
     #[serde(default)]
     pub revocations: Option<Vec<RevokedDevice>>,
+    #[serde(default)]
+    pub now_playing: Option<NowPlayingPresence>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub clear_now_playing: bool,
 }
 
 pub fn sanitize_inventory(items: Vec<DeviceInventoryItem>) -> Vec<DeviceInventoryItem> {

@@ -143,6 +143,16 @@ public struct DataPaths: Sendable, Equatable {
         dataDir.appendingPathComponent("mirror-captions", isDirectory: true)
     }
 
+    /// Unified study state root: `<dataDir>/study`.
+    public var studyRoot: URL {
+        dataDir.appendingPathComponent("study", isDirectory: true)
+    }
+
+    /// Per-video study state file: `<dataDir>/study/<videoId>.json`.
+    public func studyFile(videoId: String) -> URL {
+        studyRoot.appendingPathComponent("\(videoId).json", isDirectory: false)
+    }
+
     public func videoFile(videoId: String, ext: String = "mp4", downloadFolder: String? = nil) -> URL {
         mediaRoot(downloadFolder: downloadFolder).appendingPathComponent("\(videoId).\(ext)", isDirectory: false)
     }

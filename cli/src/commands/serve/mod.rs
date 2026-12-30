@@ -1,4 +1,4 @@
-// Integration and security regression tests live in ./tests.rs and ./group_tests.rs.
+// Integration and security regression tests live in ./tests.rs, ./group_tests.rs, and ./study_tests.rs.
 pub mod auth;
 pub mod catalog;
 pub mod catalog_ops;
@@ -12,19 +12,24 @@ pub mod port;
 pub mod state;
 pub mod state_group;
 pub mod state_types;
+pub mod study;
 pub mod util;
 #[cfg(test)]
 mod group_tests;
+#[cfg(test)]
+mod study_tests;
 #[cfg(test)]
 mod tests;
 
 use crate::cli::ServeArgs;
 use crate::emit::emit_json;
 use catalog::MediaCatalog;
+use group::NowPlayingPresence;
 use port::{bind_mirror_port, remembered_port};
 use serde::Deserialize;
 use serde_json::json;
 use state::{default_library_dir, detect_lan_ip, MirrorState, ServerSnapshot};
+use study::StudyStore;
 use std::io::{self, BufRead};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -39,6 +44,7 @@ struct ControlCommand {
     cmd: String,
     device_id: Option<String>,
     url: Option<String>,
+    now_playing: Option<NowPlayingPresence>,
 }
 
 struct ActiveConnectionGuard {
@@ -79,12 +85,15 @@ fn should_emit_json_events(as_json: bool, control_stdin: bool) -> bool {
 pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
     let emit_events = should_emit_json_events(as_json, opts.control_stdin);
     let library_dir = opts.library_dir.clone().unwrap_or_else(default_library_dir);
-    let state_file = opts.state_file.clone().unwrap_or_else(|| {
-        library_dir
-            .parent()
-            .unwrap_or(&library_dir)
-            .join("mirror-state.json")
-    });
+    let data_dir = library_dir
+        .parent()
+        .unwrap_or(&library_dir)
+        .to_path_buf();
+    let state_file = opts
+        .state_file
+        .clone()
+        .unwrap_or_else(|| data_dir.join("mirror-state.json"));
+    let study_store = Arc::new(StudyStore::new(data_dir.join("study")));
 
     let remembered = if opts.port.is_none() {
         remembered_port(&state_file)
@@ -148,11 +157,13 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
         thread::spawn(move || {
             while run_flag.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_secs(1));
-                let rotated = {
+                let changed = {
                     let mut guard = st.lock().unwrap();
-                    guard.ensure_fresh_code().unwrap_or(false)
+                    let rotated = guard.ensure_fresh_code().unwrap_or(false);
+                    let pruned = guard.prune_expired_now_playing();
+                    rotated || pruned
                 };
-                if rotated {
+                if changed {
                     let count = cat.scan().len();
                     let snap = st.lock().unwrap().snapshot(count);
                     emit_cb(snap);
@@ -220,6 +231,25 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
                         };
                         emit_cb(snap);
                     }
+                    "set_now_playing" => {
+                        let count = cat.scan().len();
+                        let snap = {
+                            let mut guard = st.lock().unwrap();
+                            if let Some(mut presence) = cmd.now_playing {
+                                presence.device_id = guard.server_id.clone();
+                                if presence.device_name.trim().is_empty() {
+                                    presence.device_name = guard.server_name.clone();
+                                }
+                                presence.role = guard.role;
+                                guard.set_now_playing(presence);
+                            } else {
+                                let server_id = guard.server_id.clone();
+                                guard.clear_now_playing(&server_id);
+                            }
+                            guard.snapshot(count)
+                        };
+                        emit_cb(snap);
+                    }
                     "status" => {
                         let count = cat.scan().len();
                         let snap = st.lock().unwrap().snapshot(count);
@@ -252,12 +282,13 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
                 };
                 let st = Arc::clone(&mirror_state);
                 let cat = Arc::clone(&catalog);
+                let study = Arc::clone(&study_store);
                 let emit_cb = Arc::clone(&emit_snapshot);
                 let spawned = thread::Builder::new()
                     .name("ear-serve-conn".to_string())
                     .spawn(move || {
                         let _guard = conn_guard;
-                        http::handle_connection(stream, st, cat, emit_cb.as_ref());
+                        http::handle_connection_with_study(stream, st, cat, study, emit_cb.as_ref());
                     });
                 if spawned.is_err() {
                     // conn_guard was moved into closure and dropped on failure.

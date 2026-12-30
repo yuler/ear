@@ -2,7 +2,8 @@ import Foundation
 import Observation
 import UIKit
 
-// Transfer scheduling: MirrorEngine+Transfer.swift. Storage: MirrorEngine+Storage.swift. Group v2: MirrorEngine+Group.swift.
+// Transfer scheduling: MirrorEngine+Transfer.swift. Storage: MirrorEngine+Storage.swift.
+// Group v2: MirrorEngine+Group.swift. Study Sync: MirrorEngine+StudySync.swift. Handoff: MirrorEngine+Handoff.swift.
 
 public enum MirrorNotice: Equatable, Sendable {
     case removedByPC(macName: String)
@@ -22,9 +23,10 @@ public final class MirrorEngine {
     public internal(set) var onlineMacIds: Set<String> = []
     public internal(set) var catalogs: [String: [RemoteCatalogItem]] = [:]
     public internal(set) var localItems: [String: LocalItemRecord] = [:]
-    public private(set) var studyProgress: [String: StudyProgressSummary] = [:]
+    public internal(set) var studyProgress: [String: StudyProgressSummary] = [:]
     public internal(set) var group: GroupIdentity?
     public internal(set) var activeEndpointByMacId: [String: DeviceEndpoint] = [:]
+    public internal(set) var remoteActiveSessions: [NowPlayingPresence] = []
     public internal(set) var activeVideoIds: Set<String> = []
     public internal(set) var priorityQueue: [String] = []
     public private(set) var pausedInBackground: Bool = false
@@ -46,6 +48,14 @@ public final class MirrorEngine {
     var posterTasks: [String: Task<Void, Never>] = [:]
     var finishedPosterAttempts: Set<String> = []
     var pendingDeleteFileRefs: [String: (localFileName: String?, captionsFileName: String?, secondaryCaptionsFileName: String?, thumbnailFileName: String?)] = [:]
+    var localNowPlaying: NowPlayingPresence?
+    var pendingClearNowPlaying: Bool = false
+    var dirtyStudyVideoIds: Set<String> = []
+    var lastStudySyncAt: Int64 = 0
+    var studySyncTask: Task<Void, Never>?
+    var studySyncInFlight: Bool = false
+    var presencePushTask: Task<Void, Never>?
+    var remoteActiveSessionsByHub: [String: [NowPlayingPresence]] = [:]
     private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
     private var isPolling = false
     @ObservationIgnored private var thumbnailURLCache: [String: URL] = [:]
@@ -144,6 +154,7 @@ public final class MirrorEngine {
 
         let migrated = await files.migrateLegacyFilesIfNeeded(localItems: data.localItems)
         localItems = migrated
+        await loadStudySyncStateOnHydrate()
         await backfillStudyProgressIfNeeded()
         await files.cleanupOrphanedPublicFiles(forRemovedItems: localItems)
         await reconcileExternalDeletions()
@@ -156,49 +167,6 @@ public final class MirrorEngine {
         persist()
         Task { [weak self] in
             await self?.backfillMissingPostersIfNeeded()
-        }
-    }
-
-    func backfillMissingPostersIfNeeded() async {
-        let readyItems = localItems.values.filter { $0.state == .ready }
-        for rec in readyItems {
-            if let thumb = rec.thumbnailFileName,
-               await files.thumbnailURL(videoId: rec.videoId, fileName: thumb) != nil {
-                continue
-            }
-            guard let localName = rec.localFileName,
-                  let mediaURL = await files.mediaURL(videoId: rec.videoId, fileName: localName) else {
-                continue
-            }
-            guard let jpeg = await posterFrameExtractor(mediaURL),
-                  let savedPath = try? await files.writeThumbnail(videoId: rec.videoId, title: rec.title, data: jpeg) else {
-                continue
-            }
-            guard var current = localItems[rec.videoId], current.state == .ready else { continue }
-            current.thumbnailFileName = savedPath
-            localItems[rec.videoId] = current
-            await files.saveLocalItem(current)
-            persist()
-        }
-    }
-
-    func backfillStudyProgressIfNeeded() async {
-        for (videoId, rec) in localItems where rec.state == .ready && studyProgress[videoId] == nil {
-            let state = await files.loadStudyState(videoId: videoId)
-            let durationSec: Double? = {
-                if let ms = rec.durationMs, ms > 0 { return Double(ms) / 1000.0 }
-                return nil
-            }()
-            let summary = StudyProgressSummary(
-                lastOpenedAt: state.lastOpenedAt,
-                lastPositionSec: state.lastPositionSec,
-                durationSec: durationSec,
-                lastSentenceIndex: state.lastSentenceIndex,
-                totalSentences: state.totalSentences
-            )
-            if summary.hasStarted {
-                studyProgress[videoId] = summary
-            }
         }
     }
 
@@ -322,7 +290,7 @@ public final class MirrorEngine {
         )
         studyProgress[videoId] = summary
         persist()
-        Task { await files.saveStudyState(videoId: videoId, state: state) }
+        recordStudyStateChange(state, for: videoId, durationSec: effectiveDuration)
     }
 
     @discardableResult
@@ -423,6 +391,9 @@ public final class MirrorEngine {
         let currentMacs = macs
         for mac in currentMacs {
             await pollMac(mac)
+        }
+        if isInGroup {
+            await syncStudyStatesWithGroup()
         }
         scheduleTransfers()
     }

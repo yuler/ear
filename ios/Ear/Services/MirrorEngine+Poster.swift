@@ -6,6 +6,29 @@ extension MirrorEngine {
         finishedPosterAttempts.remove(videoId)
     }
 
+    func backfillMissingPostersIfNeeded() async {
+        let readyItems = localItems.values.filter { $0.state == .ready }
+        for rec in readyItems {
+            if let thumb = rec.thumbnailFileName,
+               await files.thumbnailURL(videoId: rec.videoId, fileName: thumb) != nil {
+                continue
+            }
+            guard let localName = rec.localFileName,
+                  let mediaURL = await files.mediaURL(videoId: rec.videoId, fileName: localName) else {
+                continue
+            }
+            guard let jpeg = await posterFrameExtractor(mediaURL),
+                  let savedPath = try? await files.writeThumbnail(videoId: rec.videoId, title: rec.title, data: jpeg) else {
+                continue
+            }
+            guard var current = localItems[rec.videoId], current.state == .ready else { continue }
+            current.thumbnailFileName = savedPath
+            localItems[rec.videoId] = current
+            await files.saveLocalItem(current)
+            persist()
+        }
+    }
+
     func beginPosterAttempt(for item: MirrorItemView) {
         let videoId = item.videoId
         guard posterTasks[videoId] == nil, !finishedPosterAttempts.contains(videoId) else { return }

@@ -26,6 +26,11 @@ public protocol MirrorFileStoring: Sendable {
     func thumbnailURL(videoId: String, fileName: String) async -> URL?
     func loadStudyState(videoId: String) async -> VideoStudyState
     func saveStudyState(videoId: String, state: VideoStudyState) async
+    func loadSyncedStudyState(videoId: String) async -> SyncedStudyState?
+    func saveSyncedStudyState(_ state: SyncedStudyState) async
+    func loadAllSyncedStudyStates() async -> [SyncedStudyState]
+    func loadStudySyncMetadata() async -> StudySyncMetadata
+    func saveStudySyncMetadata(_ meta: StudySyncMetadata) async
     func removeVideoFiles(
         videoId: String,
         localFileName: String?,
@@ -395,7 +400,7 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
             return
         }
         if let entries = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
-            for entry in entries where entry.lastPathComponent != "study.json" {
+            for entry in entries where entry.lastPathComponent != "study.json" && entry.lastPathComponent != "study-crdt.json" {
                 try? fm.removeItem(at: entry)
             }
             let remaining = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []

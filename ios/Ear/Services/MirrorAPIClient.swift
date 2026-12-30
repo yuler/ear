@@ -1,6 +1,8 @@
 import Foundation
 
-// Group v2 signed API methods live in MirrorAPIClient+Group.swift; JSON validators live in MirrorAPIClient+Validation.swift.
+// Group v2 signed API methods live in MirrorAPIClient+Group.swift.
+// Study sync & streaming helpers live in MirrorAPIClient+StudySync.swift.
+// JSON validators live in MirrorAPIClient+Validation.swift.
 
 public enum MirrorAPIError: Error, Equatable, Sendable {
     case invalidCode(attemptsRemaining: Int?)
@@ -119,6 +121,23 @@ public protocol MirrorAPIClientProtocol: Sendable {
     func fetchGroupCaptions(mac: PairedMac, auth: GroupAuthContext, videoId: String) async throws -> Data?
     func fetchGroupSecondaryCaptions(mac: PairedMac, auth: GroupAuthContext, videoId: String) async throws -> Data?
     func fetchGroupPoster(mac: PairedMac, auth: GroupAuthContext, videoId: String) async throws -> Data?
+
+    // M2 Study Sync & Stream-then-Mirror API
+    func syncStudyStates(
+        to mac: PairedMac,
+        auth: GroupAuthContext,
+        request: StudySyncRequest
+    ) async throws -> StudySyncResponse
+    func fetchStudyState(
+        from mac: PairedMac,
+        auth: GroupAuthContext,
+        videoId: String
+    ) async throws -> SyncedStudyState?
+    func buildSignedStreamRequest(
+        for mac: PairedMac,
+        videoId: String,
+        auth: GroupAuthContext
+    ) -> (url: URL, headers: [String: String])?
 }
 
 public extension MirrorAPIClientProtocol {
@@ -139,77 +158,6 @@ public extension MirrorAPIClientProtocol {
         items: [DeviceInventoryItem]?
     ) async {
         await reportStatus(mac: mac, token: token, syncedCount: syncedCount, totalCount: totalCount, background: background)
-    }
-
-    func joinGroup(
-        endpoints: [DeviceEndpoint],
-        code: String,
-        deviceName: String,
-        deviceId: String?,
-        selfEndpoints: [DeviceEndpoint]
-    ) async throws -> (response: GroupJoinResponse, endpoint: DeviceEndpoint) {
-        throw MirrorAPIError.httpError(status: 501, detail: "Group API not implemented")
-    }
-
-    func syncGroup(
-        mac: PairedMac,
-        auth: GroupAuthContext,
-        request: GroupSyncRequest
-    ) async throws -> (response: GroupSyncResponse, endpoint: DeviceEndpoint) {
-        throw MirrorAPIError.httpError(status: 501, detail: "Group API not implemented")
-    }
-
-    func revokeGroupDevice(
-        mac: PairedMac,
-        auth: GroupAuthContext,
-        targetDeviceId: String
-    ) async throws -> GroupRevokeResponse {
-        throw MirrorAPIError.httpError(status: 501, detail: "Group API not implemented")
-    }
-
-    func fetchGroupLibrary(
-        mac: PairedMac,
-        auth: GroupAuthContext
-    ) async throws -> (response: GroupLibraryResponse, endpoint: DeviceEndpoint) {
-        throw MirrorAPIError.httpError(status: 501, detail: "Group API not implemented")
-    }
-
-    func deleteGroupVideo(
-        mac: PairedMac,
-        auth: GroupAuthContext,
-        videoId: String
-    ) async throws -> GroupDeleteVideoResponse {
-        throw MirrorAPIError.httpError(status: 501, detail: "Group API not implemented")
-    }
-
-    func fetchGroupMediaRange(
-        mac: PairedMac,
-        auth: GroupAuthContext,
-        videoId: String,
-        start: Int64,
-        end: Int64,
-        options: MediaRangeOptions
-    ) async throws -> Data {
-        try await fetchMediaRange(
-            mac: mac,
-            token: auth.groupSecret,
-            videoId: videoId,
-            start: start,
-            end: end,
-            options: options
-        )
-    }
-
-    func fetchGroupCaptions(mac: PairedMac, auth: GroupAuthContext, videoId: String) async throws -> Data? {
-        try await fetchCaptions(mac: mac, token: auth.groupSecret, videoId: videoId)
-    }
-
-    func fetchGroupSecondaryCaptions(mac: PairedMac, auth: GroupAuthContext, videoId: String) async throws -> Data? {
-        try await fetchSecondaryCaptions(mac: mac, token: auth.groupSecret, videoId: videoId)
-    }
-
-    func fetchGroupPoster(mac: PairedMac, auth: GroupAuthContext, videoId: String) async throws -> Data? {
-        try await fetchPoster(mac: mac, token: auth.groupSecret, videoId: videoId)
     }
 }
 

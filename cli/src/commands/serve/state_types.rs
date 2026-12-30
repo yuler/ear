@@ -1,6 +1,8 @@
 //! Persisted and public state data types for `MirrorState`.
 
-use crate::commands::serve::group::{DeviceInventoryItem, DeviceRole, GroupMember, RevokedDevice};
+use crate::commands::serve::group::{
+    DeviceInventoryItem, DeviceRole, GroupMember, NowPlayingPresence, RevokedDevice,
+};
 use crate::commands::serve::lan::DeviceEndpoint;
 use serde::{Deserialize, Serialize};
 
@@ -181,4 +183,5 @@ pub struct ServerSnapshot {
     pub library_count: usize,
     pub devices: Vec<PublicDevice>,
     pub revoked_device_ids: Vec<String>,
+    pub active_sessions: Vec<NowPlayingPresence>,
 }

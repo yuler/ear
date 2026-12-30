@@ -57,6 +57,18 @@ export interface MirrorDevice {
   endpoints?: DeviceEndpoint[];
 }
 
+export interface NowPlayingPresence {
+  deviceId: string;
+  deviceName: string;
+  role: DeviceRole;
+  videoId: string;
+  title: string;
+  positionSec: number;
+  durationSec?: number | null;
+  isPlaying: boolean;
+  updatedAt: number;
+}
+
 export interface MirrorServerSnapshot {
   serverId: string;
   serverName: string;
@@ -78,6 +90,7 @@ export interface MirrorServerSnapshot {
   endpoints?: DeviceEndpoint[];
   manualEndpoint?: string | null;
   revokedDeviceIds?: string[];
+  activeSessions?: NowPlayingPresence[];
 }
 
 export type ServeEvent =
@@ -238,4 +251,8 @@ export function resetMirrorGroupKey(): void {
 
 export function setMirrorManualEndpoint(url: string): void {
   sendControlCommand({ cmd: "set_manual_endpoint", url: url.trim() });
+}
+
+export function setMirrorNowPlaying(presence: NowPlayingPresence | null): void {
+  sendControlCommand({ cmd: "set_now_playing", nowPlaying: presence });
 }

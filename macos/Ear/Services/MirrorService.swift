@@ -163,6 +163,7 @@ public struct MirrorServerSnapshot: Codable, Equatable, Sendable {
     public let endpoints: [DeviceEndpoint]?
     public let manualEndpoint: String?
     public let revokedDeviceIds: [String]?
+    public let activeSessions: [NowPlayingPresence]?
 
     public init(
         serverId: String,
@@ -184,7 +185,8 @@ public struct MirrorServerSnapshot: Codable, Equatable, Sendable {
         role: DeviceRole? = nil,
         endpoints: [DeviceEndpoint]? = nil,
         manualEndpoint: String? = nil,
-        revokedDeviceIds: [String]? = nil
+        revokedDeviceIds: [String]? = nil,
+        activeSessions: [NowPlayingPresence]? = nil
     ) {
         self.serverId = serverId
         self.serverName = serverName
@@ -206,6 +208,7 @@ public struct MirrorServerSnapshot: Codable, Equatable, Sendable {
         self.endpoints = endpoints
         self.manualEndpoint = manualEndpoint
         self.revokedDeviceIds = revokedDeviceIds
+        self.activeSessions = activeSessions
     }
 
     public var lanAddress: String {
@@ -226,6 +229,15 @@ public struct MirrorServerSnapshot: Codable, Equatable, Sendable {
 
     public var onlineDeviceCount: Int {
         devices.filter(\.online).count
+    }
+
+    public var remoteActiveSessions: [NowPlayingPresence] {
+        (activeSessions ?? [])
+            .filter { $0.deviceId != serverId && !$0.videoId.isEmpty }
+            .sorted { lhs, rhs in
+                if lhs.isPlaying != rhs.isPlaying { return lhs.isPlaying }
+                return lhs.updatedAt > rhs.updatedAt
+            }
     }
 }
 
@@ -439,6 +451,41 @@ public final class MirrorService {
         ])
     }
 
+    public func reportNowPlaying(_ presence: NowPlayingPresence?) {
+        guard let line = Self.encodeSetNowPlayingCommand(presence) else { return }
+        writeControlLine(line)
+    }
+
+    /// Encodes the `set_now_playing` control-stdin JSON line (`nowPlaying` is explicit `null` when clearing).
+    public static func encodeSetNowPlayingCommand(_ presence: NowPlayingPresence?) -> String? {
+        struct Payload: Encodable {
+            let cmd = "set_now_playing"
+            let nowPlaying: NowPlayingPresence?
+
+            enum CodingKeys: String, CodingKey {
+                case cmd
+                case nowPlaying
+            }
+
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(cmd, forKey: .cmd)
+                if let nowPlaying {
+                    try container.encode(nowPlaying, forKey: .nowPlaying)
+                } else {
+                    try container.encodeNil(forKey: .nowPlaying)
+                }
+            }
+        }
+
+        let encoder = JSONEncoder()
+        guard let data = try? encoder.encode(Payload(nowPlaying: presence)),
+              let line = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return line
+    }
+
     private func handleEvent(_ event: MirrorServeEvent) {
         switch event {
         case .ready(let state), .state(let state):
@@ -466,15 +513,19 @@ public final class MirrorService {
         }
     }
 
-    private func sendControlCommand(_ payload: [String: String]) {
-        guard let handle = stdinHandle,
-              let data = try? JSONSerialization.data(withJSONObject: payload),
-              var line = String(data: data, encoding: .utf8) else {
+    private func sendControlCommand(_ payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let line = String(data: data, encoding: .utf8) else {
             return
         }
-        line.append("\n")
-        if let bytes = line.data(using: .utf8) {
-            try? handle.write(contentsOf: bytes)
+        writeControlLine(line)
+    }
+
+    private func writeControlLine(_ line: String) {
+        guard let handle = stdinHandle,
+              let bytes = (line + "\n").data(using: .utf8) else {
+            return
         }
+        try? handle.write(contentsOf: bytes)
     }
 }

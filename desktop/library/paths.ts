@@ -23,6 +23,16 @@ export function libraryRoot(): string {
   return join(resolveDataDir(), "library");
 }
 
+/** Unified study state root: `<resolvedDataDir>/study`. */
+export function studyRoot(): string {
+  return join(resolveDataDir(), "study");
+}
+
+/** Per-video study state file: `<resolvedDataDir>/study/<videoId>.json`. */
+export function studyFile(videoId: string): string {
+  return join(studyRoot(), `${videoId}.json`);
+}
+
 /** Per-video captions directory: `library/<videoId>/`. */
 export function entryDir(videoId: string): string {
   return join(libraryRoot(), videoId);

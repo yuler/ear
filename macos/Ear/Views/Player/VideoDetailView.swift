@@ -13,6 +13,8 @@ struct VideoDetailView: View {
     let paths: DataPaths
     let settings: AppSettings
     let heroNamespace: Namespace.ID
+    var initialPositionSec: Double? = nil
+    var mirrorService: MirrorService? = nil
     let onBack: () -> Void
 
     @State private var controller = PlayerController()
@@ -33,7 +35,15 @@ struct VideoDetailView: View {
     var body: some View {
         let theme = EarTheme(colorScheme: colorScheme)
 
-        GeometryReader { geo in
+        VStack(spacing: 0) {
+            if let syncedBanner = controller.syncedFromDeviceBanner {
+                SyncedProgressBannerView(
+                    message: syncedBanner,
+                    onDismiss: { controller.dismissSyncedFromDeviceBanner() }
+                )
+            }
+
+            GeometryReader { geo in
             let autoLayout = PlayerLayoutLogic.resolvedLayout(
                 override: nil,
                 previous: resolvedLayout,
@@ -88,6 +98,7 @@ struct VideoDetailView: View {
                 resolvedLayout = next
             }
         }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.ground)
         .focusable()
@@ -98,28 +109,52 @@ struct VideoDetailView: View {
         }
         .onAppear {
             blockerRect = settings.blockerRect(for: entry.videoId)
+            configureSyncCallbacks()
             controller.load(
                 entry: entry,
                 mediaURL: mediaURL,
                 posterURL: posterURL,
                 paths: paths,
-                settings: settings
+                settings: settings,
+                startAtSec: initialPositionSec
             )
             isPlayerFocused = true
         }
         .onChange(of: entry.videoId) { _, _ in
             layoutOverride = nil
             blockerRect = settings.blockerRect(for: entry.videoId)
+            configureSyncCallbacks()
             controller.load(
                 entry: entry,
                 mediaURL: mediaURL,
                 posterURL: posterURL,
                 paths: paths,
-                settings: settings
+                settings: settings,
+                startAtSec: initialPositionSec
             )
         }
         .onDisappear {
             controller.teardown()
+        }
+    }
+
+    private func configureSyncCallbacks() {
+        controller.localDeviceIdentity = { [mirrorService] in
+            if let snap = mirrorService?.snapshot {
+                return (
+                    id: snap.serverId,
+                    name: snap.serverName,
+                    role: snap.role ?? .hub
+                )
+            }
+            return (
+                id: "macos-local",
+                name: Host.current().localizedName ?? "Mac",
+                role: .hub
+            )
+        }
+        controller.onReportNowPlaying = { [mirrorService] presence in
+            mirrorService?.reportNowPlaying(presence)
         }
     }
 

@@ -39,6 +39,13 @@ final class AppCopyLocalizationTests: XCTestCase {
         XCTAssertEqual(en.groupRoleBadge(.hub), "Hub")
         XCTAssertEqual(zh.endpointKindBadge(.tailscale), "Tailscale")
         XCTAssertEqual(en.endpointKindBadge(.lan), "LAN")
+
+        XCTAssertEqual(zh.handoffContinue, "接续播放")
+        XCTAssertEqual(en.handoffContinue, "Continue")
+        XCTAssertEqual(zh.handoffStreamBadge, "边播边下")
+        XCTAssertEqual(en.handoffStreamBadge, "Stream")
+        XCTAssertEqual(zh.syncedFromNotice(deviceName: "Mac", timeText: "03:42"), "已从 Mac 同步进度 (03:42)")
+        XCTAssertEqual(en.syncedFromNotice(deviceName: "Mac", timeText: "03:42"), "Synced from Mac (03:42)")
     }
 
     func testFormattedStringsInterpolate() {

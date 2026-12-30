@@ -9,7 +9,8 @@ pub use crate::commands::serve::catalog::{
 };
 pub use crate::commands::serve::group::{
     is_device_revoked, merge_members, merge_revocations, sanitize_inventory, DeviceInventoryItem,
-    DeviceRole, GroupJoinPayload, GroupMember, GroupSyncRequest, RevokedDevice,
+    DeviceRole, GroupJoinPayload, GroupMember, GroupSyncRequest, NowPlayingPresence,
+    RevokedDevice, NOW_PLAYING_TTL_SECS,
 };
 pub use crate::commands::serve::lan::{
     build_server_endpoints, detect_tailscale_ip, parse_manual_endpoint, DeviceEndpoint,
@@ -25,6 +26,7 @@ use crate::commands::serve::catalog::{default_computer_name, url_encode};
 use crate::commands::serve::crypto::{
     constant_time_eq, generate_hex_secret, generate_pair_code, sha256_bytes,
 };
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
@@ -52,6 +54,7 @@ pub struct MirrorState {
     pub pair_locked: bool,
     pub devices: Vec<PairedDevice>,
     pub revocations: Vec<RevokedDevice>,
+    pub now_playing: HashMap<String, NowPlayingPresence>,
     pub nonce_cache: NonceCache,
 }
 
@@ -194,6 +197,7 @@ impl MirrorState {
             pair_locked: false,
             devices,
             revocations,
+            now_playing: HashMap::new(),
             nonce_cache: NonceCache::new(),
         };
         state.rotate_code_at(now_secs())?;
@@ -462,6 +466,7 @@ impl MirrorState {
             library_count,
             devices,
             revoked_device_ids,
+            active_sessions: self.active_sessions_at(now),
         }
     }
 

@@ -9,6 +9,7 @@ struct LibraryHomeTopSectionView: View {
     let theme: EarTheme
     let copy: AppCopy
     let onResume: (MirrorItemView, CGRect?) -> Void
+    let onContinueHandoff: (NowPlayingPresence) -> Void
     let onTapSyncing: (MirrorItemView) -> Void
     let onOpenSettings: () -> Void
 
@@ -23,6 +24,16 @@ struct LibraryHomeTopSectionView: View {
                 theme: theme,
                 copy: copy,
                 onTap: onOpenSettings
+            )
+        }
+
+        if !engine.remoteActiveSessions.isEmpty {
+            HandoffBannerView(
+                sessions: engine.remoteActiveSessions,
+                isVideoReadyLocally: { engine.isVideoReadyLocally($0) },
+                theme: theme,
+                copy: copy,
+                onContinue: onContinueHandoff
             )
         }
 

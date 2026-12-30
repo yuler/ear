@@ -137,6 +137,13 @@ export interface ShellMessages {
   noMissingSubtitles: string;
   backfillDoneToast: (ok: number) => string;
   backfillPartialToast: (ok: number, failed: number) => string;
+
+  // Study sync & handoff
+  handoffPlayingOn: (device: string) => string;
+  handoffPausedOn: (device: string) => string;
+  handoffContinueHere: string;
+  handoffNotInLibrary: string;
+  resumedFromDevice: (device: string, time: string) => string;
 }
 
 const EN: ShellMessages = {
@@ -268,6 +275,12 @@ const EN: ShellMessages = {
     ok === 1 ? "Subtitles updated" : `Updated subtitles for ${ok} videos`,
   backfillPartialToast: (ok, failed) =>
     `Updated ${ok}, failed ${failed}`,
+
+  handoffPlayingOn: (device) => `Playing on ${device}`,
+  handoffPausedOn: (device) => `Paused on ${device}`,
+  handoffContinueHere: "Continue here",
+  handoffNotInLibrary: "Not downloaded on this device yet",
+  resumedFromDevice: (device, time) => `Resumed from ${device} · ${time}`,
 };
 
 const ZH: ShellMessages = {
@@ -399,6 +412,12 @@ const ZH: ShellMessages = {
     ok === 1 ? "字幕已更新" : `已更新 ${ok} 个视频的字幕`,
   backfillPartialToast: (ok, failed) =>
     `已更新 ${ok} 个，${failed} 个失败`,
+
+  handoffPlayingOn: (device) => `正在 ${device} 上播放`,
+  handoffPausedOn: (device) => `在 ${device} 上暂停`,
+  handoffContinueHere: "在此继续",
+  handoffNotInLibrary: "本机尚未下载此视频",
+  resumedFromDevice: (device, time) => `已从 ${device} 同步进度 · ${time}`,
 };
 
 export const SHELL_MESSAGES: Record<EarLocale, ShellMessages> = { en: EN, zh: ZH };

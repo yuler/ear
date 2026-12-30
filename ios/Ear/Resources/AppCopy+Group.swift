@@ -50,4 +50,15 @@ extension AppCopy {
     public var deleteFromGroup: String { t("delete_from_group") }
     public var deleteFromGroupAlertTitle: String { t("delete_from_group_alert_title") }
     public func deleteFromGroupAlertMessage(_ title: String) -> String { f("delete_from_group_alert_message", title) }
+
+    public func handoffPlayingOn(_ deviceName: String) -> String { f("handoff_playing_on", deviceName) }
+    public func handoffPausedOn(_ deviceName: String) -> String { f("handoff_paused_on", deviceName) }
+    public var handoffContinue: String { t("handoff_continue") }
+    public var handoffStreamBadge: String { t("handoff_stream_badge") }
+    public func syncedFromNotice(deviceName: String, timeText: String) -> String {
+        f("synced_from_notice", deviceName, timeText)
+    }
+    public func handoffStreamingNotice(deviceName: String) -> String {
+        f("handoff_streaming_notice", deviceName)
+    }
 }

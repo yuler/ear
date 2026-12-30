@@ -8,6 +8,7 @@ use crate::commands::serve::http_io::{
 };
 use crate::commands::serve::http_v2;
 use crate::commands::serve::state::{DeviceInventoryItem, MirrorState, PairError, ServerSnapshot};
+use crate::commands::serve::study::StudyStore;
 use serde::Deserialize;
 use serde_json::json;
 use std::net::TcpStream;
@@ -33,9 +34,30 @@ struct DeviceStatusBody {
 }
 
 pub fn handle_connection(
+    stream: TcpStream,
+    state: Arc<Mutex<MirrorState>>,
+    catalog: Arc<MediaCatalog>,
+    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
+) {
+    let study_dir = catalog
+        .library_dir
+        .parent()
+        .unwrap_or(&catalog.library_dir)
+        .join("study");
+    handle_connection_with_study(
+        stream,
+        state,
+        catalog,
+        Arc::new(StudyStore::new(study_dir)),
+        on_change,
+    );
+}
+
+pub fn handle_connection_with_study(
     mut stream: TcpStream,
     state: Arc<Mutex<MirrorState>>,
     catalog: Arc<MediaCatalog>,
+    study_store: Arc<StudyStore>,
     on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
 ) {
     let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
@@ -107,6 +129,27 @@ pub fn handle_connection(
         }
         ("GET", "/v2/library") => {
             http_v2::handle_v2_library(&mut stream, &req, &state, &catalog, on_change);
+        }
+        ("POST", "/v2/study/sync") => {
+            http_v2::handle_v2_study_sync(
+                &mut stream,
+                &req,
+                &state,
+                &catalog,
+                &study_store,
+                on_change,
+            );
+        }
+        ("GET", p) if p.starts_with("/v2/study/") => {
+            http_v2::handle_v2_study_get(
+                &mut stream,
+                &req,
+                p,
+                &state,
+                &catalog,
+                &study_store,
+                on_change,
+            );
         }
         ("GET", p) if p.starts_with("/v2/videos/") => {
             http_v2::handle_v2_video_asset(&mut stream, &req, p, &state, &catalog, on_change);

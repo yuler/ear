@@ -13,25 +13,25 @@ struct LibraryView: View {
 
     @State private var settingsPresented = false
     @State private var pairSheetMode: PairSheetMode?
-    @State private var playerPresentation = PlayerPresentationCoordinator()
+    @State var playerPresentation = PlayerPresentationCoordinator()
     @State private var removedSheetPresented = false
-    @State private var toast: LibraryToastMessage?
-    @State private var toastTask: Task<Void, Never>?
-    @State private var pendingDeleteTasks: [String: Task<Void, Never>] = [:]
-    @State private var selectionMode = false
-    @State private var selectedIds: Set<String> = []
+    @State var toast: LibraryToastMessage?
+    @State var toastTask: Task<Void, Never>?
+    @State var pendingDeleteTasks: [String: Task<Void, Never>] = [:]
+    @State var selectionMode = false
+    @State var selectedIds: Set<String> = []
     @State private var batchDeleteConfirmPresented = false
     @State private var groupDeleteTarget: MirrorItemView?
     @State private var scrolledPastLibraryHeader = false
-    @State private var searchText = ""
-    @State private var isSearchPresented = false
+    @State var searchText = ""
+    @State var isSearchPresented = false
 
-    private var copy: AppCopy { AppCopy(engine.settings.language) }
+    var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: colorScheme) }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
     private var isUnpairedEmpty: Bool { engine.macs.isEmpty && !engine.isInGroup && activeItems.isEmpty }
     private var hasTopHomeContent: Bool {
-        engine.isInGroup || engine.continueLearningCandidate != nil || !syncingItems.isEmpty
+        engine.isInGroup || !engine.remoteActiveSessions.isEmpty || engine.continueLearningCandidate != nil || !syncingItems.isEmpty
     }
 
     private var activeNavigationTitle: String {
@@ -58,7 +58,7 @@ struct LibraryView: View {
         activeItems.filter { $0.status == .syncing || $0.status == .queued }
     }
 
-    private var libraryItems: [MirrorItemView] {
+    var libraryItems: [MirrorItemView] {
         activeItems.filter { $0.status == .ready || $0.status == .away }
     }
 
@@ -300,6 +300,7 @@ struct LibraryView: View {
                                     session: playerSession
                                 )
                             },
+                            onContinueHandoff: handleHandoff,
                             onTapSyncing: { handleTap($0, sourceFrame: nil) },
                             onOpenSettings: { settingsPresented = true }
                         )
@@ -362,116 +363,8 @@ struct LibraryView: View {
         handleTap(item, sourceFrame: sourceFrame)
     }
 
-    private func exitSelectionMode() {
+    func exitSelectionMode() {
         selectionMode = false
         selectedIds = []
-    }
-
-    private func handleTap(_ item: MirrorItemView, sourceFrame: CGRect? = nil) {
-        if item.status == .ready {
-            if isSearchPresented {
-                UIApplication.shared.sendAction(
-                    #selector(UIResponder.resignFirstResponder),
-                    to: nil,
-                    from: nil,
-                    for: nil
-                )
-            }
-            let fromMini = playerSession.videoId == item.videoId && playerSession.showMiniPlayer && !isSearchPresented
-            playerPresentation.present(
-                videoId: item.videoId,
-                fromMiniPlayer: fromMini,
-                sourceFrame: fromMini ? nil : sourceFrame,
-                preferSourceCardOnDismiss: isSearchPresented,
-                session: playerSession
-            )
-            return
-        }
-        engine.prioritize(videoId: item.videoId)
-        switch item.status {
-        case .syncing:
-            showToast(copy.toastSyncingTap(Int((item.progress * 100).rounded())))
-        case .away:
-            showToast(copy.toastAwayTap(item.sources.first?.shortName ?? item.fallbackSourceShortName ?? ""))
-        default:
-            showToast(copy.toastPrioritized(item.title))
-        }
-    }
-
-    private func handleDelete(_ item: MirrorItemView) {
-        if playerSession.videoId == item.videoId {
-            playerSession.close()
-        }
-        pendingDeleteTasks[item.videoId]?.cancel()
-        let previous = engine.deleteLocal(videoId: item.videoId)
-        let videoId = item.videoId
-        pendingDeleteTasks[videoId] = Task {
-            try? await Task.sleep(for: .seconds(4.2))
-            guard !Task.isCancelled else { return }
-            pendingDeleteTasks.removeValue(forKey: videoId)
-            await engine.commitDeleteFiles(videoId: videoId)
-        }
-        showToast(copy.toastDeleted(item.title), undo: {
-            pendingDeleteTasks[videoId]?.cancel()
-            pendingDeleteTasks.removeValue(forKey: videoId)
-            engine.restoreLocal(videoId: videoId, previous: previous)
-        })
-    }
-
-    private func commitBatchDelete() {
-        let targets = libraryItems.filter { selectedIds.contains($0.videoId) }
-        guard !targets.isEmpty else { return }
-
-        var previousById: [String: LocalItemRecord?] = [:]
-        for item in targets {
-            if playerSession.videoId == item.videoId {
-                playerSession.close()
-            }
-            pendingDeleteTasks[item.videoId]?.cancel()
-            previousById[item.videoId] = engine.deleteLocal(videoId: item.videoId)
-            let videoId = item.videoId
-            pendingDeleteTasks[videoId] = Task {
-                try? await Task.sleep(for: .seconds(4.2))
-                guard !Task.isCancelled else { return }
-                pendingDeleteTasks.removeValue(forKey: videoId)
-                await engine.commitDeleteFiles(videoId: videoId)
-            }
-        }
-
-        let count = targets.count
-        let ids = targets.map(\.videoId)
-        exitSelectionMode()
-        showToast(copy.toastDeletedBatch(count), undo: {
-            for videoId in ids {
-                pendingDeleteTasks[videoId]?.cancel()
-                pendingDeleteTasks.removeValue(forKey: videoId)
-                if let previous = previousById[videoId] {
-                    engine.restoreLocal(videoId: videoId, previous: previous)
-                }
-            }
-        })
-    }
-
-    private func commitGroupDelete(_ item: MirrorItemView) {
-        if playerSession.videoId == item.videoId {
-            playerSession.close()
-        }
-        pendingDeleteTasks[item.videoId]?.cancel()
-        pendingDeleteTasks.removeValue(forKey: item.videoId)
-        Task {
-            await engine.deleteVideoFromGroup(videoId: item.videoId)
-            showToast(copy.toastDeletedFromGroup(item.title))
-        }
-    }
-
-    private func showToast(_ text: String, undo: (() -> Void)? = nil) {
-        toastTask?.cancel()
-        let message = LibraryToastMessage(text: text, undo: undo)
-        toast = message
-        toastTask = Task {
-            try? await Task.sleep(for: .seconds(undo == nil ? 2.6 : 4.0))
-            guard !Task.isCancelled else { return }
-            if toast?.id == message.id { toast = nil }
-        }
     }
 }
