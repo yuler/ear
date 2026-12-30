@@ -337,6 +337,8 @@ extension MirrorEngine {
         priorityQueue.removeAll { $0 == videoId }
         pendingDeleteFileRefs.removeValue(forKey: videoId)
 
+        var attemptedHubs = 0
+        var failedHubs = 0
         if let auth = activeGroupAuth() {
             let hubsWithVideo = macs.filter { mac in
                 (catalogs[mac.id] ?? []).contains(where: { $0.videoId == videoId })
@@ -345,7 +347,19 @@ extension MirrorEngine {
                 ? macs.filter { onlineMacIds.contains($0.id) }
                 : hubsWithVideo
             for hub in targetHubs {
-                _ = try? await api.deleteGroupVideo(mac: hub, auth: auth, videoId: videoId)
+                attemptedHubs += 1
+                do {
+                    _ = try await api.deleteGroupVideo(mac: hub, auth: auth, videoId: videoId)
+                } catch MirrorAPIError.httpError(let status, _) where status == 404 {
+                    // Already absent on that hub.
+                } catch MirrorAPIError.revoked {
+                    failedHubs += 1
+                    handleSelfRevoked()
+                    continue
+                } catch {
+                    failedHubs += 1
+                    continue
+                }
                 if var list = catalogs[hub.id] {
                     list.removeAll { $0.videoId == videoId }
                     catalogs[hub.id] = list
@@ -353,7 +367,51 @@ extension MirrorEngine {
             }
         }
 
-        let existing = localItems.removeValue(forKey: videoId)
+        let existing = localItems[videoId]
+        // If any hub still holds the video (offline or delete failed), keep a .removed
+        // tombstone like local delete does, so the next catalog poll does not re-download it.
+        // An offline hub is not contacted, so it may still hold the video and re-advertise it later.
+        let hasOfflineHub = macs.contains { !onlineMacIds.contains($0.id) }
+        let remoteDeleteIncomplete = attemptedHubs == 0 || failedHubs > 0 || hasOfflineHub
+        if remoteDeleteIncomplete {
+            let before = existing ?? library.first(where: { $0.videoId == videoId }).map { item in
+                LocalItemRecord(
+                    videoId: item.videoId,
+                    state: .removed,
+                    title: item.title,
+                    thumbnailUrl: item.thumbnailUrl,
+                    url: item.url,
+                    site: item.site,
+                    durationMs: item.durationMs,
+                    videoWidth: item.videoWidth,
+                    videoHeight: item.videoHeight,
+                    quality: item.quality,
+                    subtitleLabel: item.subtitleLabel,
+                    subtitleIsAuto: item.subtitleIsAuto,
+                    sizeBytes: item.sizeBytes,
+                    contentSha256: item.contentSha256,
+                    downloadedBytes: 0,
+                    mediaExt: item.mediaExt,
+                    mimeType: item.mimeType,
+                    hasCaptions: item.hasCaptions,
+                    createdAt: item.createdAt,
+                    updatedAt: item.updatedAt
+                )
+            }
+            if var tombstone = before {
+                tombstone.state = .removed
+                tombstone.downloadedBytes = 0
+                tombstone.localFileName = nil
+                tombstone.captionsFileName = nil
+                tombstone.secondaryCaptionsFileName = nil
+                tombstone.thumbnailFileName = nil
+                localItems[videoId] = tombstone
+            } else {
+                localItems.removeValue(forKey: videoId)
+            }
+        } else {
+            localItems.removeValue(forKey: videoId)
+        }
         await files.removeVideoFiles(
             videoId: videoId,
             localFileName: existing?.localFileName,
