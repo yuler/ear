@@ -2,6 +2,28 @@ import SwiftUI
 import UIKit
 
 extension LibraryView {
+    func handleIncomingRemoteCommand(_ command: RemoteControlCommand) {
+        if command.action == .openVideo {
+            guard let videoId = command.videoId, !videoId.isEmpty else { return }
+            let existingTitle = engine.library.first(where: { $0.videoId == videoId })?.title ?? ""
+            let existingDuration = engine.localItems[videoId]?.durationMs.map { Double($0) / 1000.0 }
+            let session = NowPlayingPresence(
+                deviceId: command.fromDeviceId,
+                deviceName: command.fromDeviceName,
+                role: .hub,
+                videoId: videoId,
+                title: existingTitle,
+                positionSec: max(0, command.positionSec ?? 0),
+                durationSec: existingDuration,
+                isPlaying: true,
+                updatedAt: command.sentAt
+            )
+            handleHandoff(session)
+            return
+        }
+        playerSession.applyRemoteCommand(command)
+    }
+
     func handleHandoff(_ session: NowPlayingPresence) {
         if isSearchPresented {
             UIApplication.shared.sendAction(

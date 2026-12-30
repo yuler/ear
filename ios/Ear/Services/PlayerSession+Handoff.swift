@@ -234,6 +234,7 @@ extension PlayerSession {
             updatedAt: Int64(Date().timeIntervalSince1970)
         )
         engine.reportNowPlaying(presence)
+        publishRemotePlaybackState()
     }
 
     // MARK: - Study Actions

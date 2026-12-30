@@ -51,7 +51,11 @@ import {
   loadDiscover,
 } from "./views/discover/source";
 import type { DiscoverItem } from "./views/discover/types";
-import { mirrorSnapshot, startMirrorServer } from "./mirror/service";
+import {
+  mirrorSnapshot,
+  onIncomingRemoteCommand,
+  startMirrorServer,
+} from "./mirror/service";
 import { HandoffBanner } from "./views/HandoffBanner";
 import { LibraryView } from "./views/LibraryView";
 import { VideoDetailView } from "./views/VideoDetailView";
@@ -195,12 +199,17 @@ function App() {
     }
   });
 
-  // Probe dimensions once for legacy local videos missing videoWidth/videoHeight
-  // so Home cards show their orientation icon and detail transitions start in the right mode.
   let unmounted = false;
   cleanup(() => {
     unmounted = true;
   });
+  cleanup(
+    onIncomingRemoteCommand((cmd) => {
+      if (cmd.action !== "openVideo" || !cmd.videoId) return;
+      const local = findReadyEntry(cmd.videoId);
+      if (local) void openEntry(local, null, cmd.positionSec ?? null);
+    }),
+  );
   effect(() => {
     const list = savedEntries();
     if (!list.some((e) => !probedVideoIds.has(e.videoId) && needsDimensionProbe(e))) {
@@ -211,8 +220,6 @@ function App() {
     });
   });
 
-  // Re-read when the window is re-activated or the user returns to Home
-  // (from Discover or from the player).
   effect(() => {
     const onHome = activePage() === "library" && !playingEntry();
     if (onHome && lifecycle() === "active" && settings().clipboardAuto) {
@@ -248,8 +255,7 @@ function App() {
     };
   });
 
-  // Refresh the library for downloads the CLI runs in the background (e.g. from the
-  // browser extension): fast while one is in flight, even with the window inactive.
+  // Refresh the library for background CLI downloads.
   const hasBackgroundDownload = computed(() =>
     savedEntries().some((e) => e.state === "downloading"),
   );
@@ -485,6 +491,10 @@ function App() {
       <If when={!playingEntry()}>
         <HandoffBanner
           hasLocalEntry={(vid) => Boolean(findReadyEntry(vid))}
+          currentVideo={() => {
+            const cur = playingEntry();
+            return cur ? { videoId: cur.videoId, title: cur.title } : null;
+          }}
           onContinue={(session) => {
             const local = findReadyEntry(session.videoId);
             if (!local) {

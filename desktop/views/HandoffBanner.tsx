@@ -2,11 +2,13 @@ import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import {
   mirrorSnapshot,
+  remotePlaybackStates,
   type MirrorServerSnapshot,
   type NowPlayingPresence,
 } from "../mirror/service";
 import { Icon } from "../ui/Icon";
 import { shellT } from "../ui/shellI18n";
+import { RemoteControlPanel, resolveRemoteTargets } from "./RemoteControlPanel";
 
 /** Format playback seconds into `m:ss` or `h:mm:ss`. */
 export function formatPlaybackTimestamp(seconds: number): string {
@@ -41,19 +43,41 @@ function sessionDismissKey(s: NowPlayingPresence): string {
 export function HandoffBanner(props: {
   hasLocalEntry: (videoId: string) => boolean;
   onContinue: (session: NowPlayingPresence) => void;
+  currentVideo?: () => { videoId: string; title: string; positionSec?: number } | null;
 }) {
   const dismissed = signal<Set<string>>(new Set());
+  const remoteOpen = signal(false);
+
+  const remoteTargets = () =>
+    resolveRemoteTargets(remotePlaybackStates(), mirrorSnapshot());
 
   const activeSession = (): NowPlayingPresence | null => {
     const sessions = remoteActiveSessions(mirrorSnapshot());
     const hidden = dismissed();
-    return sessions.find((s) => !hidden.has(sessionDismissKey(s))) ?? null;
+    const fromPresence = sessions.find((s) => !hidden.has(sessionDismissKey(s)));
+    if (fromPresence) return fromPresence;
+    const fromRemote = remoteTargets().find(
+      (t) => Boolean(t.videoId) && !hidden.has(`${t.deviceId}:${t.videoId ?? ""}`),
+    );
+    if (!fromRemote) return null;
+    return {
+      deviceId: fromRemote.deviceId,
+      deviceName: fromRemote.deviceName,
+      role: "mobile",
+      videoId: fromRemote.videoId ?? "",
+      title: fromRemote.title ?? "",
+      positionSec: fromRemote.positionSec,
+      durationSec: fromRemote.durationSec,
+      isPlaying: fromRemote.isPlaying,
+      updatedAt: fromRemote.updatedAt,
+    };
   };
 
   const dismiss = (session: NowPlayingPresence) => {
     const next = new Set(dismissed());
     next.add(sessionDismissKey(session));
     dismissed.set(next);
+    remoteOpen.set(false);
   };
 
   return (
@@ -84,6 +108,30 @@ export function HandoffBanner(props: {
                 </Text>
               </View>
               <View class="shrink-0 flex-row items-center gap-1.5">
+                <If when={remoteTargets().length > 0}>
+                  <Button
+                    onPress={() => remoteOpen.set(!remoteOpen())}
+                    class={`flex-row items-center gap-1 rounded-md border px-2 py-1 active:opacity-80 ${
+                      remoteOpen()
+                        ? "border-brand bg-brand text-white"
+                        : "border-brand/30 bg-surface"
+                    }`}
+                  >
+                    <Icon
+                      name="sliders"
+                      size={12}
+                      color={remoteOpen() ? "#ffffff" : undefined}
+                      tone={remoteOpen() ? undefined : "brand"}
+                    />
+                    <Text
+                      class={`text-xs font-medium ${
+                        remoteOpen() ? "text-white" : "text-brand"
+                      }`}
+                    >
+                      {m().remoteControl}
+                    </Text>
+                  </Button>
+                </If>
                 <Button
                   onPress={() => props.onContinue(s())}
                   class={`rounded-md px-2.5 py-1 active:opacity-80 ${
@@ -109,6 +157,13 @@ export function HandoffBanner(props: {
                 </Button>
               </View>
             </View>
+            <If when={remoteOpen()}>
+              <RemoteControlPanel
+                initialDeviceId={s().deviceId}
+                currentVideo={props.currentVideo}
+                onClose={() => remoteOpen.set(false)}
+              />
+            </If>
           </View>
         );
       }}

@@ -6,6 +6,7 @@ struct HandoffBannerView: View {
     let theme: EarTheme
     let copy: AppCopy
     let onContinue: (NowPlayingPresence) -> Void
+    var onOpenRemote: ((String) -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 8) {
@@ -15,7 +16,10 @@ struct HandoffBannerView: View {
                     isLocalReady: isVideoReadyLocally(session.videoId),
                     theme: theme,
                     copy: copy,
-                    onContinue: { onContinue(session) }
+                    onContinue: { onContinue(session) },
+                    onOpenRemote: onOpenRemote.map { handler in
+                        { handler(session.deviceId) }
+                    }
                 )
             }
         }
@@ -28,6 +32,7 @@ private struct HandoffSessionRow: View {
     let theme: EarTheme
     let copy: AppCopy
     let onContinue: () -> Void
+    let onOpenRemote: (() -> Void)?
 
     private var deviceSymbol: String {
         let lower = session.deviceName.lowercased()
@@ -105,6 +110,18 @@ private struct HandoffSessionRow: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let onOpenRemote {
+                Button(action: onOpenRemote) {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(theme.brand)
+                        .frame(width: 30, height: 30)
+                        .background(theme.brandSoft, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(copy.remoteControlAction)
+            }
 
             Button(action: onContinue) {
                 HStack(spacing: 4) {

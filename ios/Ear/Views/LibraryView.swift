@@ -12,6 +12,8 @@ struct LibraryView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var settingsPresented = false
+    @State private var remoteControlPresented = false
+    @State private var remoteControlInitialDeviceId: String?
     @State private var pairSheetMode: PairSheetMode?
     @State var playerPresentation = PlayerPresentationCoordinator()
     @State private var removedSheetPresented = false
@@ -139,13 +141,17 @@ struct LibraryView: View {
                 .modifier(
                     LibraryModalsModifier(
                         engine: engine,
+                        playerSession: playerSession,
                         settingsPresented: $settingsPresented,
+                        remoteControlPresented: $remoteControlPresented,
+                        remoteControlInitialDeviceId: remoteControlInitialDeviceId,
                         pairSheetMode: $pairSheetMode,
                         removedSheetPresented: $removedSheetPresented,
                         batchDeleteConfirmPresented: $batchDeleteConfirmPresented,
                         groupDeleteTarget: $groupDeleteTarget,
                         removedItems: removedItems,
                         selectedCount: selectedIds.count,
+                        theme: theme,
                         copy: copy,
                         onConnected: { result in
                             switch result {
@@ -185,6 +191,9 @@ struct LibraryView: View {
                 playerSession.pipController.onRestoreUserInterface = { [weak playerSession] in
                     guard let session = playerSession, let activeId = session.videoId else { return }
                     playerPresentation.present(videoId: activeId, fromMiniPlayer: true, session: session)
+                }
+                engine.onRemoteCommand = { command in
+                    handleIncomingRemoteCommand(command)
                 }
             }
             .onChange(of: incomingDeepLink) { _, link in
@@ -301,6 +310,10 @@ struct LibraryView: View {
                                 )
                             },
                             onContinueHandoff: handleHandoff,
+                            onOpenRemote: { deviceId in
+                                remoteControlInitialDeviceId = deviceId
+                                remoteControlPresented = true
+                            },
                             onTapSyncing: { handleTap($0, sourceFrame: nil) },
                             onOpenSettings: { settingsPresented = true }
                         )

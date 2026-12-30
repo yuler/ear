@@ -1,5 +1,10 @@
 import { expect, test } from "nsh/test";
 import { encodeQr } from "./qr";
+import {
+  buildRemoteCommand,
+  clampAndSnapPlaybackRate,
+  remotePeerPlaybackStates,
+} from "./remote";
 import { formatEndpointUrl, parseServeEventLine } from "./service";
 import {
   formatPlaybackTimestamp,
@@ -187,4 +192,109 @@ test("parseServeEventLine decodes activeSessions and remoteActiveSessions filter
     expect(formatPlaybackTimestamp(remote[0]!.positionSec)).toBe("3:42");
     expect(formatPlaybackTimestamp(3665)).toBe("1:01:05");
   }
+});
+
+test("parseServeEventLine parses remote_command and remote_states NDJSON events", () => {
+  const cmdLine = JSON.stringify({
+    v: 1,
+    type: "remote_command",
+    command: {
+      commandId: "cmd-42",
+      fromDeviceId: "ios-1",
+      fromDeviceName: "Yule's iPhone",
+      targetDeviceId: "hub-1",
+      action: "toggleABLoop",
+      sentAt: 1735240100,
+    },
+  });
+  const cmdEv = parseServeEventLine(cmdLine);
+  expect(cmdEv?.type).toBe("remote_command");
+  if (cmdEv?.type === "remote_command") {
+    expect(cmdEv.command.commandId).toBe("cmd-42");
+    expect(cmdEv.command.action).toBe("toggleABLoop");
+    expect(cmdEv.command.targetDeviceId).toBe("hub-1");
+  }
+
+  const statesLine = JSON.stringify({
+    v: 1,
+    type: "remote_states",
+    states: [
+      {
+        deviceId: "hub-1",
+        deviceName: "Home Mac",
+        role: "hub",
+        videoId: "vid-local",
+        title: "Local",
+        isPlaying: true,
+        positionSec: 12.5,
+        durationSec: 120,
+        rate: 1.0,
+        sentenceIndex: 2,
+        totalSentences: 20,
+        abLoopActive: false,
+        updatedAt: 1735240110,
+      },
+      {
+        deviceId: "ios-1",
+        deviceName: "Yule's iPhone",
+        role: "mobile",
+        videoId: "vid-1",
+        title: "Shadowing Practice",
+        isPlaying: true,
+        positionSec: 45.2,
+        durationSec: 300,
+        rate: 1.25,
+        sentenceIndex: 8,
+        totalSentences: 40,
+        abLoopActive: true,
+        updatedAt: 1735240120,
+      },
+    ],
+  });
+  const statesEv = parseServeEventLine(statesLine);
+  expect(statesEv?.type).toBe("remote_states");
+  if (statesEv?.type === "remote_states") {
+    expect(statesEv.states.length).toBe(2);
+    const peers = remotePeerPlaybackStates(statesEv.states, "hub-1");
+    expect(peers.map((p) => p.deviceId)).toEqual(["ios-1"]);
+    expect(peers[0]!.abLoopActive).toBe(true);
+    expect(peers[0]!.rate).toBe(1.25);
+  }
+});
+
+test("buildRemoteCommand builds camelCase wire payloads including toggleABLoop", () => {
+  const loopCmd = buildRemoteCommand({
+    fromDeviceId: "hub-1",
+    fromDeviceName: "Home Mac",
+    targetDeviceId: "ios-1",
+    action: "toggleABLoop",
+    commandId: "cmd-loop-1",
+    sentAt: 1735240200,
+  });
+  expect(loopCmd).toEqual({
+    commandId: "cmd-loop-1",
+    fromDeviceId: "hub-1",
+    fromDeviceName: "Home Mac",
+    targetDeviceId: "ios-1",
+    action: "toggleABLoop",
+    sentAt: 1735240200,
+  });
+
+  const openCmd = buildRemoteCommand({
+    fromDeviceId: "hub-1",
+    fromDeviceName: "Home Mac",
+    targetDeviceId: "ios-1",
+    action: "openVideo",
+    videoId: "dQw4w9WgXcQ",
+    positionSec: 33.5,
+  });
+  expect(openCmd.action).toBe("openVideo");
+  expect(openCmd.videoId).toBe("dQw4w9WgXcQ");
+  expect(openCmd.positionSec).toBe(33.5);
+  expect(openCmd.commandId.length).toBeGreaterThan(0);
+  expect(openCmd.sentAt).toBeGreaterThan(0);
+
+  expect(clampAndSnapPlaybackRate(0.2)).toBe(0.8);
+  expect(clampAndSnapPlaybackRate(1.25)).toBe(1.2);
+  expect(clampAndSnapPlaybackRate(3.0)).toBe(2);
 });

@@ -83,4 +83,22 @@ extension AppCopy {
     public var peerLibraryPullAction: String { t("peer_library_pull_action") }
     public func peerLibrarySnapshotCount(_ count: Int) -> String { f("peer_library_snapshot_count", count) }
     public var peerLibraryBrowseHint: String { t("peer_library_browse_hint") }
+
+    // MARK: - M4 Real-Time Remote Playback Control
+
+    public var remoteControlTitle: String { t("remote_control_title") }
+    public var remoteControlAction: String { t("remote_control_action") }
+    public var remoteStatusConnected: String { t("remote_status_connected") }
+    public var remoteStatusReconnecting: String { t("remote_status_reconnecting") }
+    public var remoteDevicesSection: String { t("remote_devices_section") }
+    public var remoteNoDevices: String { t("remote_no_devices") }
+    public func remoteIdleOnDevice(_ deviceName: String) -> String { f("remote_idle_on_device", deviceName) }
+    public var remotePlayingBadge: String { t("remote_playing_badge") }
+    public var remotePausedBadge: String { t("remote_paused_badge") }
+    public var remoteABLoop: String { t("remote_ab_loop") }
+    public func remotePushToDevice(_ deviceName: String) -> String { f("remote_push_to_device", deviceName) }
+    public func remotePushedToast(_ deviceName: String) -> String { f("remote_pushed_toast", deviceName) }
+    public var remotePrevSentence: String { t("remote_prev_sentence") }
+    public var remoteNextSentence: String { t("remote_next_sentence") }
+    public var remotePlayPause: String { t("remote_play_pause") }
 }

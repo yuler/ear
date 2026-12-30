@@ -53,6 +53,17 @@ final class AppCopyLocalizationTests: XCTestCase {
         XCTAssertEqual(en.peerLibraryOpenBanner("iPad"), "Open Ear on iPad to start transfer")
         XCTAssertEqual(zh.peerLibraryPullAction, "拉取")
         XCTAssertEqual(en.peerLibraryPullAction, "Pull")
+
+        XCTAssertEqual(zh.remoteControlTitle, "远程遥控")
+        XCTAssertEqual(en.remoteControlTitle, "Remote Control")
+        XCTAssertEqual(zh.remoteControlAction, "遥控")
+        XCTAssertEqual(en.remoteControlAction, "Remote")
+        XCTAssertEqual(zh.remoteABLoop, "单句循环")
+        XCTAssertEqual(en.remoteABLoop, "A-B Loop")
+        XCTAssertEqual(zh.remotePushToDevice("Mac"), "推送到 Mac")
+        XCTAssertEqual(en.remotePushToDevice("Mac"), "Push to Mac")
+        XCTAssertEqual(zh.remoteIdleOnDevice("iPad"), "iPad 当前未在播放")
+        XCTAssertEqual(en.remoteIdleOnDevice("iPad"), "Nothing playing on iPad")
     }
 
     func testFormattedStringsInterpolate() {

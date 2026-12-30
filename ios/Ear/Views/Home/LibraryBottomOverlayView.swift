@@ -53,13 +53,17 @@ struct LibraryBottomOverlayView: View {
 
 struct LibraryModalsModifier: ViewModifier {
     @Bindable var engine: MirrorEngine
+    let playerSession: PlayerSession
     @Binding var settingsPresented: Bool
+    @Binding var remoteControlPresented: Bool
+    let remoteControlInitialDeviceId: String?
     @Binding var pairSheetMode: PairSheetMode?
     @Binding var removedSheetPresented: Bool
     @Binding var batchDeleteConfirmPresented: Bool
     @Binding var groupDeleteTarget: MirrorItemView?
     let removedItems: [MirrorItemView]
     let selectedCount: Int
+    let theme: EarTheme
     let copy: AppCopy
     let onConnected: (PairConnectionResult) -> Void
     let onCommitBatchDelete: () -> Void
@@ -79,6 +83,17 @@ struct LibraryModalsModifier: ViewModifier {
                     },
                     onToast: onToast
                 )
+            }
+            .sheet(isPresented: $remoteControlPresented) {
+                RemoteControlSheetView(
+                    engine: engine,
+                    playerSession: playerSession,
+                    initialDeviceId: remoteControlInitialDeviceId,
+                    theme: theme,
+                    copy: copy,
+                    onToast: onToast
+                )
+                .presentationDetents([.medium, .large])
             }
             .sheet(item: $pairSheetMode) { mode in
                 PairSheetView(

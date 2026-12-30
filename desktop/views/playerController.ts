@@ -1,6 +1,12 @@
 import { cleanup, effect, keymap, signal, untracked } from "nsh";
 import type { LibraryEntry } from "../library/types";
-import { mirrorSnapshot, setMirrorNowPlaying } from "../mirror/service";
+import {
+  mirrorSnapshot,
+  onIncomingRemoteCommand,
+  publishRemotePlaybackState,
+  setMirrorNowPlaying,
+} from "../mirror/service";
+import { clampAndSnapPlaybackRate } from "../mirror/remote";
 import { msToSeconds, type PlaybackRate } from "../player";
 import { setBlockerEnabled } from "../store";
 import {
@@ -92,6 +98,7 @@ export function createPlayerController(opts: {
   let userInteracted = false;
   let lastProgressSaveMs = 0;
   let lastPresenceSentMs = 0;
+  let lastRemoteStateSentMs = 0;
   let activeVideoId = "";
 
   const localDeviceInfo = () => {
@@ -124,6 +131,32 @@ export function createPlayerController(opts: {
       deviceName: dev.name,
     });
     void saveStudyState(next);
+  };
+
+  const publishRemoteState = (force = false) => {
+    const cur = untracked(entry);
+    if (!cur.videoId) return;
+    const nowMs = Date.now();
+    if (!force && nowMs - lastRemoteStateSentMs < PRESENCE_INTERVAL_MS) return;
+    lastRemoteStateSentMs = nowMs;
+    const dev = localDeviceInfo();
+    const dur = untracked(durationSec);
+    const list = untracked(sentences);
+    publishRemotePlaybackState({
+      deviceId: dev.id,
+      deviceName: dev.name,
+      role: dev.role,
+      videoId: cur.videoId,
+      title: cur.title,
+      isPlaying: !untracked(paused),
+      positionSec: untracked(currentTimeSec),
+      durationSec: dur > 0 ? dur : null,
+      rate: untracked(rate),
+      sentenceIndex: list.length > 0 ? untracked(activeIndex) : null,
+      totalSentences: list.length > 0 ? list.length : null,
+      abLoopActive: untracked(sentencePause),
+      updatedAt: nowEpochSec(),
+    });
   };
 
   const reportNowPlaying = (playing: boolean, force = false) => {
@@ -172,6 +205,7 @@ export function createPlayerController(opts: {
       persistProgress(true, activeVideoId);
     }
     reportNowPlaying(false);
+    publishRemotePlaybackState(null);
   });
 
   effect(() => {
@@ -257,6 +291,7 @@ export function createPlayerController(opts: {
     if (!untracked(paused)) {
       reportNowPlaying(true, true);
     }
+    publishRemoteState(true);
   };
 
   const togglePlay = () => {
@@ -271,6 +306,7 @@ export function createPlayerController(opts: {
       persistProgress(true);
       reportNowPlaying(false);
     }
+    publishRemoteState(true);
   };
 
   const toggleSentencePause = () => {
@@ -278,6 +314,12 @@ export function createPlayerController(opts: {
     sentencePause.set(next);
     const cur = currentSentence();
     clipEndMs.set(next && cur ? cur.endMs : null);
+    publishRemoteState(true);
+  };
+
+  const setPlaybackRate = (nextRate: PlaybackRate) => {
+    rate.set(nextRate);
+    publishRemoteState(true);
   };
 
   const seek = (sec: number) => {
@@ -292,6 +334,7 @@ export function createPlayerController(opts: {
     if (!untracked(paused)) {
       reportNowPlaying(true, true);
     }
+    publishRemoteState(true);
   };
 
   const seekBy = (deltaSeconds: number) => {
@@ -313,6 +356,7 @@ export function createPlayerController(opts: {
     videoNode.seek(msToSeconds(s.startMs));
     paused.set(false);
     reportNowPlaying(true);
+    publishRemoteState(true);
   };
 
   const repeatCurrent = () => {
@@ -393,16 +437,18 @@ export function createPlayerController(opts: {
       clipEndMs: clipEndMs(),
       activeIndex: activeIndex(),
     });
+    if (res.action === "advance") activeIndex.set(res.activeIndex);
+    if (res.newClipEndMs !== undefined) clipEndMs.set(res.newClipEndMs);
     if (res.action === "pause") {
       paused.set(true);
       persistProgress(true);
       reportNowPlaying(false);
+      publishRemoteState(true);
     } else if (!paused()) {
       persistProgress(false);
       reportNowPlaying(true);
+      publishRemoteState(res.action === "advance");
     }
-    if (res.action === "advance") activeIndex.set(res.activeIndex);
-    if (res.newClipEndMs !== undefined) clipEndMs.set(res.newClipEndMs);
   };
 
   const onEnd = () => {
@@ -410,7 +456,45 @@ export function createPlayerController(opts: {
     clipEndMs.set(null);
     persistProgress(true);
     reportNowPlaying(false);
+    publishRemoteState(true);
   };
+
+  const unsubRemote = onIncomingRemoteCommand((cmd) => {
+    if (cmd.fromDeviceId && cmd.fromDeviceId === localDeviceInfo().id) return;
+    switch (cmd.action) {
+      case "play":
+        if (untracked(paused)) togglePlay();
+        break;
+      case "pause":
+        if (!untracked(paused)) togglePlay();
+        break;
+      case "togglePlay":
+        togglePlay();
+        break;
+      case "seek":
+        if (typeof cmd.positionSec === "number" && Number.isFinite(cmd.positionSec)) {
+          seek(Math.max(0, cmd.positionSec));
+        }
+        break;
+      case "nextSentence":
+        nextSentence();
+        break;
+      case "prevSentence":
+        prevSentence();
+        break;
+      case "setRate":
+        if (typeof cmd.rate === "number" && Number.isFinite(cmd.rate)) {
+          setPlaybackRate(clampAndSnapPlaybackRate(cmd.rate));
+        }
+        break;
+      case "toggleABLoop":
+        toggleSentencePause();
+        break;
+      case "openVideo":
+        break;
+    }
+  });
+  cleanup(unsubRemote);
 
   const dismissSyncedProgressNotice = () => syncedProgressNotice.set(null);
 
@@ -434,9 +518,9 @@ export function createPlayerController(opts: {
       b: guard(toggleBilingual),
       "shift+b": guard(toggleBlocker),
       c: guard(toggleSubtitles),
-      "[": guard(() => rate.set(stepRate(rate(), -1))),
-      "]": guard(() => rate.set(stepRate(rate(), 1))),
-      "0": guard(() => rate.set(1)),
+      "[": guard(() => setPlaybackRate(stepRate(rate(), -1))),
+      "]": guard(() => setPlaybackRate(stepRate(rate(), 1))),
+      "0": guard(() => setPlaybackRate(1)),
       up: guard(() => volume.set(Math.min(1, Math.round((volume() + 0.1) * 10) / 10))),
       down: guard(() => volume.set(Math.max(0, Math.round((volume() - 0.1) * 10) / 10))),
     },
@@ -480,7 +564,7 @@ export function createPlayerController(opts: {
     toggleBlocker,
     toggleSubtitles,
     toggleBilingual,
-    cycleRate: () => rate.set(cycleRate(rate())),
+    cycleRate: () => setPlaybackRate(cycleRate(rate())),
     onProgress,
     onEnd,
   };

@@ -15,6 +15,7 @@ struct VideoDetailView: View {
     let heroNamespace: Namespace.ID
     var initialPositionSec: Double? = nil
     var mirrorService: MirrorService? = nil
+    @Binding var pendingRemoteCommand: RemoteControlCommand?
     let onBack: () -> Void
 
     @State private var controller = PlayerController()
@@ -118,7 +119,11 @@ struct VideoDetailView: View {
                 settings: settings,
                 startAtSec: initialPositionSec
             )
+            consumePendingRemoteCommand()
             isPlayerFocused = true
+        }
+        .onChange(of: pendingRemoteCommand) { _, _ in
+            consumePendingRemoteCommand()
         }
         .onChange(of: entry.videoId) { _, _ in
             layoutOverride = nil
@@ -156,6 +161,15 @@ struct VideoDetailView: View {
         controller.onReportNowPlaying = { [mirrorService] presence in
             mirrorService?.reportNowPlaying(presence)
         }
+        controller.onPublishRemoteState = { [mirrorService] state in
+            mirrorService?.publishRemoteState(state)
+        }
+    }
+
+    private func consumePendingRemoteCommand() {
+        guard let cmd = pendingRemoteCommand else { return }
+        pendingRemoteCommand = nil
+        controller.applyRemoteCommand(cmd)
     }
 
     private func videoStage(layoutMode: PlayerLayoutMode, autoLayout: PlayerLayoutMode) -> some View {

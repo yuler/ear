@@ -1,4 +1,5 @@
 //! Group v2 HTTP endpoints with HMAC-SHA256 authentication, transitive trust, gossip sync, and video deletion.
+// Real-time WebSocket remote playback endpoint lives in ./http_v2_ws.rs.
 
 use crate::commands::serve::auth::SignedRequestHeaders;
 use crate::commands::serve::catalog::{now_secs, MediaCatalog};
@@ -193,10 +194,8 @@ pub(crate) fn handle_v2_group_revoke(
     state: &Arc<Mutex<MirrorState>>,
     catalog: &Arc<MediaCatalog>,
     on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
-) {
-    let Some(auth) = require_group_auth(stream, req, state, catalog, on_change) else {
-        return;
-    };
+) -> Option<String> {
+    let auth = require_group_auth(stream, req, state, catalog, on_change)?;
     let Ok(payload) = serde_json::from_slice::<GroupRevokeRequestBody>(&req.body) else {
         let _ = write_json(
             stream,
@@ -204,27 +203,29 @@ pub(crate) fn handle_v2_group_revoke(
             "Bad Request",
             &json!({ "error": "invalid_json" }),
         );
-        return;
+        return None;
     };
     let library_count = catalog.scan().len();
     let outcome = {
         let mut guard = state.lock().unwrap();
         if guard.revoke_device(&payload.target_device_id, &auth.device_id) {
+            let revoked_id = payload.target_device_id.trim().to_string();
             let body = json!({
                 "ok": true,
-                "revokedDeviceId": payload.target_device_id.trim(),
+                "revokedDeviceId": revoked_id,
                 "revocations": guard.revocations,
             });
             let snap = guard.snapshot(library_count);
-            Some((body, snap))
+            Some((revoked_id, body, snap))
         } else {
             None
         }
     };
     match outcome {
-        Some((body, snap)) => {
+        Some((revoked_id, body, snap)) => {
             on_change(snap);
             let _ = write_json(stream, 200, "OK", &body);
+            Some(revoked_id)
         }
         None => {
             let _ = write_json(
@@ -233,6 +234,7 @@ pub(crate) fn handle_v2_group_revoke(
                 "Bad Request",
                 &json!({ "error": "invalid_target" }),
             );
+            None
         }
     }
 }
@@ -398,7 +400,7 @@ pub(crate) fn handle_v2_study_get(
     }
 }
 
-fn require_group_auth(
+pub(crate) fn require_group_auth(
     stream: &mut TcpStream,
     req: &HttpRequest,
     state: &Arc<Mutex<MirrorState>>,

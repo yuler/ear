@@ -272,3 +272,12 @@
 "handoff.continue_here" = "Continue here";
 "handoff.not_in_library" = "Not downloaded on this Mac yet";
 "player.resumed_from_device" = "Resumed from %@ · %@";
+
+"remote.control" = "Remote";
+"remote.prev_sentence" = "Previous sentence";
+"remote.next_sentence" = "Next sentence";
+"remote.play_pause" = "Play / Pause";
+"remote.ab_loop" = "A-B Loop";
+"remote.push_current_video" = "Push current video";
+"remote.idle" = "No active video";
+"remote.pushed_toast" = "Pushed video to %@";

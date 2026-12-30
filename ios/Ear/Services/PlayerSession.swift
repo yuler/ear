@@ -28,7 +28,8 @@ final class PlayerSession {
     private(set) var isMuted = false
     var isExternalPlaybackActive = false
     var externalPlaybackDeviceName: String?
-    private(set) var rate: PlaybackRate = .x1_0
+    var rate: PlaybackRate = .x1_0
+    var remoteRateOverride: Double?
     var isBoosted2x = false
     var durationSec: Double = 0
 
@@ -91,7 +92,8 @@ final class PlayerSession {
     }
 
     var effectivePlaybackRate: Float {
-        isBoosted2x ? max(2.0, Float(rate.rawValue)) : Float(rate.rawValue)
+        let base = Float(remoteRateOverride ?? rate.rawValue)
+        return isBoosted2x ? max(2.0, base) : base
     }
 
     init() {
@@ -301,6 +303,7 @@ final class PlayerSession {
         selectedWord = nil
         isDetailPresented = false
         prefersLightStatusBar = false
+        publishRemotePlaybackState()
     }
 
     // MARK: - Playback Controls
@@ -385,6 +388,7 @@ final class PlayerSession {
     }
 
     func cycleRate() {
+        remoteRateOverride = nil
         rate = rate.next()
         if isPlaying {
             player.rate = effectivePlaybackRate
@@ -529,5 +533,6 @@ final class PlayerSession {
             isPlaying: isPlaying,
             rate: Double(effectivePlaybackRate)
         )
+        publishRemotePlaybackState()
     }
 }
