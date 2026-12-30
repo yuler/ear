@@ -6,6 +6,12 @@ extension MirrorEngine {
         let meta = await files.loadStudySyncMetadata()
         lastStudySyncAt = meta.lastStudySyncAt
         dirtyStudyVideoIds = meta.dirtyVideoIds
+        let allSynced = await files.loadAllSyncedStudyStates()
+        var map: [String: SyncedStudyState] = [:]
+        for item in allSynced {
+            map[item.videoId] = item
+        }
+        cachedSyncedStudyStates = map
     }
 
     func backfillStudyProgressIfNeeded() async {
@@ -86,6 +92,7 @@ extension MirrorEngine {
                 nowSec: nowSec
             )
             await self.files.saveSyncedStudyState(updatedCRDT)
+            self.cachedSyncedStudyStates[videoId] = updatedCRDT
             await self.files.saveStudySyncMetadata(metaSnapshot)
             self.scheduleBackgroundStudySync()
         }
@@ -116,13 +123,14 @@ extension MirrorEngine {
                 nowSec: nowSec
             )
             await self.files.saveSyncedStudyState(updatedCRDT)
+            self.cachedSyncedStudyStates[videoId] = updatedCRDT
             await self.files.saveStudySyncMetadata(metaSnapshot)
             self.scheduleBackgroundStudySync()
         }
     }
 
     func scheduleBackgroundStudySync() {
-        guard isInGroup, !pausedInBackground, !onlineMacIds.isEmpty else { return }
+        guard isInGroup, !pausedInBackground, (!onlineMacIds.isEmpty || !onlinePeerIds.isEmpty) else { return }
         studySyncTask?.cancel()
         studySyncTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(750))
@@ -137,7 +145,8 @@ extension MirrorEngine {
             return
         }
         let onlineHubs = macs.filter { onlineMacIds.contains($0.id) }
-        guard !onlineHubs.isEmpty else { return }
+        let syncTargets = onlineHubs + onlineMobilePeerMacs()
+        guard !syncTargets.isEmpty else { return }
 
         studySyncInFlight = true
         defer { studySyncInFlight = false }
@@ -178,9 +187,9 @@ extension MirrorEngine {
         var maxServerTime = lastStudySyncAt
         var changedProgress = false
 
-        for hub in onlineHubs {
+        for target in syncTargets {
             do {
-                let response = try await api.syncStudyStates(to: hub, auth: auth, request: request)
+                let response = try await api.syncStudyStates(to: target, auth: auth, request: request)
                 anySuccess = true
                 maxServerTime = max(maxServerTime, response.serverTime)
                 for incoming in response.states {
@@ -191,7 +200,7 @@ extension MirrorEngine {
                 handleSelfRevoked()
                 return
             } catch {
-                // Keep syncing remaining online hubs if one fails transiently.
+                // Keep syncing remaining online peers/hubs if one fails transiently.
             }
         }
 
@@ -215,6 +224,7 @@ extension MirrorEngine {
         let localCRDT = await files.loadSyncedStudyState(videoId: incoming.videoId)
             ?? SyncedStudyState(videoId: incoming.videoId)
         let merged = StudyStateMerge.merge(localCRDT, incoming)
+        cachedSyncedStudyStates[incoming.videoId] = merged
         await files.saveSyncedStudyState(merged)
 
         let localStudy = await files.loadStudyState(videoId: incoming.videoId)
@@ -289,10 +299,11 @@ extension MirrorEngine {
             try? await Task.sleep(for: .milliseconds(350))
             guard let self, !Task.isCancelled else { return }
             guard let auth = self.activeGroupAuth(),
-                  let hub = self.macs.first(where: { self.onlineMacIds.contains($0.id) }) else {
+                  let target = self.macs.first(where: { self.onlineMacIds.contains($0.id) })
+                    ?? self.onlineMobilePeerMacs().first else {
                 return
             }
-            await self.syncGroupStatus(for: hub, auth: auth)
+            await self.syncGroupStatus(for: target, auth: auth)
         }
     }
 

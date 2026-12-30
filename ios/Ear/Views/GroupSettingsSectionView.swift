@@ -12,6 +12,8 @@ struct GroupSettingsSectionView: View {
     @State private var customEndpointError: String?
     @State private var revokeTarget: GroupMember?
     @State private var leaveConfirmPresented = false
+    @State private var inviteSheetPresented = false
+    @State private var selectedPeerId: String?
 
     var body: some View {
         Section {
@@ -83,6 +85,13 @@ struct GroupSettingsSectionView: View {
             }
 
             Button {
+                inviteSheetPresented = true
+            } label: {
+                Label(copy.groupInviteAction, systemImage: "qrcode")
+                    .foregroundStyle(theme.brand)
+            }
+
+            Button {
                 onPairNew()
             } label: {
                 Label(copy.groupJoinNew, systemImage: "qrcode.viewfinder")
@@ -129,58 +138,79 @@ struct GroupSettingsSectionView: View {
         } message: {
             Text(copy.groupLeaveAlertMessage(group.groupName))
         }
+        .sheet(isPresented: $inviteSheetPresented) {
+            GroupInviteSheetView(
+                engine: engine,
+                group: group,
+                theme: theme,
+                copy: copy
+            )
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { selectedPeerId != nil },
+                set: { if !$0 { selectedPeerId = nil } }
+            )
+        ) {
+            if let peerId = selectedPeerId {
+                PeerDeviceLibraryView(
+                    engine: engine,
+                    peerId: peerId,
+                    theme: theme,
+                    copy: copy,
+                    onToast: onToast
+                )
+            }
+        }
     }
 
     private func memberRow(_ member: GroupMember) -> some View {
         let isSelf = member.id == group.selfDeviceId
-        let isOnline = isSelf || (member.role == .hub ? engine.onlineMacIds.contains(member.id) : member.online)
+        let isMobilePeer = member.role == .mobile && !isSelf
+        let isOnline = isSelf || (member.role == .hub ? engine.onlineMacIds.contains(member.id) : engine.isMobilePeerOnline(member.id))
         let activeEp = engine.activeEndpointByMacId[member.id] ?? member.endpoints.first
         let counts = member.role == .hub ? engine.macSyncCounts(for: member.id) : nil
+        let peerCount = isMobilePeer ? max(member.inventory?.count ?? 0, engine.peerCatalogs[member.id]?.count ?? 0) : 0
 
         return HStack(spacing: 10) {
             Circle()
                 .fill(isOnline ? Color.green : Color.secondary.opacity(0.4))
                 .frame(width: 8, height: 8)
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(member.name)
-                        .font(.subheadline.weight(.medium))
-                        .lineLimit(1)
-                    badgePill(
-                        copy.groupRoleBadge(member.role),
-                        color: member.role == .hub ? theme.brand : theme.ready,
-                        background: member.role == .hub ? theme.brandSoft : theme.readySoft
-                    )
-                    if isSelf {
-                        Text(copy.groupThisDevice)
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                HStack(spacing: 6) {
-                    if let activeEp {
-                        badgePill(
-                            copy.endpointKindBadge(activeEp.kind),
-                            color: .secondary,
-                            background: theme.well
+            Group {
+                if isMobilePeer {
+                    Button {
+                        selectedPeerId = member.id
+                    } label: {
+                        memberInfoColumn(
+                            member: member,
+                            isSelf: isSelf,
+                            isOnline: isOnline,
+                            activeEp: activeEp,
+                            counts: counts,
+                            peerVideoCount: peerCount
                         )
                     }
-                    if let counts {
-                        Text("\(isOnline ? copy.onlineBadge : copy.offlineBadge) · \(counts.done)/\(counts.total)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    } else {
-                        Text(isOnline ? copy.onlineBadge : copy.offlineBadge)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    .buttonStyle(.plain)
+                } else {
+                    memberInfoColumn(
+                        member: member,
+                        isSelf: isSelf,
+                        isOnline: isOnline,
+                        activeEp: activeEp,
+                        counts: counts,
+                        peerVideoCount: nil
+                    )
                 }
             }
 
             Spacer(minLength: 8)
+
+            if isMobilePeer {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
 
             if !isSelf {
                 Button(copy.groupRevokeAction, role: .destructive) {
@@ -191,6 +221,60 @@ struct GroupSettingsSectionView: View {
                 .controlSize(.small)
             }
         }
+    }
+
+    private func memberInfoColumn(
+        member: GroupMember,
+        isSelf: Bool,
+        isOnline: Bool,
+        activeEp: DeviceEndpoint?,
+        counts: (done: Int, total: Int)?,
+        peerVideoCount: Int?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(member.name)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                badgePill(
+                    copy.groupRoleBadge(member.role),
+                    color: member.role == .hub ? theme.brand : theme.ready,
+                    background: member.role == .hub ? theme.brandSoft : theme.readySoft
+                )
+                if isSelf {
+                    Text(copy.groupThisDevice)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            HStack(spacing: 6) {
+                if let activeEp {
+                    badgePill(
+                        copy.endpointKindBadge(activeEp.kind),
+                        color: .secondary,
+                        background: theme.well
+                    )
+                }
+                if let counts {
+                    Text("\(isOnline ? copy.onlineBadge : copy.offlineBadge) · \(counts.done)/\(counts.total)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                } else if let peerVideoCount {
+                    Text("\(isOnline ? copy.onlineBadge : copy.offlineBadge) · \(copy.peerLibrarySnapshotCount(peerVideoCount))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                } else {
+                    Text(isOnline ? copy.onlineBadge : copy.offlineBadge)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     private func badgePill(_ text: String, color: Color, background: Color) -> some View {

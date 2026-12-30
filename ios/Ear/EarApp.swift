@@ -39,6 +39,7 @@ struct EarApp: App {
 final class AppSceneCoordinator {
     private var activeScenes: Set<UUID> = []
     private var foregroundScenes: Set<UUID> = []
+    private var hasActiveAudio: Bool = false
     private var pollingTask: Task<Void, Never>?
 
     var hasActiveScene: Bool { !activeScenes.isEmpty }
@@ -51,14 +52,15 @@ final class AppSceneCoordinator {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
                 guard let self else { return }
-                if self.hasActiveScene && !engine.macs.isEmpty {
+                if self.hasActiveScene && (!engine.macs.isEmpty || engine.isInGroup) {
                     await engine.pollAllMacs()
                 }
             }
         }
     }
 
-    func updateScene(_ id: UUID, phase: ScenePhase, engine: MirrorEngine) {
+    func updateScene(_ id: UUID, phase: ScenePhase, hasActiveAudio: Bool, engine: MirrorEngine) {
+        self.hasActiveAudio = hasActiveAudio
         switch phase {
         case .active:
             activeScenes.insert(id)
@@ -72,13 +74,18 @@ final class AppSceneCoordinator {
         @unknown default:
             break
         }
-        engine.setAppLifecycle(isBackground: foregroundScenes.isEmpty)
+        engine.setAppLifecycle(isBackground: foregroundScenes.isEmpty, hasActiveAudio: self.hasActiveAudio)
+    }
+
+    func updateAudioState(isPlaying: Bool, engine: MirrorEngine) {
+        hasActiveAudio = isPlaying
+        engine.setAppLifecycle(isBackground: foregroundScenes.isEmpty, hasActiveAudio: hasActiveAudio)
     }
 
     func removeScene(_ id: UUID, engine: MirrorEngine) {
         activeScenes.remove(id)
         foregroundScenes.remove(id)
-        engine.setAppLifecycle(isBackground: foregroundScenes.isEmpty)
+        engine.setAppLifecycle(isBackground: foregroundScenes.isEmpty, hasActiveAudio: hasActiveAudio)
     }
 }
 
@@ -113,11 +120,14 @@ private struct EarSceneRootView: View {
             }
         }
         .task {
-            coordinator.updateScene(sceneId, phase: scenePhase, engine: engine)
+            coordinator.updateScene(sceneId, phase: scenePhase, hasActiveAudio: playerSession.isPlaying, engine: engine)
             coordinator.startIfNeeded(engine: engine)
         }
         .onChange(of: scenePhase) { _, phase in
-            coordinator.updateScene(sceneId, phase: phase, engine: engine)
+            coordinator.updateScene(sceneId, phase: phase, hasActiveAudio: playerSession.isPlaying, engine: engine)
+        }
+        .onChange(of: playerSession.isPlaying) { _, isPlaying in
+            coordinator.updateAudioState(isPlaying: isPlaying, engine: engine)
         }
         .onDisappear {
             coordinator.removeScene(sceneId, engine: engine)

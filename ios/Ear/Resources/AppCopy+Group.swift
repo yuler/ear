@@ -61,4 +61,26 @@ extension AppCopy {
     public func handoffStreamingNotice(deviceName: String) -> String {
         f("handoff_streaming_notice", deviceName)
     }
+
+    // MARK: - M3 Group Invite & Mobile Peer Library
+
+    public var groupInviteAction: String { t("group_invite_action") }
+    public var groupInviteTitle: String { t("group_invite_title") }
+    public var groupInviteSubtitle: String { t("group_invite_subtitle") }
+    public var groupInviteCodeLabel: String { t("group_invite_code_label") }
+    public func groupInviteExpiresIn(_ countdown: String) -> String { f("group_invite_expires_in", countdown) }
+    public var groupInviteExpired: String { t("group_invite_expired") }
+    public var groupInviteRefresh: String { t("group_invite_refresh") }
+    public var groupInviteUnavailable: String { t("group_invite_unavailable") }
+    public var groupInviteLocked: String { t("group_invite_locked") }
+
+    public func peerLibraryTitle(_ peerName: String) -> String { f("peer_library_title", peerName) }
+    public var peerLibraryEmpty: String { t("peer_library_empty") }
+    public func peerLibraryOpenBanner(_ peerName: String) -> String { f("peer_library_open_banner", peerName) }
+    public var peerLibraryOnThisDevice: String { t("peer_library_on_this_device") }
+    public var peerLibraryDownloading: String { t("peer_library_downloading") }
+    public func peerLibraryWaiting(_ peerName: String) -> String { f("peer_library_waiting", peerName) }
+    public var peerLibraryPullAction: String { t("peer_library_pull_action") }
+    public func peerLibrarySnapshotCount(_ count: Int) -> String { f("peer_library_snapshot_count", count) }
+    public var peerLibraryBrowseHint: String { t("peer_library_browse_hint") }
 }
