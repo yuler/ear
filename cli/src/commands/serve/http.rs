@@ -252,3 +252,190 @@ fn handle_pair(
         (res, snapshot)
     };
     match result {
+        Ok(issued) => {
+            on_change(snap.clone());
+            let body = json!({
+                "serverId": snap.server_id,
+                "serverName": snap.server_name,
+                "shortName": snap.short_name,
+                "deviceId": issued.device.id,
+                "token": issued.token,
+                "transport": "lan",
+            });
+            let _ = write_json(stream, 200, "OK", &body);
+        }
+        Err(PairError::Locked) => {
+            on_change(snap);
+            let _ = write_json(
+                stream,
+                429,
+                "Too Many Requests",
+                &json!({ "error": "pair_locked" }),
+            );
+        }
+        Err(PairError::CodeExpired) => {
+            on_change(snap);
+            let _ = write_json(
+                stream,
+                401,
+                "Unauthorized",
+                &json!({ "error": "code_expired" }),
+            );
+        }
+        Err(PairError::InvalidCode { attempts_remaining }) => {
+            on_change(snap);
+            let _ = write_json(
+                stream,
+                401,
+                "Unauthorized",
+                &json!({ "error": "invalid_code", "attemptsRemaining": attempts_remaining }),
+            );
+        }
+        Err(PairError::EntropyUnavailable(_)) => {
+            let _ = write_json(
+                stream,
+                503,
+                "Service Unavailable",
+                &json!({ "error": "entropy_unavailable" }),
+            );
+        }
+    }
+}
+
+fn handle_library(
+    stream: &mut TcpStream,
+    req: &HttpRequest,
+    state: &Arc<Mutex<MirrorState>>,
+    catalog: &Arc<MediaCatalog>,
+) {
+    let Some(_device_id) = require_auth(stream, req, state) else {
+        return;
+    };
+    let items = catalog.scan();
+    let caption_updates = catalog.scan_caption_updates();
+    let (server_id, server_name, short_name) = {
+        let guard = state.lock().unwrap();
+        (
+            guard.server_id.clone(),
+            guard.server_name.clone(),
+            guard.short_name(),
+        )
+    };
+    let body = json!({
+        "serverId": server_id,
+        "serverName": server_name,
+        "shortName": short_name,
+        "items": items,
+        "captionUpdates": caption_updates,
+    });
+    let _ = write_json(stream, 200, "OK", &body);
+}
+
+fn handle_device_status(
+    stream: &mut TcpStream,
+    req: &HttpRequest,
+    state: &Arc<Mutex<MirrorState>>,
+    catalog: &Arc<MediaCatalog>,
+    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
+) {
+    let Some(device_id) = require_auth(stream, req, state) else {
+        return;
+    };
+    let Ok(payload) = serde_json::from_slice::<DeviceStatusBody>(&req.body) else {
+        let _ = write_json(
+            stream,
+            400,
+            "Bad Request",
+            &json!({ "error": "invalid_json" }),
+        );
+        return;
+    };
+    let library_count = catalog.scan().len();
+    let snap = {
+        let mut guard = state.lock().unwrap();
+        guard.update_device_status(
+            &device_id,
+            payload.synced_count,
+            payload.total_count,
+            payload.background.unwrap_or(false),
+            payload.items,
+        );
+        guard.snapshot(library_count)
+    };
+    on_change(snap);
+    let _ = write_json(stream, 200, "OK", &json!({ "ok": true }));
+}
+
+fn handle_unpair(
+    stream: &mut TcpStream,
+    req: &HttpRequest,
+    state: &Arc<Mutex<MirrorState>>,
+    catalog: &Arc<MediaCatalog>,
+    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
+) {
+    let Some(device_id) = require_auth(stream, req, state) else {
+        return;
+    };
+    let library_count = catalog.scan().len();
+    let snap = {
+        let mut guard = state.lock().unwrap();
+        guard.remove_device(&device_id);
+        guard.snapshot(library_count)
+    };
+    on_change(snap);
+    let _ = write_json(stream, 200, "OK", &json!({ "ok": true }));
+}
+
+fn handle_video_asset(
+    stream: &mut TcpStream,
+    req: &HttpRequest,
+    path: &str,
+    state: &Arc<Mutex<MirrorState>>,
+    catalog: &Arc<MediaCatalog>,
+) {
+    let Some(_device_id) = require_auth(stream, req, state) else {
+        return;
+    };
+    let rest = &path["/v1/videos/".len()..];
+    let parts: Vec<&str> = rest.split('/').collect();
+    if parts.len() != 2 {
+        let _ = write_json(stream, 404, "Not Found", &json!({ "error": "not_found" }));
+        return;
+    }
+    serve_video_asset(stream, req, parts[0], parts[1], catalog);
+}
+
+fn require_auth(
+    stream: &mut TcpStream,
+    req: &HttpRequest,
+    state: &Arc<Mutex<MirrorState>>,
+) -> Option<String> {
+    let auth = req
+        .headers
+        .get("authorization")
+        .map(String::as_str)
+        .unwrap_or("");
+    let token = auth.strip_prefix("Bearer ").map(str::trim).unwrap_or("");
+    if token.is_empty() {
+        let _ = write_json(
+            stream,
+            401,
+            "Unauthorized",
+            &json!({ "error": "unpaired" }),
+        );
+        return None;
+    }
+    let verified = {
+        let mut guard = state.lock().unwrap();
+        guard.verify_token(token)
+    };
+    if verified.is_none() {
+        let _ = write_json(
+            stream,
+            401,
+            "Unauthorized",
+            &json!({ "error": "unpaired" }),
+        );
+    }
+    verified
+}
