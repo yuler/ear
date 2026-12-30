@@ -275,11 +275,17 @@ pub(crate) fn handle_v2_video_asset(
     catalog: &Arc<MediaCatalog>,
     on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
 ) {
-    let Some(_auth) = require_group_auth(stream, req, state, catalog, on_change) else {
-        return;
-    };
     let rest = &path["/v2/videos/".len()..];
     let parts: Vec<&str> = rest.split('/').collect();
+    // AVURLAsset HTTP Range streaming reuses the same static signed headers across multiple
+    // byte-range requests; allow reusable nonces only for read-only GET .../media while
+    // still enforcing HMAC signature, groupId, revocation, and timestamp window checks.
+    let is_media_stream = req.method == "GET" && parts.len() == 2 && parts[1] == "media";
+    let Some(_auth) =
+        require_group_auth_with_replay(stream, req, state, catalog, on_change, !is_media_stream)
+    else {
+        return;
+    };
     if parts.len() != 2 {
         let _ = write_json(stream, 404, "Not Found", &json!({ "error": "not_found" }));
         return;
@@ -399,10 +405,27 @@ fn require_group_auth(
     catalog: &Arc<MediaCatalog>,
     on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
 ) -> Option<SignedRequestHeaders> {
+    require_group_auth_with_replay(stream, req, state, catalog, on_change, true)
+}
+
+fn require_group_auth_with_replay(
+    stream: &mut TcpStream,
+    req: &HttpRequest,
+    state: &Arc<Mutex<MirrorState>>,
+    catalog: &Arc<MediaCatalog>,
+    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
+    check_replay: bool,
+) -> Option<SignedRequestHeaders> {
     let (result, admitted) = {
         let mut guard = state.lock().unwrap();
         let before = guard.devices.len();
-        let res = guard.verify_group_request(&req.headers, &req.method, &req.path, &req.body);
+        let res = guard.verify_group_request_with_replay(
+            &req.headers,
+            &req.method,
+            &req.path,
+            &req.body,
+            check_replay,
+        );
         let after = guard.devices.len();
         (res, after > before)
     };

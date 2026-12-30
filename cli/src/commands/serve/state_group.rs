@@ -1,6 +1,8 @@
 //! Group v2 operations on `MirrorState`: join, transitive HMAC verification, gossip sync, revocation, key reset, and endpoints.
 
-use crate::commands::serve::auth::{verify_signed_request, AuthError, SignedRequestHeaders};
+use crate::commands::serve::auth::{
+    verify_signed_request_with_replay, AuthError, SignedRequestHeaders,
+};
 use crate::commands::serve::catalog::now_secs;
 use crate::commands::serve::crypto::generate_hex_secret;
 use crate::commands::serve::group::{
@@ -152,7 +154,18 @@ impl MirrorState {
         path: &str,
         body: &[u8],
     ) -> Result<SignedRequestHeaders, AuthError> {
-        self.verify_group_request_at(headers, method, path, body, now_secs())
+        self.verify_group_request_with_replay(headers, method, path, body, true)
+    }
+
+    pub fn verify_group_request_with_replay(
+        &mut self,
+        headers: &HashMap<String, String>,
+        method: &str,
+        path: &str,
+        body: &[u8],
+        check_replay: bool,
+    ) -> Result<SignedRequestHeaders, AuthError> {
+        self.verify_group_request_at_with_replay(headers, method, path, body, now_secs(), check_replay)
     }
 
     pub fn verify_group_request_at(
@@ -163,7 +176,19 @@ impl MirrorState {
         body: &[u8],
         now: u64,
     ) -> Result<SignedRequestHeaders, AuthError> {
-        let parsed = verify_signed_request(
+        self.verify_group_request_at_with_replay(headers, method, path, body, now, true)
+    }
+
+    pub fn verify_group_request_at_with_replay(
+        &mut self,
+        headers: &HashMap<String, String>,
+        method: &str,
+        path: &str,
+        body: &[u8],
+        now: u64,
+        check_replay: bool,
+    ) -> Result<SignedRequestHeaders, AuthError> {
+        let parsed = verify_signed_request_with_replay(
             headers,
             method,
             path,
@@ -173,6 +198,7 @@ impl MirrorState {
             |id| is_device_revoked(&self.revocations, id),
             &self.nonce_cache,
             now,
+            check_replay,
         )?;
 
         if parsed.device_id != self.server_id {
