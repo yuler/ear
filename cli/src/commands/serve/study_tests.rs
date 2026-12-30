@@ -596,3 +596,89 @@ fn now_playing_presence_sync_spoof_prevention_clear_and_ttl() {
     let _ = handle.join();
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn http_v2_media_range_stream_allows_reusable_signed_headers_for_avurlasset() {
+    let tmp = std::env::temp_dir().join(format!("ear-stream-range-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    let lib_dir = tmp.join("library");
+    fs::create_dir_all(&lib_dir).unwrap();
+    let media_path = tmp.join("vid12345678.mp4");
+    fs::write(&media_path, b"0123456789abcdefghijklmnopqrstuvwxyz").unwrap();
+    fs::write(
+        lib_dir.join("vid12345678.json"),
+        json!({
+            "videoId": "vid12345678",
+            "title": "Stream Test",
+            "url": "https://www.youtube.com/watch?v=vid12345678",
+            "site": "YouTube",
+            "state": "ready",
+            "videoPath": media_path.to_string_lossy(),
+            "createdAt": 1700000000000u64,
+            "updatedAt": 1700000005000u64
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let state_file = tmp.join("mirror-state.json");
+    let study_store = Arc::new(StudyStore::new(tmp.join("study")));
+    let st = Arc::new(Mutex::new(
+        MirrorState::load_or_init(state_file, Some("Mac".into()), "127.0.0.1".into(), 0).unwrap(),
+    ));
+    let cat = Arc::new(MediaCatalog::new(lib_dir));
+    let (group_id, group_secret) = {
+        let g = st.lock().unwrap();
+        (g.group_id.clone(), g.group_secret.clone())
+    };
+    let snapshots = Arc::new(Mutex::new(Vec::new()));
+    let (port, stop, handle) = spawn_study_test_server(
+        Arc::clone(&st),
+        Arc::clone(&cat),
+        Arc::clone(&study_store),
+        Arc::clone(&snapshots),
+    );
+    let now = state::now_secs();
+    let path = "/v2/videos/vid12345678/media";
+    let sig = auth::sign_request(&group_secret, "GET", path, now, "static-stream-nonce", "ios-1", b"");
+
+    let send_range = |range: &str| -> (u16, Vec<u8>) {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let req = format!(
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nRange: {range}\r\nX-Ear-Group-Id: {group_id}\r\nX-Ear-Device-Id: ios-1\r\nX-Ear-Timestamp: {now}\r\nX-Ear-Nonce: static-stream-nonce\r\nX-Ear-Signature: {sig}\r\nConnection: close\r\n\r\n"
+        );
+        std::io::Write::write_all(&mut s, req.as_bytes()).unwrap();
+        let mut buf = Vec::new();
+        std::io::Read::read_to_end(&mut s, &mut buf).unwrap();
+        let split = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let head = String::from_utf8_lossy(&buf[..split]);
+        let status: u16 = head
+            .lines()
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap();
+        (status, buf[split + 4..].to_vec())
+    };
+
+    // First Range probe (e.g. bytes=0-1) and subsequent chunk (bytes=10-19) reuse the same signed headers.
+    let (s1, b1) = send_range("bytes=0-1");
+    assert_eq!(s1, 206);
+    assert_eq!(b1, b"01");
+
+    let (s2, b2) = send_range("bytes=10-19");
+    assert_eq!(s2, 206);
+    assert_eq!(b2, b"abcdefghij");
+
+    // Revoking the device still blocks the reused stream signature immediately.
+    st.lock().unwrap().revoke_device("ios-1", "mac-host");
+    let (s3, _) = send_range("bytes=0-1");
+    assert_eq!(s3, 401);
+
+    stop.store(true, Ordering::Relaxed);
+    let _ = handle.join();
+    let _ = fs::remove_dir_all(&tmp);
+}
