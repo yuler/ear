@@ -176,6 +176,106 @@ struct SettingsModalBackdrop: View {
     }
 }
 
+/// Top-level page route for `MainWindowView`.
+public enum AppPage: Hashable, Sendable {
+    case library
+    case discover
+}
+
+/// Pure keyboard shortcut dispatcher for `MainWindowView`.
+enum MainWindowKeyAction {
+    case closeSettings
+    case dismissPreview
+    case exitSelectionMode
+    case openShortcuts
+    case toggleSelectionMode
+    case ignored
+}
+
+func resolveMainWindowKeyAction(
+    _ press: KeyPress,
+    showSettingsModal: Bool,
+    hasPreview: Bool,
+    selectionMode: Bool,
+    isOmnibarFocused: Bool,
+    hasOpenedEntry: Bool,
+    currentPage: AppPage
+) -> MainWindowKeyAction {
+    if press.key == .escape {
+        if showSettingsModal { return .closeSettings }
+        if hasPreview { return .dismissPreview }
+        if selectionMode { return .exitSelectionMode }
+        return .ignored
+    }
+    if press.characters == "?",
+       !isOmnibarFocused,
+       !hasOpenedEntry,
+       !showSettingsModal,
+       press.modifiers.subtracting(.shift).isEmpty {
+        return .openShortcuts
+    }
+    guard !isOmnibarFocused, !hasOpenedEntry, !showSettingsModal else {
+        return .ignored
+    }
+    if press.modifiers.isEmpty,
+       press.characters.lowercased() == "x",
+       currentPage == .library {
+        return .toggleSelectionMode
+    }
+    return .ignored
+}
+
+/// Anchored clipboard/link preview overlay below the Omnibar for `MainWindowView.swift`.
+struct ClipboardPreviewOverlay: View {
+    let source: PreviewSource
+    let rawURL: String
+    let videoId: String
+    let parsed: ParsedVideoPayload?
+    let isParsing: Bool
+    let parseStatus: String
+    let parseError: String?
+    let existingEntry: LibraryEntry?
+    let isDownloading: Bool
+    @Binding var selectedQuality: String
+    @Binding var selectedCaptionTrack: String
+    @Binding var selectedSecondaryLang: String
+    let onRetryParse: () -> Void
+    let onDownload: (Bool) -> Void
+    let onOpenExisting: (LibraryEntry) -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.opacity(0.001)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onDismiss)
+
+            ClipboardCardPopover(
+                source: source,
+                rawURL: rawURL,
+                videoId: videoId,
+                parsed: parsed,
+                isParsing: isParsing,
+                parseStatus: parseStatus,
+                parseError: parseError,
+                existingEntry: existingEntry,
+                isDownloading: isDownloading,
+                selectedQuality: $selectedQuality,
+                selectedCaptionTrack: $selectedCaptionTrack,
+                selectedSecondaryLang: $selectedSecondaryLang,
+                onRetryParse: onRetryParse,
+                onDownload: onDownload,
+                onOpenExisting: onOpenExisting,
+                onDismiss: onDismiss
+            )
+            .padding(.top, 6)
+            .padding(.leading, TopBarView.omnibarLeadingOffset)
+            .padding(.trailing, TopBarView.omnibarTrailingOffset)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+}
+
 /// Non-interactive top-left diagonal amber "DEV" corner ribbon (`desktop/ui/DevRibbon.tsx`).
 struct DevRibbonView: View {
     var body: some View {

@@ -53,6 +53,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ear._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Ear 使用相机扫描桌面端 Ear 显示的配对二维码。</string>
 	<key>NSLocalNetworkUsageDescription</key>

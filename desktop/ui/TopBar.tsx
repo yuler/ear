@@ -3,6 +3,7 @@ import { Button, Input } from "nsh/base";
 import { titleBar } from "nsh/desktop";
 import type { ClipboardVideoPreview } from "../clipboard";
 import type { LibraryEntry } from "../library/types";
+import { mirrorRunning, mirrorSnapshot } from "../mirror/service";
 import { globalUpdateAvailable } from "../updater";
 import { ClipboardCard } from "./ClipboardCard";
 import { EarMark } from "./EarMark";
@@ -24,6 +25,7 @@ export function TopBar(props: {
   onLogoPress?: () => void;
   settingsOpen: () => boolean;
   onOpenSettings: () => void;
+  onOpenMirrorSettings?: () => void;
   url: () => string;
   isLink: () => boolean;
   onUrlChange: (v: string) => void;
@@ -58,6 +60,12 @@ export function TopBar(props: {
   const rightPad = () => (titleBar().right ? titleBar().right + 8 : 16);
   const fieldLeft = () => leftPad() + 36 + 12;
   const fieldRight = () => rightPad() + 32 + 12;
+  const onlinePeerCount = () =>
+    (mirrorSnapshot()?.devices ?? []).filter((d) => d.online).length;
+  const groupPillLabel = () => {
+    const count = onlinePeerCount();
+    return count > 0 ? `${t().groupShort} · ${count}` : t().groupShort;
+  };
 
   const field = (
     <View class="h-9 w-full flex-row items-center gap-2.5 rounded-xl border border-line bg-well px-3">
@@ -138,6 +146,23 @@ export function TopBar(props: {
         <View class="min-w-0 flex-1 flex-row items-center">
           <View class="w-full max-w-[760px]">{field}</View>
         </View>
+
+        <If when={mirrorRunning()}>
+          <Button
+            onPress={() => (props.onOpenMirrorSettings ?? props.onOpenSettings)()}
+            class="h-7 shrink-0 flex-row items-center gap-1.5 rounded-full border border-line bg-well px-2.5 transition hover:bg-accent active:opacity-80"
+            accessibilityLabel={t().groupStatus}
+          >
+            <View
+              class={`h-1.5 w-1.5 rounded-full ${
+                onlinePeerCount() > 0 ? "bg-ready" : "bg-brand"
+              }`}
+            />
+            <Text class="text-[11px] font-medium text-foreground">
+              {groupPillLabel()}
+            </Text>
+          </Button>
+        </If>
 
         <Button
           onPress={props.onOpenSettings}

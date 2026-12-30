@@ -141,6 +141,7 @@ struct NoVideosEmptyView: View {
     let theme: EarTheme
     let copy: AppCopy
     let onRefresh: () -> Void
+    let onOpenSettings: () -> Void
 
     @State private var breathe = false
 
@@ -151,25 +152,35 @@ struct NoVideosEmptyView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(onlineMac != nil ? Color.green : theme.dim)
-                        .frame(width: 8, height: 8)
+                if let group = engine.group {
+                    GroupStatusStripView(
+                        engine: engine,
+                        group: group,
+                        theme: theme,
+                        copy: copy,
+                        onTap: onOpenSettings
+                    )
+                } else {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(onlineMac != nil ? Color.green : theme.dim)
+                            .frame(width: 8, height: 8)
 
-                    Text(onlineMac.map { copy.connectedChip($0.name) } ?? copy.offlineChip)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        Text(onlineMac.map { copy.connectedChip($0.name) } ?? copy.offlineChip)
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
 
-                    Spacer(minLength: 8)
+                        Spacer(minLength: 8)
 
-                    Text(copy.justNow)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        Text(copy.justNow)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(copy.librarySectionTitle)

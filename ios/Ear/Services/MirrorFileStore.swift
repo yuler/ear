@@ -64,76 +64,7 @@ public extension MirrorFileStoring {
     }
 }
 
-private struct PersistedAppState: Codable {
-    var settings: MirrorSettings = MirrorSettings()
-    var macs: [PairedMac] = []
-    var catalogs: [String: [RemoteCatalogItem]] = [:]
-    var removedItems: [String: LocalItemRecord] = [:]
-    var studyProgress: [String: StudyProgressSummary] = [:]
-
-    init(
-        settings: MirrorSettings = MirrorSettings(),
-        macs: [PairedMac] = [],
-        catalogs: [String: [RemoteCatalogItem]] = [:],
-        removedItems: [String: LocalItemRecord] = [:],
-        studyProgress: [String: StudyProgressSummary] = [:]
-    ) {
-        self.settings = settings
-        self.macs = macs
-        self.catalogs = catalogs
-        self.removedItems = removedItems
-        self.studyProgress = studyProgress
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case settings
-        case macs
-        case catalogs
-        case removedItems
-        case studyProgress
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.settings = try c.decodeIfPresent(MirrorSettings.self, forKey: .settings) ?? MirrorSettings()
-        self.macs = try c.decodeIfPresent([PairedMac].self, forKey: .macs) ?? []
-        // Lenient: a single bad catalog item must not wipe paired Macs / settings / progress.
-        self.catalogs = Self.decodeCatalogsLeniently(from: c)
-        self.removedItems = try c.decodeIfPresent([String: LocalItemRecord].self, forKey: .removedItems) ?? [:]
-        self.studyProgress = try c.decodeIfPresent([String: StudyProgressSummary].self, forKey: .studyProgress) ?? [:]
-    }
-
-    private struct FailableCatalogItem: Decodable {
-        let value: RemoteCatalogItem?
-        init(from decoder: Decoder) throws {
-            let single = try decoder.singleValueContainer()
-            self.value = try? single.decode(RemoteCatalogItem.self)
-        }
-    }
-
-    private static func decodeCatalogsLeniently(
-        from container: KeyedDecodingContainer<CodingKeys>
-    ) -> [String: [RemoteCatalogItem]] {
-        let raw: [String: [FailableCatalogItem]]
-        do {
-            raw = try container.decodeIfPresent(
-                [String: [FailableCatalogItem]].self,
-                forKey: .catalogs
-            ) ?? [:]
-        } catch {
-            return [:]
-        }
-        var result: [String: [RemoteCatalogItem]] = [:]
-        for (macId, items) in raw {
-            let kept = items.compactMap(\.value)
-            if !kept.isEmpty {
-                result[macId] = kept
-            }
-        }
-        return result
-    }
-}
-
+// State JSON persistence lives in MirrorFileStore+Persistence.swift.
 // Documents migration, reconciliation, and disk stats live in MirrorFileStore+Documents.swift.
 
 public actor DiskMirrorFileStore: MirrorFileStoring {
@@ -165,7 +96,7 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         try? FileManager.default.createDirectory(at: self.documentsDirectoryURL, withIntermediateDirectories: true)
     }
 
-    private static func ensureInternalDirectory(_ url: URL) {
+    static func ensureInternalDirectory(_ url: URL) {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         var mutableURL = url
         var values = URLResourceValues()
@@ -173,8 +104,8 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         try? mutableURL.setResourceValues(values)
     }
 
-    private var stateURL: URL { rootURL.appendingPathComponent("state.json") }
-    private var libraryRootURL: URL { rootURL.appendingPathComponent("library", isDirectory: true) }
+    var stateURL: URL { rootURL.appendingPathComponent("state.json") }
+    var libraryRootURL: URL { rootURL.appendingPathComponent("library", isDirectory: true) }
     var subtitlesRootURL: URL { documentsDirectoryURL.appendingPathComponent("subtitles", isDirectory: true) }
     var postersRootURL: URL { documentsDirectoryURL.appendingPathComponent("posters", isDirectory: true) }
 
@@ -219,7 +150,7 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         return libraryRootURL.appendingPathComponent(videoId, isDirectory: true)
     }
 
-    private func videoMetadataURL(videoId: String) throws -> URL {
+    func videoMetadataURL(videoId: String) throws -> URL {
         guard MirrorValidation.isSafeVideoId(videoId) else { throw MirrorFileStoreError.unsafeIdentifier }
         return libraryRootURL.appendingPathComponent("\(videoId).json")
     }
@@ -266,86 +197,6 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
         }
         guard isSafeSingleFileName(relativePath) else { return nil }
         return documentsDirectoryURL.appendingPathComponent(relativePath)
-    }
-
-    public nonisolated func loadStateSync() -> PersistedMobileData? {
-        let stateFileURL = rootURL.appendingPathComponent("state.json")
-        let libraryDirURL = rootURL.appendingPathComponent("library", isDirectory: true)
-        let appState: PersistedAppState
-        if let data = try? Data(contentsOf: stateFileURL),
-           let decoded = try? JSONDecoder().decode(PersistedAppState.self, from: data) {
-            appState = decoded
-        } else {
-            appState = PersistedAppState()
-        }
-
-        var localItems = appState.removedItems
-        if let entries = try? FileManager.default.contentsOfDirectory(at: libraryDirURL, includingPropertiesForKeys: nil) {
-            let decoder = JSONDecoder()
-            for url in entries where url.pathExtension == "json" {
-                let stem = url.deletingPathExtension().lastPathComponent
-                guard MirrorValidation.isSafeVideoId(stem),
-                      let raw = try? Data(contentsOf: url),
-                      let record = try? decoder.decode(LocalItemRecord.self, from: raw),
-                      record.videoId == stem else {
-                    continue
-                }
-                localItems[record.videoId] = record
-            }
-        }
-
-        return PersistedMobileData(
-            settings: appState.settings,
-            macs: appState.macs,
-            localItems: localItems,
-            catalogs: appState.catalogs,
-            studyProgress: appState.studyProgress
-        )
-    }
-
-    public func loadState() async -> PersistedMobileData {
-        loadStateSync() ?? PersistedMobileData()
-    }
-
-    public func saveState(_ data: PersistedMobileData) async {
-        Self.ensureInternalDirectory(rootURL)
-        try? fm.createDirectory(at: libraryRootURL, withIntermediateDirectories: true)
-
-        var removedItems: [String: LocalItemRecord] = [:]
-        let encoder = JSONEncoder()
-        for (videoId, record) in data.localItems {
-            if record.state == .removed {
-                removedItems[videoId] = record
-                if let metaURL = try? videoMetadataURL(videoId: videoId), fm.fileExists(atPath: metaURL.path) {
-                    try? fm.removeItem(at: metaURL)
-                }
-            } else if let metaURL = try? videoMetadataURL(videoId: videoId),
-                      let encoded = try? encoder.encode(record) {
-                try? encoded.write(to: metaURL, options: .atomic)
-            }
-        }
-
-        let appState = PersistedAppState(
-            settings: data.settings,
-            macs: data.macs,
-            catalogs: data.catalogs,
-            removedItems: removedItems,
-            studyProgress: data.studyProgress
-        )
-        guard let encoded = try? encoder.encode(appState) else { return }
-        try? encoded.write(to: stateURL, options: .atomic)
-    }
-
-    public func saveLocalItem(_ record: LocalItemRecord) async {
-        Self.ensureInternalDirectory(rootURL)
-        guard let metaURL = try? videoMetadataURL(videoId: record.videoId) else { return }
-        if record.state == .removed {
-            try? fm.removeItem(at: metaURL)
-            return
-        }
-        try? fm.createDirectory(at: libraryRootURL, withIntermediateDirectories: true)
-        guard let encoded = try? JSONEncoder().encode(record) else { return }
-        try? encoded.write(to: metaURL, options: .atomic)
     }
 
     public func partialByteCount(videoId: String, ext: String) async -> Int64 {

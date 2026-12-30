@@ -1,6 +1,6 @@
-import { Canvas, Clipboard, effect, signal, Text, View } from "nsh";
-import { Button, Switch } from "nsh/base";
-import { encodeQr } from "../mirror/qr";
+// QR canvas, endpoint row, and member row helpers live in `./MirrorSettingsParts.tsx`.
+import { Clipboard, effect, signal, Text, View } from "nsh";
+import { Button, Input, Switch } from "nsh/base";
 import {
   mirrorError,
   mirrorRunning,
@@ -8,93 +8,30 @@ import {
   mirrorStarting,
   refreshMirrorCode,
   removeMirrorDevice,
+  resetMirrorGroupKey,
+  setMirrorManualEndpoint,
   startMirrorServer,
   stopMirrorServer,
-  type MirrorDevice,
+  type DeviceEndpoint,
 } from "../mirror/service";
 import { Icon } from "../ui/Icon";
-import { updateSettings } from "../ui/settings";
+import { settings, updateSettings } from "../ui/settings";
+import {
+  DeviceRow,
+  EndpointRow,
+  formatCountdown,
+  QrCodeCanvas,
+} from "./MirrorSettingsParts";
 
-function formatCountdown(expiresAtSec: number, nowSec: number): string {
-  const left = Math.max(0, expiresAtSec - nowSec);
-  const m = Math.floor(left / 60);
-  const s = left % 60;
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
-
-function QrCodeCanvas(props: { value: () => string; size?: number }) {
-  const boxSize = props.size ?? 144;
-  return (
-    <View
-      style={{ width: boxSize, height: boxSize }}
-      class="items-center justify-center rounded-xl border border-line bg-white p-2"
-    >
-      <Canvas
-        style={{ width: boxSize - 16, height: boxSize - 16 }}
-        draw={(cx, canvasSize) => {
-          const text = props.value();
-          cx.fillStyle = "#ffffff";
-          cx.fillRect(0, 0, canvasSize.width, canvasSize.height);
-          if (!text) return;
-          const qr = encodeQr(text);
-          const quiet = 2;
-          const total = qr.size + quiet * 2;
-          const cell = Math.min(canvasSize.width, canvasSize.height) / total;
-          const ox = (canvasSize.width - cell * total) / 2;
-          const oy = (canvasSize.height - cell * total) / 2;
-          cx.fillStyle = "#0a0a0a";
-          for (let r = 0; r < qr.size; r++) {
-            for (let c = 0; c < qr.size; c++) {
-              if (qr.modules[r * qr.size + c]) {
-                cx.fillRect(
-                  ox + (c + quiet) * cell,
-                  oy + (r + quiet) * cell,
-                  Math.ceil(cell),
-                  Math.ceil(cell),
-                );
-              }
-            }
-          }
-        }}
-      />
-    </View>
-  );
-}
-
-function DeviceRow(props: { device: MirrorDevice; onRemove: () => void }) {
-  const d = props.device;
-  const statusText = d.online ? (d.background ? "后台" : "在线") : "离线";
-  const statusClass = d.online
-    ? "bg-ready-soft text-ready"
-    : "bg-well text-muted-foreground";
-
-  return (
-    <View class="flex-row items-center justify-between gap-3 rounded-xl border border-line bg-well px-3 py-2.5">
-      <View class="min-w-0 flex-1 gap-0.5">
-        <View class="flex-row items-center gap-2">
-          <Text class="text-xs font-semibold text-foreground">{d.name}</Text>
-          <View class={`rounded-full px-2 py-0.5 ${statusClass}`}>
-            <Text class="text-[10px] font-semibold">{statusText}</Text>
-          </View>
-        </View>
-        <Text class="font-mono text-[11px] text-muted-foreground">
-          已镜像 {d.syncedCount}/{d.totalCount}
-        </Text>
-      </View>
-      <Button
-        onPress={props.onRemove}
-        class="rounded-lg border border-line bg-raised px-2.5 py-1 transition active:bg-accent"
-      >
-        <Text class="text-[11px] font-medium text-destructive">移除</Text>
-      </Button>
-    </View>
-  );
-}
-
-/** Desktop Settings section for LAN mobile mirroring (QR, 4-digit code, paired devices). */
+/** Desktop Settings section for Ear Group & LAN Sync (identity, endpoints, pairing, members). */
 export function MirrorSettingsCard() {
   const nowSec = signal(Math.floor(Date.now() / 1000));
   const copied = signal(false);
+  const manualDraft = signal(mirrorSnapshot()?.manualEndpoint ?? "");
+  const confirmResetKey = signal(false);
+  let lastSyncedManual: string | undefined;
+
+  const isZh = () => settings().language === "zh";
 
   effect(() => {
     if (!mirrorRunning()) return;
@@ -104,10 +41,21 @@ export function MirrorSettingsCard() {
     return () => clearInterval(timer);
   });
 
+  effect(() => {
+    const serverManual = mirrorSnapshot()?.manualEndpoint ?? "";
+    if (serverManual !== lastSyncedManual) {
+      lastSyncedManual = serverManual;
+      manualDraft.set(serverManual);
+    }
+  });
+
   const handleToggle = (checked: boolean) => {
     updateSettings({ mirrorEnabled: checked });
     if (checked) startMirrorServer();
-    else stopMirrorServer();
+    else {
+      confirmResetKey.set(false);
+      stopMirrorServer();
+    }
   };
 
   const handleCopyPairUrl = async () => {
@@ -122,14 +70,34 @@ export function MirrorSettingsCard() {
     }
   };
 
+  const handleSaveManual = () => {
+    setMirrorManualEndpoint(manualDraft());
+  };
+
+  const handleClearManual = () => {
+    manualDraft.set("");
+    setMirrorManualEndpoint("");
+  };
+
+  const handleConfirmResetKey = () => {
+    resetMirrorGroupKey();
+    confirmResetKey.set(false);
+  };
+
   const snap = () => mirrorSnapshot();
+  const resolvedEndpoints = (): DeviceEndpoint[] => {
+    const s = snap();
+    if (!s) return [];
+    if (s.endpoints && s.endpoints.length > 0) return s.endpoints;
+    return [{ kind: "lan", scheme: "http", host: s.host, port: s.port }];
+  };
 
   return (
     <View class="flex-col gap-3">
       <View class="flex-row items-center gap-2 px-1">
         <Icon name="link" size={14} tone="primary" />
         <Text class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          手机镜像 (Phone Mirror · LAN)
+          {isZh() ? "设备群组与同步 (Ear Group)" : "Ear Group & Sync"}
         </Text>
       </View>
 
@@ -137,10 +105,12 @@ export function MirrorSettingsCard() {
         <View class="flex-row items-center justify-between gap-6">
           <View class="min-w-0 flex-1 gap-0.5">
             <Text class="text-sm font-semibold text-foreground">
-              局域网镜像服务 (LAN Mirror Server)
+              {isZh() ? "群组同步服务 (Hub Server)" : "Group Sync Server (Hub)"}
             </Text>
             <Text class="text-xs leading-relaxed text-muted-foreground">
-              开启后，同一 Wi-Fi 下的 iPhone 可扫码或输入 4 位配对码，自动同步已下载的视频与字幕。
+              {isZh()
+                ? "开启后，同一网络（局域网 / Tailscale / 自定义地址）下的设备可扫码加入群组并同步视频与字幕。"
+                : "Allow devices on LAN, Tailscale, or a custom URL to join your Group and sync videos and subtitles."}
             </Text>
           </View>
           <Switch
@@ -157,18 +127,50 @@ export function MirrorSettingsCard() {
         ) : null}
 
         {mirrorStarting() && !snap() ? (
-          <Text class="text-xs text-muted-foreground">正在启动局域网镜像服务…</Text>
+          <Text class="text-xs text-muted-foreground">
+            {isZh() ? "正在启动群组同步服务…" : "Starting Group sync server…"}
+          </Text>
         ) : null}
 
         {mirrorRunning() && snap() ? (
           <View class="flex-col gap-4 border-t border-line pt-4">
+            {/* Group identity header */}
+            <View class="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-well px-3.5 py-2.5">
+              <View class="min-w-0 flex-1 flex-row flex-wrap items-center gap-2">
+                <Text class="text-xs font-semibold text-foreground">
+                  {snap()!.groupName || snap()!.serverName}
+                </Text>
+                {snap()!.groupId ? (
+                  <Text class="font-mono text-[11px] text-muted-foreground select-text">
+                    #{snap()!.groupId!.slice(0, 8)}
+                  </Text>
+                ) : null}
+              </View>
+              <View class="flex-row items-center gap-1.5">
+                <View class="rounded-full bg-brand-soft px-2 py-0.5">
+                  <Text class="text-[10px] font-semibold text-brand">
+                    {snap()!.role === "mobile" ? "Mobile" : "Hub"}
+                  </Text>
+                </View>
+                <View class="rounded-full border border-line bg-raised px-2 py-0.5">
+                  <Text class="font-mono text-[10px] font-medium text-muted-foreground">
+                    {`key v${snap()!.groupKeyVersion ?? 1}`}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
             {snap()!.pairLocked ? (
               <View class="flex-col gap-2.5 rounded-xl border border-destructive/40 bg-danger-soft p-3.5">
                 <Text class="text-xs font-semibold text-destructive">
-                  配对已锁定（连续输错配对码次数过多）
+                  {isZh()
+                    ? "配对已锁定（连续输错配对码次数过多）"
+                    : "Pairing locked (too many failed attempts)"}
                 </Text>
                 <Text class="text-xs text-muted-foreground">
-                  为防止局域网暴力尝试，配对已关闭，请手动点击下方按钮重新开启配对并生成新配对码。
+                  {isZh()
+                    ? "为防止暴力尝试，配对已关闭，请点击下方按钮重新开启配对并生成新配对码。"
+                    : "Pairing was paused for safety. Re-enable pairing to generate a fresh code."}
                 </Text>
                 <View class="flex-row items-center gap-2 pt-0.5">
                   <Button
@@ -176,7 +178,7 @@ export function MirrorSettingsCard() {
                     class="rounded-lg bg-primary px-3 py-1.5 transition active:opacity-80"
                   >
                     <Text class="text-xs font-medium text-primary-foreground">
-                      重新开启配对
+                      {isZh() ? "重新开启配对" : "Re-enable Pairing"}
                     </Text>
                   </Button>
                 </View>
@@ -188,7 +190,9 @@ export function MirrorSettingsCard() {
                 <View class="min-w-0 flex-1 flex-col gap-2.5">
                   <View class="gap-0.5">
                     <Text class="text-xs text-muted-foreground">
-                      4 位一次性配对码（{formatCountdown(snap()!.codeExpiresAt, nowSec())} 后刷新）
+                      {isZh()
+                        ? `4 位一次性配对码（${formatCountdown(snap()!.codeExpiresAt, nowSec())} 后刷新）`
+                        : `4-digit pairing code (refreshes in ${formatCountdown(snap()!.codeExpiresAt, nowSec())})`}
                     </Text>
                     <Text class="font-mono text-2xl font-bold tracking-[6px] text-foreground select-text">
                       {snap()!.code}
@@ -196,9 +200,12 @@ export function MirrorSettingsCard() {
                   </View>
 
                   <View class="gap-0.5">
-                    <Text class="text-xs text-muted-foreground">局域网地址</Text>
+                    <Text class="text-xs text-muted-foreground">
+                      {isZh() ? "主地址" : "Primary Address"}
+                    </Text>
                     <Text class="font-mono text-xs text-foreground select-text">
-                      {snap()!.host}:{snap()!.port} · {snap()!.libraryCount} 个可镜像视频
+                      {snap()!.host}:{snap()!.port} · {snap()!.libraryCount}{" "}
+                      {isZh() ? "个可同步视频" : "videos"}
                     </Text>
                   </View>
 
@@ -207,14 +214,22 @@ export function MirrorSettingsCard() {
                       onPress={refreshMirrorCode}
                       class="rounded-lg border border-line bg-raised px-3 py-1.5 transition active:bg-accent"
                     >
-                      <Text class="text-xs font-medium text-foreground">刷新配对码</Text>
+                      <Text class="text-xs font-medium text-foreground">
+                        {isZh() ? "刷新配对码" : "Refresh Code"}
+                      </Text>
                     </Button>
                     <Button
                       onPress={() => void handleCopyPairUrl()}
                       class="rounded-lg border border-line bg-raised px-3 py-1.5 transition active:bg-accent"
                     >
                       <Text class="text-xs font-medium text-foreground">
-                        {copied() ? "已复制配对链接" : "复制配对链接"}
+                        {copied()
+                          ? isZh()
+                            ? "已复制加入链接"
+                            : "Copied Join URL"
+                          : isZh()
+                            ? "复制加入链接"
+                            : "Copy Join URL"}
                       </Text>
                     </Button>
                   </View>
@@ -222,22 +237,137 @@ export function MirrorSettingsCard() {
               </View>
             )}
 
+            {/* Discovered & custom endpoints */}
             <View class="flex-col gap-2 border-t border-line pt-4">
               <Text class="text-xs font-semibold text-muted-foreground">
-                已配对设备 ({snap()!.devices.length})
+                {isZh() ? "可用连接地址" : "Reachable Endpoints"}
               </Text>
+              <View class="flex-col gap-1.5">
+                {resolvedEndpoints().map((ep) => (
+                  <EndpointRow endpoint={ep} isZh={isZh()} />
+                ))}
+              </View>
+              <View class="flex-row items-center gap-2 pt-1">
+                <Input
+                  value={manualDraft()}
+                  onChange={(e) => manualDraft.set(e.value)}
+                  onSubmit={handleSaveManual}
+                  placeholder={
+                    isZh()
+                      ? "自定义公网 / 反代地址 (https://ear.example.com)"
+                      : "Custom WAN / proxy URL (https://ear.example.com)"
+                  }
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  class="min-w-0 flex-1 rounded-lg border border-line bg-well px-2.5 py-1.5 font-mono text-xs text-foreground placeholder:text-dim"
+                />
+                <Button
+                  onPress={handleSaveManual}
+                  class="rounded-lg border border-line bg-raised px-3 py-1.5 transition active:bg-accent"
+                >
+                  <Text class="text-xs font-medium text-foreground">
+                    {isZh() ? "保存" : "Save"}
+                  </Text>
+                </Button>
+                {snap()!.manualEndpoint ? (
+                  <Button
+                    onPress={handleClearManual}
+                    class="rounded-lg border border-line bg-raised px-2.5 py-1.5 transition active:bg-accent"
+                  >
+                    <Text class="text-xs font-medium text-muted-foreground">
+                      {isZh() ? "清除" : "Clear"}
+                    </Text>
+                  </Button>
+                ) : null}
+              </View>
+            </View>
+
+            {/* Members */}
+            <View class="flex-col gap-2 border-t border-line pt-4">
+              <View class="flex-row items-center justify-between">
+                <Text class="text-xs font-semibold text-muted-foreground">
+                  {isZh()
+                    ? `群组成员 (${snap()!.devices.length})`
+                    : `Group Members (${snap()!.devices.length})`}
+                </Text>
+                {(snap()!.revokedDeviceIds?.length ?? 0) > 0 ? (
+                  <Text class="font-mono text-[11px] text-dim">
+                    {isZh()
+                      ? `已吊销 ${snap()!.revokedDeviceIds!.length} 台`
+                      : `${snap()!.revokedDeviceIds!.length} revoked`}
+                  </Text>
+                ) : null}
+              </View>
               {snap()!.devices.length === 0 ? (
                 <Text class="text-xs text-muted-foreground">
-                  暂无已配对手机。用 iPhone 相机扫描二维码，或在 Ear iOS 里输入上方地址和配对码。
+                  {isZh()
+                    ? "暂无其他群组成员。用 iPhone 扫描上方二维码，或在 Ear iOS 中输入配对码加入。"
+                    : "No other members yet. Scan the QR code with Ear on iOS or enter the pairing code."}
                 </Text>
               ) : (
                 <View class="flex-col gap-2">
                   {snap()!.devices.map((dev) => (
                     <DeviceRow
                       device={dev}
+                      isZh={isZh()}
                       onRemove={() => removeMirrorDevice(dev.id)}
                     />
                   ))}
+                </View>
+              )}
+            </View>
+
+            {/* Group security: Reset Group Key */}
+            <View class="flex-col gap-2 border-t border-line pt-4">
+              {confirmResetKey() ? (
+                <View class="flex-col gap-2.5 rounded-xl border border-destructive/40 bg-danger-soft p-3">
+                  <Text class="text-xs font-semibold text-destructive">
+                    {isZh() ? "确认重置群组密钥？" : "Reset Group Key?"}
+                  </Text>
+                  <Text class="text-xs text-muted-foreground">
+                    {isZh()
+                      ? "重置后将生成新密钥并使所有现有设备失效，所有手机都需要重新扫码配对。"
+                      : "Resetting rotates the group key and invalidates all paired devices. Every device will need to re-pair."}
+                  </Text>
+                  <View class="flex-row items-center gap-2">
+                    <Button
+                      onPress={handleConfirmResetKey}
+                      class="rounded-lg bg-destructive px-3 py-1.5 transition active:opacity-80"
+                    >
+                      <Text class="text-xs font-medium text-white">
+                        {isZh() ? "确认重置" : "Confirm Reset"}
+                      </Text>
+                    </Button>
+                    <Button
+                      onPress={() => confirmResetKey.set(false)}
+                      class="rounded-lg border border-line bg-raised px-3 py-1.5 transition active:bg-accent"
+                    >
+                      <Text class="text-xs font-medium text-foreground">
+                        {isZh() ? "取消" : "Cancel"}
+                      </Text>
+                    </Button>
+                  </View>
+                </View>
+              ) : (
+                <View class="flex-row items-center justify-between gap-4">
+                  <View class="min-w-0 flex-1 gap-0.5">
+                    <Text class="text-xs font-medium text-foreground">
+                      {isZh() ? "重置群组密钥" : "Reset Group Key"}
+                    </Text>
+                    <Text class="text-[11px] text-muted-foreground">
+                      {isZh()
+                        ? "轮换群组主密钥并吊销所有历史凭证（需重新配对）。"
+                        : "Rotate the group key and require all devices to re-pair."}
+                    </Text>
+                  </View>
+                  <Button
+                    onPress={() => confirmResetKey.set(true)}
+                    class="shrink-0 rounded-lg border border-destructive/40 bg-raised px-3 py-1.5 transition active:bg-danger-soft"
+                  >
+                    <Text class="text-xs font-medium text-destructive">
+                      {isZh() ? "重置密钥" : "Reset Key"}
+                    </Text>
+                  </Button>
                 </View>
               )}
             </View>

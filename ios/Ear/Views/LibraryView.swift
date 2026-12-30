@@ -5,7 +5,7 @@ import UIKit
 struct LibraryView: View {
     @Bindable var engine: MirrorEngine
     let playerSession: PlayerSession
-    @Binding var incomingPairPayload: PairPayload?
+    @Binding var incomingDeepLink: IncomingDeepLink?
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -21,6 +21,7 @@ struct LibraryView: View {
     @State private var selectionMode = false
     @State private var selectedIds: Set<String> = []
     @State private var batchDeleteConfirmPresented = false
+    @State private var groupDeleteTarget: MirrorItemView?
     @State private var scrolledPastLibraryHeader = false
     @State private var searchText = ""
     @State private var isSearchPresented = false
@@ -28,9 +29,9 @@ struct LibraryView: View {
     private var copy: AppCopy { AppCopy(engine.settings.language) }
     private var theme: EarTheme { EarTheme(colorScheme: colorScheme) }
     private var isRegularWidth: Bool { horizontalSizeClass == .regular }
-    private var isUnpairedEmpty: Bool { engine.macs.isEmpty && activeItems.isEmpty }
+    private var isUnpairedEmpty: Bool { engine.macs.isEmpty && !engine.isInGroup && activeItems.isEmpty }
     private var hasTopHomeContent: Bool {
-        engine.continueLearningCandidate != nil || !syncingItems.isEmpty
+        engine.isInGroup || engine.continueLearningCandidate != nil || !syncingItems.isEmpty
     }
 
     private var activeNavigationTitle: String {
@@ -111,7 +112,8 @@ struct LibraryView: View {
                             engine: engine,
                             theme: theme,
                             copy: copy,
-                            onRefresh: { Task { await engine.pollAllMacs() } }
+                            onRefresh: { Task { await engine.pollAllMacs() } },
+                            onOpenSettings: { settingsPresented = true }
                         )
                         .refreshable {
                             await engine.pollAllMacs()
@@ -134,47 +136,30 @@ struct LibraryView: View {
                         prompt: copy.searchLibraryPrompt
                     )
                 )
-                .sheet(isPresented: $settingsPresented) {
-                SettingsSheetView(
-                    engine: engine,
-                    onPairNew: {
-                        settingsPresented = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            pairSheetMode = .scanner
-                        }
-                    },
-                    onToast: { showToast($0) }
+                .modifier(
+                    LibraryModalsModifier(
+                        engine: engine,
+                        settingsPresented: $settingsPresented,
+                        pairSheetMode: $pairSheetMode,
+                        removedSheetPresented: $removedSheetPresented,
+                        batchDeleteConfirmPresented: $batchDeleteConfirmPresented,
+                        groupDeleteTarget: $groupDeleteTarget,
+                        removedItems: removedItems,
+                        selectedCount: selectedIds.count,
+                        copy: copy,
+                        onConnected: { result in
+                            switch result {
+                            case .group(let group):
+                                showToast(copy.toastJoinedGroup(group.groupName))
+                            case .mac(let mac):
+                                showToast(copy.toastPaired(mac.shortName))
+                            }
+                        },
+                        onCommitBatchDelete: commitBatchDelete,
+                        onCommitGroupDelete: commitGroupDelete,
+                        onToast: { showToast($0) }
+                    )
                 )
-            }
-            .sheet(item: $pairSheetMode) { mode in
-                PairSheetView(
-                    engine: engine,
-                    initialMode: mode,
-                    onPaired: { mac in
-                        showToast(copy.toastPaired(mac.shortName))
-                    }
-                )
-            }
-            .sheet(isPresented: $removedSheetPresented) {
-                RemovedVideosSheetView(
-                    items: removedItems,
-                    copy: copy,
-                    onRemirror: { videoId in
-                        engine.remirror(videoId: videoId)
-                        if removedItems.count <= 1 {
-                            removedSheetPresented = false
-                        }
-                    }
-                )
-            }
-            .alert(copy.batchDeleteAlertTitle, isPresented: $batchDeleteConfirmPresented) {
-                Button(copy.cancel, role: .cancel) {}
-                Button(copy.delete, role: .destructive) {
-                    commitBatchDelete()
-                }
-            } message: {
-                Text(copy.batchDeleteAlertMessage(selectedIds.count))
-            }
             .overlay(alignment: .bottom) {
                 MiniPlayerSlotAnchor(
                     isRegularWidth: isRegularWidth,
@@ -183,43 +168,16 @@ struct LibraryView: View {
                 )
             }
             .overlay(alignment: .bottom) {
-                VStack(spacing: 8) {
-                    if let toast {
-                        LibraryToastBanner(
-                            message: toast,
-                            undoLabel: copy.undo,
-                            onUndo: {
-                                self.toast = nil
-                                toast.undo?()
-                            }
-                        )
-                        .frame(maxWidth: isRegularWidth ? 440 : .infinity)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-
-                    if showBottomMiniPlayer {
-                        MiniPlayerPresentationHost(
-                            presentation: playerPresentation,
-                            session: playerSession,
-                            theme: theme,
-                            copy: copy,
-                            isRegularWidth: isRegularWidth,
-                            onExpand: {
-                                if let activeId = playerSession.videoId {
-                                    playerPresentation.present(videoId: activeId, fromMiniPlayer: true, session: playerSession)
-                                }
-                            },
-                            onClose: {
-                                withAnimation(.snappy(duration: 0.24)) {
-                                    playerSession.close()
-                                }
-                            }
-                        )
-                        .transition(.opacity)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 10)
+                LibraryBottomOverlayView(
+                    toast: toast,
+                    showBottomMiniPlayer: showBottomMiniPlayer,
+                    isRegularWidth: isRegularWidth,
+                    playerPresentation: playerPresentation,
+                    playerSession: playerSession,
+                    theme: theme,
+                    copy: copy,
+                    onDismissToast: { self.toast = nil }
+                )
             }
             .animation(.snappy, value: toast)
             .animation(.snappy(duration: 0.28), value: showBottomMiniPlayer)
@@ -229,17 +187,27 @@ struct LibraryView: View {
                     playerPresentation.present(videoId: activeId, fromMiniPlayer: true, session: session)
                 }
             }
-            .onChange(of: incomingPairPayload) { _, payload in
-                guard let payload else { return }
-                incomingPairPayload = nil
+            .onChange(of: incomingDeepLink) { _, link in
+                guard let link else { return }
+                incomingDeepLink = nil
                 settingsPresented = false
                 isSearchPresented = false
                 exitSelectionMode()
-                pairSheetMode = .deepLink(payload)
+                switch link {
+                case .groupJoin(let payload):
+                    pairSheetMode = .groupDeepLink(payload)
+                case .pair(let payload):
+                    pairSheetMode = .deepLink(payload)
+                }
             }
             .onChange(of: engine.lastNotice) { _, notice in
-                guard case let .removedByPC(macName) = notice else { return }
-                showToast(copy.toastRemovedByPC(macName))
+                guard let notice else { return }
+                switch notice {
+                case .removedByPC(let macName):
+                    showToast(copy.toastRemovedByPC(macName))
+                case .revokedFromGroup(let groupName):
+                    showToast(copy.toastRevokedFromGroup(groupName))
+                }
                 engine.clearNotice()
             }
             .onChange(of: libraryItems.map(\.videoId)) { _, ids in
@@ -332,7 +300,8 @@ struct LibraryView: View {
                                     session: playerSession
                                 )
                             },
-                            onTapSyncing: { handleTap($0, sourceFrame: nil) }
+                            onTapSyncing: { handleTap($0, sourceFrame: nil) },
+                            onOpenSettings: { settingsPresented = true }
                         )
                     }
 
@@ -348,6 +317,7 @@ struct LibraryView: View {
                         copy: copy,
                         onTapItem: handleLibraryItemTap,
                         onDeleteItem: handleDelete,
+                        onDeleteFromGroup: { groupDeleteTarget = $0 },
                         onOpenRemoved: { removedSheetPresented = true }
                     )
                     .background(alignment: .top) {
@@ -482,6 +452,18 @@ struct LibraryView: View {
         })
     }
 
+    private func commitGroupDelete(_ item: MirrorItemView) {
+        if playerSession.videoId == item.videoId {
+            playerSession.close()
+        }
+        pendingDeleteTasks[item.videoId]?.cancel()
+        pendingDeleteTasks.removeValue(forKey: item.videoId)
+        Task {
+            await engine.deleteVideoFromGroup(videoId: item.videoId)
+            showToast(copy.toastDeletedFromGroup(item.title))
+        }
+    }
+
     private func showToast(_ text: String, undo: (() -> Void)? = nil) {
         toastTask?.cancel()
         let message = LibraryToastMessage(text: text, undo: undo)
@@ -491,12 +473,5 @@ struct LibraryView: View {
             guard !Task.isCancelled else { return }
             if toast?.id == message.id { toast = nil }
         }
-    }
-}
-
-private struct LibraryHeaderMinYPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = .infinity
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
     }
 }

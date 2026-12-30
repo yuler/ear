@@ -3,6 +3,46 @@ import CoreImage
 import Foundation
 import Observation
 
+public enum DeviceRole: String, Codable, Equatable, Sendable {
+    case hub
+    case mobile
+}
+
+public enum EndpointKind: String, Codable, Equatable, Sendable {
+    case bonjour
+    case lan
+    case tailscale
+    case manual
+}
+
+public struct DeviceEndpoint: Identifiable, Codable, Equatable, Sendable {
+    public var id: String { "\(kind.rawValue):\(scheme)://\(host):\(port)" }
+    public let kind: EndpointKind
+    public let scheme: String
+    public let host: String
+    public let port: Int
+    public let label: String?
+
+    public init(
+        kind: EndpointKind,
+        scheme: String = "http",
+        host: String,
+        port: Int,
+        label: String? = nil
+    ) {
+        self.kind = kind
+        self.scheme = scheme
+        self.host = host
+        self.port = port
+        self.label = label
+    }
+
+    public var urlString: String {
+        let isDefaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+        return isDefaultPort ? "\(scheme)://\(host)" : "\(scheme)://\(host):\(port)"
+    }
+}
+
 public struct MirrorDeviceVideo: Identifiable, Codable, Equatable, Sendable {
     public var id: String { videoId }
     public let videoId: String
@@ -70,6 +110,8 @@ public struct MirrorDevice: Identifiable, Codable, Equatable, Sendable {
     public let online: Bool
     public let inventory: [MirrorDeviceVideo]?
     public let inventoryUpdatedAt: Int64?
+    public let role: DeviceRole?
+    public let endpoints: [DeviceEndpoint]?
 
     public init(
         id: String,
@@ -81,7 +123,9 @@ public struct MirrorDevice: Identifiable, Codable, Equatable, Sendable {
         background: Bool = false,
         online: Bool = false,
         inventory: [MirrorDeviceVideo]? = nil,
-        inventoryUpdatedAt: Int64? = nil
+        inventoryUpdatedAt: Int64? = nil,
+        role: DeviceRole? = nil,
+        endpoints: [DeviceEndpoint]? = nil
     ) {
         self.id = id
         self.name = name
@@ -93,6 +137,8 @@ public struct MirrorDevice: Identifiable, Codable, Equatable, Sendable {
         self.online = online
         self.inventory = inventory
         self.inventoryUpdatedAt = inventoryUpdatedAt
+        self.role = role
+        self.endpoints = endpoints
     }
 }
 
@@ -110,9 +156,76 @@ public struct MirrorServerSnapshot: Codable, Equatable, Sendable {
     public let pairAttemptsRemaining: Int?
     public let libraryCount: Int
     public let devices: [MirrorDevice]
+    public let groupId: String?
+    public let groupName: String?
+    public let groupKeyVersion: Int?
+    public let role: DeviceRole?
+    public let endpoints: [DeviceEndpoint]?
+    public let manualEndpoint: String?
+    public let revokedDeviceIds: [String]?
+
+    public init(
+        serverId: String,
+        serverName: String,
+        shortName: String,
+        host: String,
+        port: Int,
+        code: String,
+        codeExpiresAt: Int64,
+        pairUrl: String,
+        pairLocked: Bool? = nil,
+        pairLockedUntil: Int64? = nil,
+        pairAttemptsRemaining: Int? = nil,
+        libraryCount: Int,
+        devices: [MirrorDevice],
+        groupId: String? = nil,
+        groupName: String? = nil,
+        groupKeyVersion: Int? = nil,
+        role: DeviceRole? = nil,
+        endpoints: [DeviceEndpoint]? = nil,
+        manualEndpoint: String? = nil,
+        revokedDeviceIds: [String]? = nil
+    ) {
+        self.serverId = serverId
+        self.serverName = serverName
+        self.shortName = shortName
+        self.host = host
+        self.port = port
+        self.code = code
+        self.codeExpiresAt = codeExpiresAt
+        self.pairUrl = pairUrl
+        self.pairLocked = pairLocked
+        self.pairLockedUntil = pairLockedUntil
+        self.pairAttemptsRemaining = pairAttemptsRemaining
+        self.libraryCount = libraryCount
+        self.devices = devices
+        self.groupId = groupId
+        self.groupName = groupName
+        self.groupKeyVersion = groupKeyVersion
+        self.role = role
+        self.endpoints = endpoints
+        self.manualEndpoint = manualEndpoint
+        self.revokedDeviceIds = revokedDeviceIds
+    }
 
     public var lanAddress: String {
         "http://\(host):\(port)"
+    }
+
+    public var shortGroupId: String? {
+        guard let groupId, !groupId.isEmpty else { return nil }
+        return String(groupId.prefix(8))
+    }
+
+    public var effectiveEndpoints: [DeviceEndpoint] {
+        if let endpoints, !endpoints.isEmpty {
+            return endpoints
+        }
+        return [DeviceEndpoint(kind: .lan, scheme: "http", host: host, port: port)]
+    }
+
+    public var onlineDeviceCount: Int {
+        devices.filter(\.online).count
     }
 }
 
@@ -138,6 +251,7 @@ public final class MirrorService {
     @ObservationIgnored private var activeProcess: Process?
     @ObservationIgnored private var stdinHandle: FileHandle?
     @ObservationIgnored private var readerTask: Task<Void, Never>?
+    @ObservationIgnored private let bonjourAdvertiser = GroupBonjourAdvertiser()
 
     public init(paths: DataPaths = .current(), cliRunner: EarCLIRunner = EarCLIRunner()) {
         self.paths = paths
@@ -281,6 +395,7 @@ public final class MirrorService {
                 }
                 self.isStarting = false
                 self.isRunning = false
+                self.bonjourAdvertiser.stop()
                 if exitCode != 0 && self.errorMessage == nil {
                     self.errorMessage = "ear serve exited with status \(exitCode)."
                 }
@@ -302,6 +417,7 @@ public final class MirrorService {
         stdinHandle = nil
         isRunning = false
         isStarting = false
+        bonjourAdvertiser.stop()
     }
 
     public func refreshCode() {
@@ -310,6 +426,17 @@ public final class MirrorService {
 
     public func removeDevice(id deviceId: String) {
         sendControlCommand(["cmd": "remove_device", "deviceId": deviceId])
+    }
+
+    public func resetGroupKey() {
+        sendControlCommand(["cmd": "reset_group_key"])
+    }
+
+    public func setManualEndpoint(_ url: String) {
+        sendControlCommand([
+            "cmd": "set_manual_endpoint",
+            "url": url.trimmingCharacters(in: .whitespacesAndNewlines),
+        ])
     }
 
     private func handleEvent(_ event: MirrorServeEvent) {
@@ -322,6 +449,17 @@ public final class MirrorService {
             errorMessage = nil
             if previousURL != state.pairUrl || qrImage == nil {
                 qrImage = Self.generateQRImage(from: state.pairUrl)
+            }
+            if let groupId = state.groupId, !groupId.isEmpty, state.port > 0 {
+                let advertiseName = state.shortName.isEmpty ? state.serverName : state.shortName
+                bonjourAdvertiser.start(
+                    groupId: groupId,
+                    deviceId: state.serverId,
+                    name: advertiseName,
+                    port: state.port
+                )
+            } else {
+                bonjourAdvertiser.stop()
             }
         case .error(let message):
             errorMessage = message

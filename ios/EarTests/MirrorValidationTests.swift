@@ -78,4 +78,58 @@ final class MirrorValidationTests: XCTestCase {
         XCTAssertEqual(view[1].videoId, "vid2")
         XCTAssertEqual(view[1].status, .away)
     }
+
+    func testGroupJoinUrlAndManualEndpointParsing() {
+        let raw = "ear://group/join?v=2&host=192.168.1.42&port=32783&code=4829&name=Home%20Mac&gid=grp_123&ts=100.64.0.9"
+        let diag = MirrorValidation.diagnoseGroupJoinUrl(raw)
+        XCTAssertEqual(
+            diag,
+            .valid(
+                GroupJoinPayload(
+                    endpoints: [
+                        DeviceEndpoint(kind: .lan, scheme: "http", host: "192.168.1.42", port: 32783, label: "LAN"),
+                        DeviceEndpoint(kind: .tailscale, scheme: "http", host: "100.64.0.9", port: 32783, label: "Tailscale")
+                    ],
+                    code: "4829",
+                    serverName: "Home Mac",
+                    groupId: "grp_123"
+                )
+            )
+        )
+
+        // Without optional ts parameter
+        let lanOnly = MirrorValidation.parseGroupJoinUrl("ear://group/join?v=2&host=192.168.1.10&code=0007&gid=grp_1")
+        XCTAssertEqual(lanOnly?.endpoints.count, 1)
+        XCTAssertEqual(lanOnly?.endpoints.first?.port, MirrorConstants.defaultPort)
+        XCTAssertEqual(lanOnly?.groupId, "grp_1")
+
+        // Reject unsupported version and bad code
+        XCTAssertEqual(
+            MirrorValidation.diagnoseGroupJoinUrl("ear://group/join?v=1&host=192.168.1.10&code=1234"),
+            .invalid(.unsupportedTransport)
+        )
+        XCTAssertEqual(
+            MirrorValidation.diagnoseGroupJoinUrl("ear://group/join?v=2&host=192.168.1.10&code=12"),
+            .invalid(.invalidCode)
+        )
+
+        // Unified deep link parser
+        if case .groupJoin(let payload) = MirrorValidation.parseDeepLink(raw) {
+            XCTAssertEqual(payload.groupId, "grp_123")
+        } else {
+            XCTFail("Expected groupJoin deep link")
+        }
+
+        // Manual WAN endpoint parsing
+        let httpsEp = MirrorValidation.parseManualEndpoint("https://ear.example.com")
+        XCTAssertEqual(httpsEp?.scheme, "https")
+        XCTAssertEqual(httpsEp?.host, "ear.example.com")
+        XCTAssertEqual(httpsEp?.port, 443)
+        XCTAssertEqual(httpsEp?.kind, .manual)
+
+        let customPortEp = MirrorValidation.parseManualEndpoint("http://100.64.1.2:40000/")
+        XCTAssertEqual(customPortEp?.scheme, "http")
+        XCTAssertEqual(customPortEp?.host, "100.64.1.2")
+        XCTAssertEqual(customPortEp?.port, 40000)
+    }
 }

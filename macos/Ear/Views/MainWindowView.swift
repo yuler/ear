@@ -1,11 +1,7 @@
 import AppKit
 import SwiftUI
 
-public enum AppPage: Hashable, Sendable {
-    case library
-    case discover
-}
-
+// `AppPage` and `ClipboardPreviewOverlay` live in `Views/Chrome/ShellBannersView.swift`.
 /// Main window shell aligned with Desktop (`desktop/App.tsx`).
 struct MainWindowView: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -92,6 +88,8 @@ struct MainWindowView: View {
                         isSettingsOpen: showSettingsModal,
                         hasUpdateDot: updaterController.hasAvailableUpdate,
                         placeholder: L("topbar.placeholder.library"),
+                        isGroupRunning: mirrorService.isRunning,
+                        onlineGroupPeerCount: mirrorService.snapshot?.onlineDeviceCount ?? 0,
                         onLogoPress: {
                             currentPage = .library
                             dismissPreview(clearOmnibar: false)
@@ -105,6 +103,10 @@ struct MainWindowView: View {
                         onOpenSettings: {
                             settingsTab = .general
                             showSettingsModal.toggle()
+                        },
+                        onOpenGroupSettings: {
+                            settingsTab = .mirror
+                            showSettingsModal = true
                         }
                     )
 
@@ -180,14 +182,7 @@ struct MainWindowView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                         if let videoId = previewVideoId {
-                            Color.black.opacity(0.001)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    clipboardWatcher.dismissCurrent()
-                                    dismissPreview(clearOmnibar: true)
-                                }
-
-                            ClipboardCardPopover(
+                            ClipboardPreviewOverlay(
                                 source: previewSource,
                                 rawURL: previewRawURL,
                                 videoId: videoId,
@@ -211,10 +206,6 @@ struct MainWindowView: View {
                                     dismissPreview(clearOmnibar: true)
                                 }
                             )
-                            .padding(.top, 6)
-                            .padding(.leading, TopBarView.omnibarLeadingOffset)
-                            .padding(.trailing, TopBarView.omnibarTrailingOffset)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
                     .animation(.easeOut(duration: 0.16), value: previewVideoId != nil)
@@ -300,51 +291,37 @@ struct MainWindowView: View {
     // MARK: - Keyboard Shortcuts
 
     private func handleWindowKeyPress(_ press: KeyPress) -> KeyPress.Result {
-        if press.key == .escape {
-            if showSettingsModal {
-                showSettingsModal = false
-                return .handled
-            }
-            if previewVideoId != nil {
-                clipboardWatcher.dismissCurrent()
-                dismissPreview(clearOmnibar: true)
-                return .handled
-            }
-            if selectionMode {
-                selectionMode = false
-                selectedVideoIds.removeAll()
-                return .handled
-            }
-            return .ignored
-        }
-
-        // "?" is typed with Shift on most layouts, so accept it before the bare-modifier check.
-        if press.characters == "?",
-           !isOmnibarFocused,
-           openedEntry == nil,
-           !showSettingsModal,
-           press.modifiers.subtracting(.shift).isEmpty {
+        switch resolveMainWindowKeyAction(
+            press,
+            showSettingsModal: showSettingsModal,
+            hasPreview: previewVideoId != nil,
+            selectionMode: selectionMode,
+            isOmnibarFocused: isOmnibarFocused,
+            hasOpenedEntry: openedEntry != nil,
+            currentPage: currentPage
+        ) {
+        case .closeSettings:
+            showSettingsModal = false
+            return .handled
+        case .dismissPreview:
+            clipboardWatcher.dismissCurrent()
+            dismissPreview(clearOmnibar: true)
+            return .handled
+        case .exitSelectionMode:
+            selectionMode = false
+            selectedVideoIds.removeAll()
+            return .handled
+        case .openShortcuts:
             settingsTab = .shortcuts
             showSettingsModal = true
             return .handled
-        }
-
-        // Do not intercept bare character keys while typing in Omnibar or inside Player
-        guard !isOmnibarFocused, openedEntry == nil, !showSettingsModal else {
+        case .toggleSelectionMode:
+            selectionMode.toggle()
+            if !selectionMode { selectedVideoIds.removeAll() }
+            return .handled
+        case .ignored:
             return .ignored
         }
-
-        if press.modifiers.isEmpty {
-            if press.characters.lowercased() == "x", currentPage == .library {
-                selectionMode.toggle()
-                if !selectionMode {
-                    selectedVideoIds.removeAll()
-                }
-                return .handled
-            }
-        }
-
-        return .ignored
     }
 
     // MARK: - Omnibar & URL Preview Flow

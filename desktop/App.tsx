@@ -432,6 +432,9 @@ function App() {
         onLogoPress={() => selectPage("library")}
         settingsOpen={showSettingsModal}
         onOpenSettings={toggleSettings}
+        onOpenMirrorSettings={() => {
+          if (!globalUpdateModalOpen()) settingsTab.set("mirror");
+        }}
         url={url}
         isLink={isLink}
         onUrlChange={(v) => {

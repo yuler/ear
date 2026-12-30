@@ -248,3 +248,21 @@
 "clipboard.secondary_subtitle" = "Secondary";
 "clipboard.track.manual" = "manual";
 "clipboard.track.cc" = "CC";
+
+"topbar.group" = "Group";
+"topbar.group_hint" = "Group Sync Status";
+"settings.group.endpoints" = "Reachable Endpoints";
+"settings.group.custom_endpoint_placeholder" = "Custom WAN / proxy URL (https://ear.example.com)";
+"settings.group.save" = "Save";
+"settings.group.clear" = "Clear";
+"settings.group.endpoint.custom" = "Custom";
+"settings.group.members" = "Group Members";
+"settings.group.members_empty" = "No other members yet. Scan the QR code with Ear on iOS or enter the pairing code.";
+"settings.group.revoked_count" = "%d revoked";
+"settings.group.revoke_device" = "Revoke";
+"settings.group.reset_key" = "Reset Group Key";
+"settings.group.reset_key_subtitle" = "Rotate the group key and require all paired devices to re-pair.";
+"settings.group.reset_key_action" = "Reset Key";
+"settings.group.reset_key_confirm_title" = "Reset Group Key?";
+"settings.group.reset_key_confirm_message" = "Resetting rotates the group key and invalidates all paired devices. Every device will need to re-pair.";
+"settings.group.reset_key_confirm_action" = "Confirm Reset";

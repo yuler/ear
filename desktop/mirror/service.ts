@@ -4,6 +4,27 @@ import { libraryRoot } from "../library/paths";
 import { earBinaryCandidates } from "../youtube/earClient";
 import { isNativeHost } from "../youtube/host";
 
+export type DeviceRole = "hub" | "mobile";
+
+export type EndpointKind = "bonjour" | "lan" | "tailscale" | "manual";
+
+export interface DeviceEndpoint {
+  kind: EndpointKind;
+  scheme: "http" | "https";
+  host: string;
+  port: number;
+  label?: string | null;
+}
+
+export function formatEndpointUrl(ep: DeviceEndpoint): string {
+  const isDefaultPort =
+    (ep.scheme === "http" && ep.port === 80) ||
+    (ep.scheme === "https" && ep.port === 443);
+  return isDefaultPort
+    ? `${ep.scheme}://${ep.host}`
+    : `${ep.scheme}://${ep.host}:${ep.port}`;
+}
+
 export interface MirrorDeviceVideo {
   videoId: string;
   title: string;
@@ -32,6 +53,8 @@ export interface MirrorDevice {
   online: boolean;
   inventory?: MirrorDeviceVideo[];
   inventoryUpdatedAt?: number | null;
+  role?: DeviceRole;
+  endpoints?: DeviceEndpoint[];
 }
 
 export interface MirrorServerSnapshot {
@@ -48,6 +71,13 @@ export interface MirrorServerSnapshot {
   pairAttemptsRemaining?: number;
   libraryCount: number;
   devices: MirrorDevice[];
+  groupId?: string;
+  groupName?: string;
+  groupKeyVersion?: number;
+  role?: DeviceRole;
+  endpoints?: DeviceEndpoint[];
+  manualEndpoint?: string | null;
+  revokedDeviceIds?: string[];
 }
 
 export type ServeEvent =
@@ -200,4 +230,12 @@ export function refreshMirrorCode(): void {
 
 export function removeMirrorDevice(deviceId: string): void {
   sendControlCommand({ cmd: "remove_device", deviceId });
+}
+
+export function resetMirrorGroupKey(): void {
+  sendControlCommand({ cmd: "reset_group_key" });
+}
+
+export function setMirrorManualEndpoint(url: string): void {
+  sendControlCommand({ cmd: "set_manual_endpoint", url: url.trim() });
 }

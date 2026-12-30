@@ -9,11 +9,11 @@ public struct AppCopy: Sendable {
         self.language = language
     }
 
-    private func t(_ key: String) -> String {
+    func t(_ key: String) -> String {
         LanguageManager.string(key, language: language)
     }
 
-    private func f(_ key: String, _ arguments: CVarArg...) -> String {
+    func f(_ key: String, _ arguments: CVarArg...) -> String {
         let template = t(key)
         return String(format: template, locale: language.locale, arguments: arguments)
     }

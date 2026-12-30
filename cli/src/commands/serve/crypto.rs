@@ -120,7 +120,7 @@ impl Sha256 {
         }
     }
 
-    fn finalize_hex(mut self) -> String {
+    fn finalize_raw(mut self) -> [u8; 32] {
         let total_bits = self.total_bytes.wrapping_mul(8);
         self.buf[self.buf_len] = 0x80;
         self.buf_len += 1;
@@ -135,11 +135,15 @@ impl Sha256 {
         let block = self.buf;
         self.compress(&block);
 
-        let mut out = String::with_capacity(64);
-        for word in self.state {
-            out.push_str(&format!("{word:08x}"));
+        let mut out = [0u8; 32];
+        for (i, word) in self.state.iter().enumerate() {
+            out[i * 4..(i + 1) * 4].copy_from_slice(&word.to_be_bytes());
         }
         out
+    }
+
+    fn finalize_hex(self) -> String {
+        bytes_to_hex(&self.finalize_raw())
     }
 
     fn compress(&mut self, block: &[u8; 64]) {
@@ -195,10 +199,50 @@ impl Sha256 {
     }
 }
 
-pub fn sha256_bytes(data: &[u8]) -> String {
+fn bytes_to_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+pub fn sha256_raw(data: &[u8]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(data);
-    hasher.finalize_hex()
+    hasher.finalize_raw()
+}
+
+pub fn sha256_bytes(data: &[u8]) -> String {
+    bytes_to_hex(&sha256_raw(data))
+}
+
+/// RFC 2104 HMAC-SHA256 returning a lowercase 64-character hex string.
+pub fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
+    let mut key_block = [0u8; 64];
+    if key.len() > 64 {
+        let hashed = sha256_raw(key);
+        key_block[..32].copy_from_slice(&hashed);
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= key_block[i];
+        opad[i] ^= key_block[i];
+    }
+
+    let mut inner = Sha256::new();
+    inner.update(&ipad);
+    inner.update(msg);
+    let inner_digest = inner.finalize_raw();
+
+    let mut outer = Sha256::new();
+    outer.update(&opad);
+    outer.update(&inner_digest);
+    outer.finalize_hex()
 }
 
 pub fn sha256_file(path: &Path) -> io::Result<String> {
@@ -264,5 +308,30 @@ mod tests {
         assert!(constant_time_eq(b"secret", b"secret"));
         assert!(!constant_time_eq(b"secret", b"secreu"));
         assert!(!constant_time_eq(b"secret", b"short"));
+    }
+
+    #[test]
+    fn hmac_sha256_matches_standard_and_rfc4231_vectors() {
+        assert_eq!(
+            hmac_sha256_hex(b"key", b"The quick brown fox jumps over the lazy dog"),
+            "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
+        );
+        // RFC 4231 Test Case 1
+        assert_eq!(
+            hmac_sha256_hex(&[0x0bu8; 20], b"Hi There"),
+            "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+        );
+        // RFC 4231 Test Case 2
+        assert_eq!(
+            hmac_sha256_hex(b"Jefe", b"what do ya want for nothing?"),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+        // RFC 2104 property: keys longer than 64 bytes are hashed first.
+        let long_key = [0xaau8; 131];
+        let hashed_key = sha256_raw(&long_key);
+        assert_eq!(
+            hmac_sha256_hex(&long_key, b"Test Using Larger Than Block-Size Key"),
+            hmac_sha256_hex(&hashed_key, b"Test Using Larger Than Block-Size Key")
+        );
     }
 }

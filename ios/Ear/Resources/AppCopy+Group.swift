@@ -1,0 +1,53 @@
+import Foundation
+
+extension AppCopy {
+    public var groupSection: String { t("group_section") }
+    public var groupJoinTitle: String { t("group_join_title") }
+    public var groupJoinButton: String { t("group_join_button") }
+    public var groupJoinNew: String { t("group_join_new") }
+    public var groupJoiningBusy: String { t("group_joining_busy") }
+    public var groupJoinedSuccess: String { t("group_joined_success") }
+    public var groupPasteLinkPlaceholder: String { t("group_paste_link_placeholder") }
+    public var groupIdLabel: String { t("group_id_label") }
+    public var groupThisDevice: String { t("group_this_device") }
+    public var groupRevokeAction: String { t("group_revoke_action") }
+    public var groupRevokeAlertTitle: String { t("group_revoke_alert_title") }
+    public func groupRevokeAlertMessage(_ name: String) -> String { f("group_revoke_alert_message", name) }
+    public var groupLeaveAction: String { t("group_leave_action") }
+    public var groupLeaveAlertTitle: String { t("group_leave_alert_title") }
+    public func groupLeaveAlertMessage(_ name: String) -> String { f("group_leave_alert_message", name) }
+    public var groupCustomEndpointPlaceholder: String { t("group_custom_endpoint_placeholder") }
+    public var groupAddEndpoint: String { t("group_add_endpoint") }
+    public var groupCustomEndpointInvalid: String { t("group_custom_endpoint_invalid") }
+    public var groupMembersFooter: String { t("group_members_footer") }
+
+    public func groupOnlineCount(online: Int, total: Int) -> String {
+        f("group_online_count", online, total)
+    }
+
+    public func groupRoleBadge(_ role: DeviceRole) -> String {
+        switch role {
+        case .hub: return t("group_role_hub")
+        case .mobile: return t("group_role_mobile")
+        }
+    }
+
+    public func endpointKindBadge(_ kind: EndpointKind) -> String {
+        switch kind {
+        case .bonjour: return t("group_endpoint_bonjour")
+        case .lan: return t("group_endpoint_lan")
+        case .tailscale: return t("group_endpoint_tailscale")
+        case .manual: return t("group_endpoint_manual")
+        }
+    }
+
+    public func toastJoinedGroup(_ name: String) -> String { f("toast_joined_group", name) }
+    public func toastRevokedFromGroup(_ name: String) -> String { f("toast_revoked_from_group", name) }
+    public func toastDeviceRevoked(_ name: String) -> String { f("toast_device_revoked", name) }
+    public func toastDeletedFromGroup(_ title: String) -> String { f("toast_deleted_from_group", title) }
+
+    public var removeDownload: String { t("remove_download") }
+    public var deleteFromGroup: String { t("delete_from_group") }
+    public var deleteFromGroupAlertTitle: String { t("delete_from_group_alert_title") }
+    public func deleteFromGroupAlertMessage(_ title: String) -> String { f("delete_from_group_alert_message", title) }
+}
