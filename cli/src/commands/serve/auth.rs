@@ -176,6 +176,39 @@ pub fn verify_signed_request<F>(
 where
     F: FnOnce(&str) -> bool,
 {
+    verify_signed_request_with_replay(
+        headers,
+        method,
+        path,
+        body,
+        expected_group_id,
+        group_secret,
+        is_revoked,
+        nonce_cache,
+        now,
+        true,
+    )
+}
+
+/// Verify HMAC-SHA256 headers, group membership, revocation, and timestamp skew,
+/// optionally skipping single-use nonce anti-replay (needed for read-only HTTP Range
+/// media streams where AVURLAsset reuses static `AVURLAssetHTTPHeaderFieldsKey` headers).
+#[allow(clippy::too_many_arguments)]
+pub fn verify_signed_request_with_replay<F>(
+    headers: &HashMap<String, String>,
+    method: &str,
+    path: &str,
+    body: &[u8],
+    expected_group_id: &str,
+    group_secret: &str,
+    is_revoked: F,
+    nonce_cache: &NonceCache,
+    now: u64,
+    check_replay: bool,
+) -> Result<SignedRequestHeaders, AuthError>
+where
+    F: FnOnce(&str) -> bool,
+{
     let parsed = SignedRequestHeaders::from_headers(headers)?;
 
     if !constant_time_eq(parsed.group_id.as_bytes(), expected_group_id.as_bytes()) {
@@ -204,7 +237,9 @@ where
         return Err(AuthError::InvalidSignature);
     }
 
-    nonce_cache.check_and_record(&parsed.device_id, &parsed.nonce, parsed.timestamp, now)?;
+    if check_replay {
+        nonce_cache.check_and_record(&parsed.device_id, &parsed.nonce, parsed.timestamp, now)?;
+    }
     Ok(parsed)
 }
 

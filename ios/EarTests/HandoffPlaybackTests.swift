@@ -122,7 +122,10 @@ private actor MockHandoffSyncAPI: MirrorAPIClientProtocol {
         options: MediaRangeOptions
     ) async throws -> Data {
         guard let full = mediaByVideoId[videoId] else {
-            throw MirrorAPIError.httpError(status: 404, detail: nil)
+            // Simulate an in-flight large transfer so the background download loop
+            // does not mark the mock hub offline before Handoff assertions run.
+            try await Task.sleep(for: .seconds(10))
+            throw CancellationError()
         }
         return full.subdata(in: Int(start)..<Int(end + 1))
     }
