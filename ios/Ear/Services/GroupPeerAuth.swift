@@ -176,7 +176,8 @@ public enum GroupPeerAuth {
         groupSecret: String,
         revocations: [RevokedDevice],
         nonceCache: GroupPeerNonceCache,
-        now: Int64 = Int64(Date().timeIntervalSince1970)
+        now: Int64 = Int64(Date().timeIntervalSince1970),
+        checkReplay: Bool = true
     ) -> Result<GroupPeerSignedHeaders, GroupPeerAuthError> {
         let parsed: GroupPeerSignedHeaders
         switch GroupPeerSignedHeaders.parse(from: headers) {
@@ -212,7 +213,8 @@ public enum GroupPeerAuth {
             return .failure(.invalidSignature)
         }
 
-        if case .failure(let replayError) = nonceCache.checkAndRecord(
+        if checkReplay,
+           case .failure(let replayError) = nonceCache.checkAndRecord(
             deviceId: parsed.deviceId,
             nonce: parsed.nonce,
             timestamp: parsed.timestamp,

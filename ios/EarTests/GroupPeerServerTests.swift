@@ -305,6 +305,13 @@ final class GroupPeerServerTests: XCTestCase {
         XCTAssertEqual(r206.headerValue("X-Ear-Content-Sha256"), sha)
         XCTAssertEqual(r206.bodyData, Data("ABCDEFGHIJ".utf8))
 
+        // AVURLAsset reuses the same static signed headers across multiple byte-range requests.
+        var h206Reuse = h206
+        h206Reuse["Range"] = "bytes=0-3"
+        let r206Reuse = server.routeRequest(GroupPeerHTTPRequest(method: "GET", path: "/v2/videos/vid_m1/media", headers: h206Reuse), now: baseNow)
+        XCTAssertEqual(r206Reuse.statusCode, 206)
+        XCTAssertEqual(r206Reuse.bodyData, Data("0123".utf8))
+
         var h412 = sign(method: "GET", path: "/v2/videos/vid_m1/media", nonce: "n_m_2")
         h412["If-Match"] = "\"sha256:\(String(repeating: "0", count: 64))\""
         XCTAssertEqual(server.routeRequest(GroupPeerHTTPRequest(method: "GET", path: "/v2/videos/vid_m1/media", headers: h412), now: baseNow).statusCode, 412)

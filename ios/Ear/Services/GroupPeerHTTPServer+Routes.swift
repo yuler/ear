@@ -246,12 +246,16 @@ extension GroupPeerHTTPServer {
         path: String,
         now: Int64
     ) -> GroupPeerHTTPResponse {
-        if case .failure(let errorResponse) = verifySignedRequest(request, now: now) {
+        let suffix = String(path.dropFirst("/v2/videos/".count))
+        let components = suffix.split(separator: "/", omittingEmptySubsequences: false)
+        // AVURLAsset HTTP Range streaming reuses static signed headers across multiple
+        // byte-range requests; allow reusable nonces only for read-only GET .../media while
+        // still enforcing HMAC signature, groupId, revocation, and timestamp skew checks.
+        let isMediaStream = method == "GET" && components.count == 2 && components[1] == "media"
+        if case .failure(let errorResponse) = verifySignedRequest(request, now: now, checkReplay: !isMediaStream) {
             return errorResponse
         }
 
-        let suffix = String(path.dropFirst("/v2/videos/".count))
-        let components = suffix.split(separator: "/", omittingEmptySubsequences: false)
         guard components.count == 2 else {
             return GroupPeerHTTPResponse.jsonError(status: 404, reason: "Not Found", code: "not_found")
         }
@@ -415,7 +419,8 @@ extension GroupPeerHTTPServer {
 
     private func verifySignedRequest(
         _ request: GroupPeerHTTPRequest,
-        now: Int64
+        now: Int64,
+        checkReplay: Bool = true
     ) -> SignedRequestVerification {
         guard let identity = dataSource?.currentGroupIdentity,
               let secret = dataSource?.currentGroupSecret,
@@ -438,7 +443,8 @@ extension GroupPeerHTTPServer {
             groupSecret: secret,
             revocations: identity.revocations,
             nonceCache: nonceCache,
-            now: now
+            now: now,
+            checkReplay: checkReplay
         ) {
         case .success(let parsed):
             return .success(parsed)
