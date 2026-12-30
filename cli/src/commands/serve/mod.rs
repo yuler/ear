@@ -223,16 +223,17 @@ pub fn run(opts: &ServeArgs, as_json: bool) -> Result<(), String> {
                                 guard.remove_device(id);
                                 guard.snapshot(count)
                             };
-                            broker.clear_state(id);
+                            broker.disconnect_device(id);
                             emit_cb(snap);
                         }
                     }
                     "reset_group_key" => {
-                        let ok = {
+                        let (ok, server_id) = {
                             let mut guard = st.lock().unwrap();
-                            guard.reset_group_key().is_ok()
+                            (guard.reset_group_key().is_ok(), guard.server_id.clone())
                         };
                         if ok {
+                            broker.disconnect_all(Some(&server_id));
                             let count = cat.scan().len();
                             let snap = st.lock().unwrap().snapshot(count);
                             emit_cb(snap);

@@ -321,3 +321,37 @@ fn loopback_ws_rejects_unauth_and_routes_signed_command_to_hub_with_ack() {
     let _ = server.join();
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn remote_broker_disconnects_revoked_and_reset_peers_immediately() {
+    let broker = RemoteBroker::noop();
+    let (_c1, rx1, _) = broker.register_client("ios-1");
+    let (_c2, rx2, _) = broker.register_client("ipad-2");
+
+    broker.update_state(RemotePlaybackState {
+        device_id: "ios-1".to_string(),
+        device_name: "iPhone".to_string(),
+        role: DeviceRole::Mobile,
+        video_id: Some("vid1".to_string()),
+        title: Some("Lesson 1".to_string()),
+        is_playing: true,
+        position_sec: 12.0,
+        duration_sec: Some(120.0),
+        rate: 1.0,
+        sentence_index: Some(1),
+        total_sentences: Some(10),
+        ab_loop_active: false,
+        updated_at: 100,
+    });
+    assert!(rx2.try_recv().is_ok());
+
+    // Revoking ios-1 drops its channel and removes its state immediately.
+    broker.disconnect_device("ios-1");
+    assert_eq!(rx1.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+    assert!(broker.states_snapshot().is_empty());
+
+    // Drain the state_snapshot broadcast sent to ipad-2 by clear_state, then reset group key.
+    let _ = rx2.try_recv();
+    broker.disconnect_all(Some("hub-1"));
+    assert_eq!(rx2.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+}

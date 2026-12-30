@@ -324,6 +324,38 @@ impl RemoteBroker {
         }
     }
 
+    /// Immediately drops all WebSocket senders for a revoked/removed device and clears its state
+    /// so it stops receiving future playback state broadcasts.
+    pub fn disconnect_device(&self, device_id: &str) {
+        {
+            let mut guard = self.inner.lock().unwrap();
+            guard.peers.remove(device_id);
+        }
+        self.clear_state(device_id);
+    }
+
+    /// Immediately drops all connected WebSocket peers and clears remote peer states
+    /// (preserving only `keep_device_id`, e.g. the local hub after a group key reset).
+    pub fn disconnect_all(&self, keep_device_id: Option<&str>) {
+        let all_states = {
+            let mut guard = self.inner.lock().unwrap();
+            guard.peers.clear();
+            if let Some(keep) = keep_device_id {
+                guard.states.retain(|id, _| id == keep);
+            } else {
+                guard.states.clear();
+            }
+            sorted_states(&guard.states)
+        };
+        if let Some(cb) = &self.on_hub_event {
+            cb(json!({
+                "v": 1,
+                "type": "remote_states",
+                "states": all_states,
+            }));
+        }
+    }
+
     pub fn states_snapshot(&self) -> Vec<RemotePlaybackState> {
         let guard = self.inner.lock().unwrap();
         sorted_states(&guard.states)

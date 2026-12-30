@@ -194,10 +194,8 @@ pub(crate) fn handle_v2_group_revoke(
     state: &Arc<Mutex<MirrorState>>,
     catalog: &Arc<MediaCatalog>,
     on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
-) {
-    let Some(auth) = require_group_auth(stream, req, state, catalog, on_change) else {
-        return;
-    };
+) -> Option<String> {
+    let auth = require_group_auth(stream, req, state, catalog, on_change)?;
     let Ok(payload) = serde_json::from_slice::<GroupRevokeRequestBody>(&req.body) else {
         let _ = write_json(
             stream,
@@ -205,27 +203,29 @@ pub(crate) fn handle_v2_group_revoke(
             "Bad Request",
             &json!({ "error": "invalid_json" }),
         );
-        return;
+        return None;
     };
     let library_count = catalog.scan().len();
     let outcome = {
         let mut guard = state.lock().unwrap();
         if guard.revoke_device(&payload.target_device_id, &auth.device_id) {
+            let revoked_id = payload.target_device_id.trim().to_string();
             let body = json!({
                 "ok": true,
-                "revokedDeviceId": payload.target_device_id.trim(),
+                "revokedDeviceId": revoked_id,
                 "revocations": guard.revocations,
             });
             let snap = guard.snapshot(library_count);
-            Some((body, snap))
+            Some((revoked_id, body, snap))
         } else {
             None
         }
     };
     match outcome {
-        Some((body, snap)) => {
+        Some((revoked_id, body, snap)) => {
             on_change(snap);
             let _ = write_json(stream, 200, "OK", &body);
+            Some(revoked_id)
         }
         None => {
             let _ = write_json(
@@ -234,6 +234,7 @@ pub(crate) fn handle_v2_group_revoke(
                 "Bad Request",
                 &json!({ "error": "invalid_target" }),
             );
+            None
         }
     }
 }
@@ -258,195 +259,3 @@ pub(crate) fn handle_v2_library(
             guard.server_name.clone(),
         )
     };
-    let body = json!({
-        "groupId": group_id,
-        "deviceId": device_id,
-        "deviceName": device_name,
-        "items": items,
-        "captionUpdates": caption_updates,
-    });
-    let _ = write_json(stream, 200, "OK", &body);
-}
-
-pub(crate) fn handle_v2_video_asset(
-    stream: &mut TcpStream,
-    req: &HttpRequest,
-    path: &str,
-    state: &Arc<Mutex<MirrorState>>,
-    catalog: &Arc<MediaCatalog>,
-    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
-) {
-    let rest = &path["/v2/videos/".len()..];
-    let parts: Vec<&str> = rest.split('/').collect();
-    // AVURLAsset HTTP Range streaming reuses the same static signed headers across multiple
-    // byte-range requests; allow reusable nonces only for read-only GET .../media while
-    // still enforcing HMAC signature, groupId, revocation, and timestamp window checks.
-    let is_media_stream = req.method == "GET" && parts.len() == 2 && parts[1] == "media";
-    let Some(_auth) =
-        require_group_auth_with_replay(stream, req, state, catalog, on_change, !is_media_stream)
-    else {
-        return;
-    };
-    if parts.len() != 2 {
-        let _ = write_json(stream, 404, "Not Found", &json!({ "error": "not_found" }));
-        return;
-    }
-    serve_video_asset(stream, req, parts[0], parts[1], catalog);
-}
-
-pub(crate) fn handle_v2_video_delete(
-    stream: &mut TcpStream,
-    req: &HttpRequest,
-    path: &str,
-    state: &Arc<Mutex<MirrorState>>,
-    catalog: &Arc<MediaCatalog>,
-    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
-) {
-    let Some(_auth) = require_group_auth(stream, req, state, catalog, on_change) else {
-        return;
-    };
-    let video_id = &path["/v2/videos/".len()..];
-    match catalog.delete_video(video_id) {
-        Ok(true) => {
-            let count = catalog.scan().len();
-            let snap = state.lock().unwrap().snapshot(count);
-            on_change(snap);
-            let _ = write_json(
-                stream,
-                200,
-                "OK",
-                &json!({ "ok": true, "deleted": true, "videoId": video_id }),
-            );
-        }
-        Ok(false) => {
-            let _ = write_json(stream, 404, "Not Found", &json!({ "error": "not_found" }));
-        }
-        Err(err) => {
-            let _ = write_json(stream, 400, "Bad Request", &json!({ "error": err }));
-        }
-    }
-}
-
-pub(crate) fn handle_v2_study_sync(
-    stream: &mut TcpStream,
-    req: &HttpRequest,
-    state: &Arc<Mutex<MirrorState>>,
-    catalog: &Arc<MediaCatalog>,
-    study_store: &Arc<StudyStore>,
-    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
-) {
-    let Some(_auth) = require_group_auth(stream, req, state, catalog, on_change) else {
-        return;
-    };
-    let payload = if req.body.is_empty() {
-        StudySyncRequestBody::default()
-    } else {
-        match serde_json::from_slice::<StudySyncRequestBody>(&req.body) {
-            Ok(p) => p,
-            Err(_) => {
-                let _ = write_json(
-                    stream,
-                    400,
-                    "Bad Request",
-                    &json!({ "error": "invalid_json" }),
-                );
-                return;
-            }
-        }
-    };
-    if !payload.states.is_empty() {
-        let _ = study_store.merge_batch(payload.states);
-    }
-    let states = study_store.load_since(payload.since);
-    let body = json!({
-        "ok": true,
-        "serverTime": now_secs(),
-        "states": states,
-    });
-    let _ = write_json(stream, 200, "OK", &body);
-}
-
-pub(crate) fn handle_v2_study_get(
-    stream: &mut TcpStream,
-    req: &HttpRequest,
-    path: &str,
-    state: &Arc<Mutex<MirrorState>>,
-    catalog: &Arc<MediaCatalog>,
-    study_store: &Arc<StudyStore>,
-    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
-) {
-    let Some(_auth) = require_group_auth(stream, req, state, catalog, on_change) else {
-        return;
-    };
-    let video_id = &path["/v2/study/".len()..];
-    if !is_safe_video_id(video_id) {
-        let _ = write_json(
-            stream,
-            400,
-            "Bad Request",
-            &json!({ "error": "invalid_video_id" }),
-        );
-        return;
-    }
-    match study_store.load_one(video_id) {
-        Some(study_state) => {
-            let body = serde_json::to_value(&study_state).unwrap_or_else(|_| json!({}));
-            let _ = write_json(stream, 200, "OK", &body);
-        }
-        None => {
-            let _ = write_json(stream, 404, "Not Found", &json!({ "error": "not_found" }));
-        }
-    }
-}
-
-pub(crate) fn require_group_auth(
-    stream: &mut TcpStream,
-    req: &HttpRequest,
-    state: &Arc<Mutex<MirrorState>>,
-    catalog: &Arc<MediaCatalog>,
-    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
-) -> Option<SignedRequestHeaders> {
-    require_group_auth_with_replay(stream, req, state, catalog, on_change, true)
-}
-
-fn require_group_auth_with_replay(
-    stream: &mut TcpStream,
-    req: &HttpRequest,
-    state: &Arc<Mutex<MirrorState>>,
-    catalog: &Arc<MediaCatalog>,
-    on_change: &(dyn Fn(ServerSnapshot) + Send + Sync),
-    check_replay: bool,
-) -> Option<SignedRequestHeaders> {
-    let (result, admitted) = {
-        let mut guard = state.lock().unwrap();
-        let before = guard.devices.len();
-        let res = guard.verify_group_request_with_replay(
-            &req.headers,
-            &req.method,
-            &req.path,
-            &req.body,
-            check_replay,
-        );
-        let after = guard.devices.len();
-        (res, after > before)
-    };
-    match result {
-        Ok(parsed) => {
-            if admitted {
-                let count = catalog.scan().len();
-                let snap = state.lock().unwrap().snapshot(count);
-                on_change(snap);
-            }
-            Some(parsed)
-        }
-        Err(err) => {
-            let _ = write_json(
-                stream,
-                401,
-                "Unauthorized",
-                &json!({ "error": err.error_code() }),
-            );
-            None
-        }
-    }
-}
