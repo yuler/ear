@@ -152,6 +152,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.preflight.outputs.tag }}
           PREV_TAG: ${{ needs.preflight.outputs.prev_tag }}
           COMMIT: ${{ needs.preflight.outputs.commit }}
