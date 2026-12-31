@@ -200,6 +200,66 @@ if bash "$root/scripts/release.sh" </dev/null >/dev/null 2>&1; then
   echo "Expected interactive mode without TTY to fail" >&2
   exit 1
 fi
+
+# Multi-tag pushes must run one `git push origin <tag>` per tag (GitHub drops
+# push/create webhooks when >3 tags are pushed in a single git push).
+mkdir -p "$tmp/push-bin"
+cat > "$tmp/push-bin/git" <<'MOCKGIT'
+#!/usr/bin/env bash
+set -euo pipefail
+args=("$@")
+if [[ "${args[0]:-}" == "-C" ]]; then
+  args=("${args[@]:2}")
+fi
+if [[ "${args[0]:-}" == "push" ]]; then
+  printf '%s\n' "${args[*]}" >> "$PUSH_LOG"
+  if [[ -n "${FAIL_ON_TAG:-}" && "${args[2]:-}" == "$FAIL_ON_TAG" ]]; then
+    exit 1
+  fi
+  exit 0
+fi
+exec /usr/bin/git "$@"
+MOCKGIT
+chmod +x "$tmp/push-bin/git"
+
+PUSH_LOG="$tmp/push.log"
+: > "$PUSH_LOG"
+(
+  export PATH="$tmp/push-bin:$PATH" PUSH_LOG
+  # shellcheck source=release.sh
+  source "$root/scripts/release.sh"
+  push_tags_individually desktop-v0.1.0 cli-v0.1.0 extension-v0.1.0 macos-v0.1.0 ios-v0.1.0 >/dev/null
+)
+expected_pushes=$'push origin desktop-v0.1.0\npush origin cli-v0.1.0\npush origin extension-v0.1.0\npush origin macos-v0.1.0\npush origin ios-v0.1.0'
+[ "$(<"$PUSH_LOG")" = "$expected_pushes" ] || {
+  echo "Expected 5 individual git push calls, got:" >&2
+  cat "$PUSH_LOG" >&2
+  exit 1
+}
+
+# Mid-way push failure fails fast and prints already-pushed + remaining retry commands
+: > "$PUSH_LOG"
+fail_err="$tmp/push-fail.err"
+if (
+  export PATH="$tmp/push-bin:$PATH" PUSH_LOG FAIL_ON_TAG="extension-v0.1.0"
+  # shellcheck source=release.sh
+  source "$root/scripts/release.sh"
+  push_tags_individually desktop-v0.1.0 cli-v0.1.0 extension-v0.1.0 macos-v0.1.0 ios-v0.1.0
+) >/dev/null 2>"$fail_err"; then
+  echo "Expected push_tags_individually to fail when extension-v0.1.0 fails" >&2
+  exit 1
+fi
+expected_partial=$'push origin desktop-v0.1.0\npush origin cli-v0.1.0\npush origin extension-v0.1.0'
+[ "$(<"$PUSH_LOG")" = "$expected_partial" ] || {
+  echo "Expected fail-fast after 3rd tag, got:" >&2
+  cat "$PUSH_LOG" >&2
+  exit 1
+}
+grep -qF -- 'Already pushed: desktop-v0.1.0 cli-v0.1.0' "$fail_err"
+grep -qF -- 'git push origin extension-v0.1.0' "$fail_err"
+grep -qF -- 'git push origin macos-v0.1.0' "$fail_err"
+grep -qF -- 'git push origin ios-v0.1.0' "$fail_err"
+
 grep -qF -- '[tasks.release]' "$root/mise.toml"
 
 # resolve-version.sh prefers desktop-v* over legacy v* and ignores other product prefixes
