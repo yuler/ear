@@ -126,6 +126,33 @@ repo_actions_url() {
   esac
 }
 
+# Push tags one at a time. GitHub suppresses push/create webhooks (and therefore
+# `on: push: tags:` Actions workflows) whenever more than 3 tags are pushed in
+# a single `git push` invocation.
+push_tags_individually() {
+  local tags=("$@")
+  local total="${#tags[@]}"
+  local pushed=()
+  local idx tag
+
+  for ((idx = 0; idx < total; idx++)); do
+    tag="${tags[$idx]}"
+    if ! ui_spin "Pushing tag $tag ($((idx + 1))/$total)..." git -C "$ROOT_DIR" push origin "$tag"; then
+      ui_err "Failed to push tag $tag."
+      if ((${#pushed[@]} > 0)); then
+        printf 'Already pushed: %s\n' "${pushed[*]}" >&2
+      fi
+      printf 'Retry remaining tag(s) individually:\n' >&2
+      local rem
+      for ((rem = idx; rem < total; rem++)); do
+        printf '  git push origin %s\n' "${tags[$rem]}" >&2
+      done
+      return 1
+    fi
+    pushed+=("$tag")
+  done
+}
+
 # ── Direct CLI mode ───────────────────────────────────────────────────────────
 run_direct_mode() {
   local product="$1" bump="$2"
@@ -189,6 +216,10 @@ run_direct_mode() {
   fi
   echo "Tagged and pushed ${next_tag}."
 }
+
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  return 0
+fi
 
 if [[ "${#POSITIONAL[@]}" -eq 2 ]]; then
   run_direct_mode "${POSITIONAL[0]}" "${POSITIONAL[1]}"
@@ -536,7 +567,9 @@ if [[ "$DRY_RUN" == "true" ]]; then
   for tag in "${PLANNED_TAGS[@]}"; do
     printf '  git tag -a %s -m "Release %s" %s\n' "$tag" "$tag" "$MAIN_REF"
   done
-  printf '  git push origin %s\n' "${PLANNED_TAGS[*]}"
+  for tag in "${PLANNED_TAGS[@]}"; do
+    printf '  git push origin %s\n' "$tag"
+  done
   exit 0
 fi
 
@@ -551,7 +584,7 @@ for tag in "${PLANNED_TAGS[@]}"; do
 done
 
 if [[ "${EAR_RELEASE_NO_PUSH:-0}" != "1" ]]; then
-  ui_spin "Pushing tags to origin..." git -C "$ROOT_DIR" push origin "${PLANNED_TAGS[@]}"
+  push_tags_individually "${PLANNED_TAGS[@]}"
 fi
 
 ui_ok "Released: ${PLANNED_TAGS[*]}"
