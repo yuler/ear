@@ -61,15 +61,6 @@ impl LinuxDistro {
         distro
     }
 
-    pub fn common_webkitgtk_commands() -> &'static [&'static str] {
-        &[
-            "Arch / Omarchy:  sudo pacman -S webkitgtk-6.0",
-            "Ubuntu / Debian: sudo apt install libwebkitgtk-6.0-4",
-            "Fedora:          sudo dnf install webkitgtk6.0",
-            "openSUSE:        sudo zypper install libwebkitgtk-6_0-4",
-        ]
-    }
-
     pub fn common_gstreamer_commands() -> &'static [&'static str] {
         &[
             "Arch / Omarchy:  sudo pacman -S gst-plugins-good gst-libav gst-plugins-ugly gst-plugins-bad",
@@ -157,23 +148,6 @@ impl LinuxDistro {
         }
     }
 
-    pub fn webkitgtk_install_cmd(&self) -> String {
-        match self.family {
-            DistroFamily::Arch => "sudo pacman -S webkitgtk-6.0".to_string(),
-            DistroFamily::Debian => "sudo apt install libwebkitgtk-6.0-4".to_string(),
-            DistroFamily::Fedora => "sudo dnf install webkitgtk6.0".to_string(),
-            DistroFamily::Suse => "sudo zypper install libwebkitgtk-6_0-4".to_string(),
-            DistroFamily::Alpine => "sudo apk add webkit2gtk-6.0".to_string(),
-            DistroFamily::Void => "sudo xbps-install -S webkit2gtk-6.0".to_string(),
-            DistroFamily::Unknown => [
-                "Arch/Omarchy:  sudo pacman -S webkitgtk-6.0",
-                "Ubuntu/Debian: sudo apt install libwebkitgtk-6.0-4",
-                "Fedora:        sudo dnf install webkitgtk6.0",
-            ]
-            .join("\n  "),
-        }
-    }
-
     pub fn gstreamer_install_cmd(&self) -> String {
         match self.family {
             DistroFamily::Arch => {
@@ -221,78 +195,6 @@ pub struct DependencyReport {
     pub version: Option<String>,
     pub details: Option<String>,
     pub install_cmd: Option<String>,
-}
-
-pub fn check_webkitgtk(distro: &LinuxDistro) -> DependencyReport {
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = distro;
-        return DependencyReport {
-            name: "WebKitGTK 6.0".to_string(),
-            required: false,
-            ok: true,
-            path: None,
-            version: None,
-            details: Some("Not required on this OS (built-in platform webview)".to_string()),
-            install_cmd: None,
-        };
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        // 1. Check ldconfig cache
-        if let Ok(out) = Command::new("ldconfig").arg("-p").output() {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            for line in stdout.lines() {
-                if line.contains("libwebkitgtk-6.0.so.4") {
-                    let path = line.split("=>").nth(1).map(|p| p.trim().to_string());
-                    return DependencyReport {
-                        name: "WebKitGTK 6.0".to_string(),
-                        required: true,
-                        ok: true,
-                        path,
-                        version: None,
-                        details: Some("Dynamic library found via ldconfig".to_string()),
-                        install_cmd: None,
-                    };
-                }
-            }
-        }
-
-        // 2. Check candidate filesystem paths
-        let candidates = [
-            "/usr/lib/libwebkitgtk-6.0.so.4",
-            "/usr/lib64/libwebkitgtk-6.0.so.4",
-            "/usr/lib/x86_64-linux-gnu/libwebkitgtk-6.0.so.4",
-            "/usr/lib/aarch64-linux-gnu/libwebkitgtk-6.0.so.4",
-            "/usr/local/lib/libwebkitgtk-6.0.so.4",
-        ];
-        for candidate in candidates {
-            if Path::new(candidate).exists() {
-                return DependencyReport {
-                    name: "WebKitGTK 6.0".to_string(),
-                    required: true,
-                    ok: true,
-                    path: Some(candidate.to_string()),
-                    version: None,
-                    details: Some("Dynamic library found in filesystem".to_string()),
-                    install_cmd: None,
-                };
-            }
-        }
-
-        DependencyReport {
-            name: "WebKitGTK 6.0".to_string(),
-            required: true,
-            ok: false,
-            path: None,
-            version: None,
-            details: Some(
-                "Required by Native Shell Linux host for rendering web views".to_string(),
-            ),
-            install_cmd: Some(distro.webkitgtk_install_cmd()),
-        }
-    }
 }
 
 pub fn check_gstreamer(distro: &LinuxDistro) -> DependencyReport {
@@ -443,35 +345,27 @@ pub fn run(args: &DoctorArgs, is_json: bool) -> Result<(), String> {
     let is_preflight = args.preflight;
 
     let distro = LinuxDistro::detect();
-    let webkit = check_webkitgtk(&distro);
     let gstreamer = check_gstreamer(&distro);
     let ffmpeg = check_ffmpeg(&distro);
 
     // In preflight mode (called during Linux app startup):
-    // Only fail if critical startup dependency (WebKitGTK) is missing.
+    // Only fail if a critical startup dependency is missing (GStreamer core on Linux).
     if is_preflight {
-        if !webkit.ok {
-            eprintln!("Error: Missing required runtime dependency 'WebKitGTK 6.0' (libwebkitgtk-6.0.so.4).");
-            eprintln!("Ear cannot start without WebKitGTK 6.0.");
-            eprintln!();
-            eprintln!("To install WebKitGTK 6.0 on your system ({}):", distro.name);
-            if let Some(ref cmd) = webkit.install_cmd {
+        if gstreamer.required && !gstreamer.ok {
+            eprintln!("Error: Missing required runtime dependency '{}'.", gstreamer.name);
+            if let Some(ref cmd) = gstreamer.install_cmd {
+                eprintln!("To install on your system ({}):", distro.name);
                 eprintln!("  {}", cmd);
             }
             eprintln!();
-            eprintln!("Installation commands for common Linux distributions:");
-            for line in LinuxDistro::common_webkitgtk_commands() {
-                eprintln!("  • {}", line);
-            }
-            eprintln!();
             eprintln!("Run `ear doctor` for a full environment diagnostics report.");
-            return Err("Missing required dependency: WebKitGTK 6.0".to_string());
+            return Err(format!("Missing required dependency: {}", gstreamer.name));
         }
         return Ok(());
     }
 
     if is_json {
-        let all_ok = webkit.ok && gstreamer.ok && ffmpeg.ok;
+        let all_ok = gstreamer.ok && ffmpeg.ok;
         let payload = json!({
             "v": 1,
             "type": "doctor",
@@ -484,19 +378,9 @@ pub fn run(args: &DoctorArgs, is_json: bool) -> Result<(), String> {
             },
             "allOk": all_ok,
             "commonCommands": {
-                "webkitgtk": LinuxDistro::common_webkitgtk_commands(),
                 "gstreamer": LinuxDistro::common_gstreamer_commands(),
             },
             "dependencies": {
-                "webkitgtk": {
-                    "name": webkit.name,
-                    "required": webkit.required,
-                    "ok": webkit.ok,
-                    "path": webkit.path,
-                    "version": webkit.version,
-                    "details": webkit.details,
-                    "installCommand": webkit.install_cmd,
-                },
                 "gstreamer": {
                     "name": gstreamer.name,
                     "required": gstreamer.required,
@@ -532,7 +416,7 @@ pub fn run(args: &DoctorArgs, is_json: bool) -> Result<(), String> {
     );
     println!();
 
-    let reports = [&webkit, &gstreamer, &ffmpeg];
+    let reports = [&gstreamer, &ffmpeg];
     let mut has_errors = false;
 
     for r in reports {
@@ -563,12 +447,7 @@ pub fn run(args: &DoctorArgs, is_json: bool) -> Result<(), String> {
                     println!("        {}", line);
                 }
             }
-            if r.name == "WebKitGTK 6.0" {
-                println!("      Other common Linux distributions:");
-                for line in LinuxDistro::common_webkitgtk_commands() {
-                    println!("        • {}", line);
-                }
-            } else if r.name == "GStreamer Plugins" {
+            if r.name == "GStreamer Plugins" {
                 println!("      Other common Linux distributions:");
                 for line in LinuxDistro::common_gstreamer_commands() {
                     println!("        • {}", line);
@@ -603,7 +482,7 @@ ID_LIKE=arch
         let distro = LinuxDistro::parse_os_release(content);
         assert_eq!(distro.family, DistroFamily::Arch);
         assert_eq!(distro.name, "Omarchy Linux");
-        assert!(distro.webkitgtk_install_cmd().contains("pacman -S"));
+        assert!(distro.gstreamer_install_cmd().contains("pacman -S"));
     }
 
     #[test]
@@ -617,7 +496,7 @@ ID_LIKE=debian
         let distro = LinuxDistro::parse_os_release(content);
         assert_eq!(distro.family, DistroFamily::Debian);
         assert_eq!(distro.name, "Ubuntu 24.04 LTS");
-        assert!(distro.webkitgtk_install_cmd().contains("apt install"));
+        assert!(distro.gstreamer_install_cmd().contains("apt install"));
     }
 
     #[test]
@@ -629,7 +508,7 @@ ID=fedora
 "#;
         let distro = LinuxDistro::parse_os_release(content);
         assert_eq!(distro.family, DistroFamily::Fedora);
-        assert!(distro.webkitgtk_install_cmd().contains("dnf install"));
+        assert!(distro.gstreamer_install_cmd().contains("dnf install"));
     }
 
     #[test]
@@ -639,7 +518,6 @@ ID=fedora
             name: "Arch Linux".to_string(),
             family: DistroFamily::Arch,
         };
-        assert!(!distro.webkitgtk_install_cmd().is_empty());
         assert!(!distro.gstreamer_install_cmd().is_empty());
         assert!(!distro.ffmpeg_install_cmd().is_empty());
     }

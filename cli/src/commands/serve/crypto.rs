@@ -5,7 +5,7 @@ use std::path::Path;
 /// Fill `buf` with bytes from the operating system's CSPRNG.
 /// Fails closed if the OS entropy source is unavailable — never falls back to weak hashes.
 pub fn fill_os_random(buf: &mut [u8]) -> Result<(), String> {
-    getrandom::getrandom(buf).map_err(|e| format!("OS CSPRNG unavailable: {e}"))
+    getrandom::fill(buf).map_err(|e| format!("OS CSPRNG unavailable: {e}"))
 }
 
 /// Generate a lowercase hex string from `bytes` OS-random bytes.

@@ -3,10 +3,10 @@
 # Note: Xcode / Swift on macOS are provided by the host OS rather than mise.
 
 [tools]
-"github:longbridge/nsh" = "0.9.0"
+"github:longbridge/nsh" = "0.12.0"
 # Interactive CLI prompts used by scripts/menu.sh, scripts/prototypes.sh, and scripts/release.sh
-gum = "0.17.0"
-xcodegen = { version = "2.48.0", os = ["macos"] }
+gum = "2.0.2"
+xcodegen = { version = "2.49.1", os = ["macos"] }
 
 [env]
 _.file = ".env"
@@ -18,7 +18,7 @@ description = "Interactive task launcher (gum)"
 run = "./scripts/menu.sh"
 
 [tasks.setup]
-description = "Install tools, local Ear CLI (release), and Linux host deps (WebKitGTK 6)"
+description = "Install tools, local Ear CLI (release), and Linux host deps (GStreamer)"
 run = "bash scripts/setup.sh"
 
 [tasks.dev]
@@ -34,7 +34,7 @@ description = "Remove build artifacts across all *:clean tasks (CLI, Desktop, Ex
 depends = ["*:clean"]
 
 [tasks.doctor]
-description = "Check system dependencies (WebKitGTK, GStreamer, ffmpeg)"
+description = "Check system dependencies (GStreamer, ffmpeg)"
 depends = ["cli:dev"]
 run = "cli/target/debug/ear doctor"
 

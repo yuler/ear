@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -84,7 +84,7 @@ jobs:
             echo "Using preinstalled xcodegen: $(command -v xcodegen)"
             exit 0
           fi
-          XCODEGEN_VERSION="2.48.0"
+          XCODEGEN_VERSION="2.49.1"
           CACHE_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/xcodegen/$XCODEGEN_VERSION"
           if [[ ! -x "$CACHE_DIR/xcodegen/bin/xcodegen" ]]; then
             mkdir -p "$CACHE_DIR"
@@ -195,7 +195,7 @@ jobs:
           set -euo pipefail
           umask 077
 
-          SPARKLE_VERSION="2.7.0"
+          SPARKLE_VERSION="2.11.2"
           SPARKLE_CACHE="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/sparkle/$SPARKLE_VERSION"
           if [[ ! -x "$SPARKLE_CACHE/bin/generate_appcast" ]]; then
             mkdir -p "$SPARKLE_CACHE"

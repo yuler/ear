@@ -114,7 +114,7 @@ export function HandoffBanner(props: {
                     class={`flex-row items-center gap-1 rounded-md border px-2 py-1 active:opacity-80 ${
                       remoteOpen()
                         ? "border-brand bg-brand text-white"
-                        : "border-brand/30 bg-surface"
+                        : "border-brand/30 bg-raised"
                     }`}
                   >
                     <Icon

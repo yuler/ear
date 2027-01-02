@@ -24,21 +24,6 @@ PREFLIGHT_STATUS=0
 if [[ -x "$DIR/ear" ]]; then
   # Capture output while allowing stderr
   PREFLIGHT_OUTPUT=$("$DIR/ear" doctor --preflight 2>&1) || PREFLIGHT_STATUS=$?
-else
-  # Minimal fallback check if ear CLI binary is missing
-  if ! ldconfig -p 2>/dev/null | grep -q "libwebkitgtk-6.0.so.4" && \
-     [[ ! -f /usr/lib/libwebkitgtk-6.0.so.4 ]] && \
-     [[ ! -f /usr/lib64/libwebkitgtk-6.0.so.4 ]] && \
-     [[ ! -f /usr/lib/x86_64-linux-gnu/libwebkitgtk-6.0.so.4 ]] && \
-     [[ ! -f /usr/local/lib/libwebkitgtk-6.0.so.4 ]]; then
-    PREFLIGHT_STATUS=1
-    PREFLIGHT_OUTPUT="Error: Missing required runtime dependency 'WebKitGTK 6.0' (libwebkitgtk-6.0.so.4).
-Please install WebKitGTK 6.0 for your distribution:
-  • Arch / Omarchy:  sudo pacman -S webkitgtk-6.0
-  • Ubuntu / Debian: sudo apt install libwebkitgtk-6.0-4
-  • Fedora:          sudo dnf install webkitgtk6.0
-  • openSUSE:        sudo zypper install libwebkitgtk-6_0-4"
-  fi
 fi
 
 if [[ "$PREFLIGHT_STATUS" -eq 0 ]]; then

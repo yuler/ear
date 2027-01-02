@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
@@ -83,7 +83,7 @@ jobs:
             echo "Using preinstalled xcodegen: $(command -v xcodegen)"
             exit 0
           fi
-          XCODEGEN_VERSION="2.48.0"
+          XCODEGEN_VERSION="2.49.1"
           CACHE_DIR="${RUNNER_TOOL_CACHE:-$RUNNER_TEMP}/xcodegen/$XCODEGEN_VERSION"
           if [[ ! -x "$CACHE_DIR/xcodegen/bin/xcodegen" ]]; then
             mkdir -p "$CACHE_DIR"
@@ -194,16 +194,16 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          ASC_VERSION="7.5.0"
+          ASC_VERSION="7.27.0"
           ARCH="$(uname -m)"
           case "$ARCH" in
             arm64|aarch64)
               ASC_ARCH="arm64"
-              EXPECTED_SHA256="1a66c105a360adece05d45db8a9ed6d1f1842a806161ce6cc0f443ffdc6ac493"
+              EXPECTED_SHA256="0b2ec136de8a6d731270c7ccf5078ba35f4392401e85c3754ef60256700aaf65"
               ;;
             x86_64|amd64)
               ASC_ARCH="amd64"
-              EXPECTED_SHA256="356e5a6a39f17df703c3a4533a384f30dcc6b67cf1c340164e2db5d0f1f1e7ce"
+              EXPECTED_SHA256="06637ab83751acbdaa01599f0c00faf50dbd56cf4f0b6dd8b63db387995c5969"
               ;;
             *)
               echo "::error::Unsupported macOS architecture: $ARCH"
