@@ -53,8 +53,8 @@ Community contributions are warmly welcome! You can recommend videos in two ways
 
 ```sh
 mise run menu                  # interactive task picker (gum)
-mise run setup                 # installs tools, local release `ear` CLI, Linux WebKitGTK 6
-mise run doctor                # checks system dependencies (WebKitGTK, GStreamer, ffmpeg)
+mise run setup                 # installs tools, local release `ear` CLI, Linux GStreamer plugins
+mise run doctor                # checks system dependencies (GStreamer, ffmpeg)
 mise run cli:build             # release-build `ear` into cli/target/release/ear
 mise run cli:dev               # debug-build `ear` into cli/target/debug/ear
 mise run cli:install           # build local CLI and symlink ~/.local/bin/ear (pass -- --release for release)
@@ -75,15 +75,15 @@ mise run check                 # runs `nsh check desktop`
 
 ### Linux Dependencies
 
-Ear on Linux relies on `webkitgtk-6.0` for web view rendering and `gstreamer` plugins for MP4/H.264/AAC media playback.
+Ear on Linux relies on `gstreamer` plugins for MP4/H.264/AAC media playback.
 
 Run `ear doctor` (or `mise run doctor`) to verify your environment anytime.
 
 To install manually for your distribution:
-- **Arch / Omarchy**: `sudo pacman -S webkitgtk-6.0 gst-plugins-good gst-libav gst-plugins-ugly gst-plugins-bad`
-- **Ubuntu / Debian**: `sudo apt install libwebkitgtk-6.0-4 gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-plugins-bad`
-- **Fedora**: `sudo dnf install webkitgtk6.0 gstreamer1-plugins-good gstreamer1-plugin-libav`
-- **openSUSE**: `sudo zypper install libwebkitgtk-6_0-4 gstreamer-plugins-good gstreamer-plugins-libav`
+- **Arch / Omarchy**: `sudo pacman -S gst-plugins-good gst-libav gst-plugins-ugly gst-plugins-bad`
+- **Ubuntu / Debian**: `sudo apt install gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-plugins-bad`
+- **Fedora**: `sudo dnf install gstreamer1-plugins-good gstreamer1-plugin-libav`
+- **openSUSE**: `sudo zypper install gstreamer-plugins-good gstreamer-plugins-libav`
 
 GitHub writes: Cozilla41.
 

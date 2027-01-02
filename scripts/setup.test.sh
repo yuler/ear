@@ -15,7 +15,7 @@ case "${0##*/}" in
   uname) echo "${TEST_OS:-Linux}" ;;
   ear)
     echo 'ear doctor' >> "$TEST_LOG"
-    # A healthy WebKitGTK desktop still returns zero with missing optional codecs.
+    # A healthy desktop still returns zero with missing optional codecs.
     exit "${DOCTOR_STATUS:-0}"
     ;;
   gst-inspect-1.0)

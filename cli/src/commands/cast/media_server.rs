@@ -148,7 +148,7 @@ impl Drop for CastMediaServer {
 
 fn generate_token() -> Result<String, String> {
     let mut bytes = [0u8; 16];
-    getrandom::getrandom(&mut bytes).map_err(|e| format!("Failed to generate cast token: {e}"))?;
+    getrandom::fill(&mut bytes).map_err(|e| format!("Failed to generate cast token: {e}"))?;
     let mut out = String::with_capacity(32);
     for b in bytes {
         out.push_str(&format!("{b:02x}"));

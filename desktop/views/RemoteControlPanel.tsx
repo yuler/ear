@@ -114,7 +114,7 @@ export function RemoteControlPanel(props: {
         const curVideo = () => props.currentVideo?.() ?? null;
 
         return (
-          <View class="mt-1.5 rounded-lg border border-line bg-surface p-3 shadow-sm">
+          <View class="mt-1.5 rounded-lg border border-line bg-raised p-3 shadow-sm">
             <View class="flex-row items-center justify-between gap-2">
               <View class="min-w-0 flex-1 flex-row items-center gap-2">
                 <Icon name="smartphone" size={14} tone="brand" />
