@@ -168,40 +168,36 @@ final class MirrorFileStoreTests: XCTestCase {
         XCTAssertEqual(preservedStudy.totalSentences, 40)
     }
 
-    func testLegacyMigrationAndExternalDeletionReconciliation() async throws {
+    func testExternalDeletionReconciliationDetectsMissingPublicMedia() async throws {
         let store = DiskMirrorFileStore(rootURL: tempRoot)
-        let legacyDir = tempRoot.appendingPathComponent("library/vid_legacy", isDirectory: true)
-        try FileManager.default.createDirectory(at: legacyDir, withIntermediateDirectories: true)
-        let legacyMedia = legacyDir.appendingPathComponent("media.mp4")
-        let legacyCaps = legacyDir.appendingPathComponent("captions.json")
-        try Data("legacy-video".utf8).write(to: legacyMedia)
-        try Data("{\"cues\":[]}".utf8).write(to: legacyCaps)
-
+        let payload = Data("public-video".utf8)
+        _ = try await store.appendMediaChunk(videoId: "vid_extdel", ext: "mp4", data: payload, expectedOffset: 0)
+        let fileName = try await store.finalizeMedia(
+            videoId: "vid_extdel",
+            title: "Public Video",
+            ext: "mp4",
+            expectedSha256: nil
+        )
         let rec = LocalItemRecord(
-            videoId: "vid_legacy",
+            videoId: "vid_extdel",
             state: .ready,
-            title: "Legacy Video",
-            sizeBytes: 12,
-            downloadedBytes: 12,
+            title: "Public Video",
+            sizeBytes: Int64(payload.count),
+            downloadedBytes: Int64(payload.count),
             mediaExt: "mp4",
-            hasCaptions: true,
-            localFileName: "media.mp4",
-            captionsFileName: "captions.json",
+            hasCaptions: false,
+            localFileName: fileName,
             updatedAt: 100
         )
-
-        let migrated = await store.migrateLegacyFilesIfNeeded(localItems: ["vid_legacy": rec])
-        let updated = try XCTUnwrap(migrated["vid_legacy"])
-        XCTAssertEqual(updated.localFileName, "Legacy Video [vid_legacy].mp4")
-        XCTAssertEqual(updated.captionsFileName, "subtitles/Legacy Video [vid_legacy].json")
-        let migratedURL = await store.mediaURL(videoId: "vid_legacy", fileName: updated.localFileName!)
-        XCTAssertNotNil(migratedURL)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyMedia.path))
+        let resolvedURL = await store.mediaURL(videoId: "vid_extdel", fileName: fileName)
+        let url = try XCTUnwrap(resolvedURL)
+        let initialMissing = await store.reconcileExternalDeletions(localItems: ["vid_extdel": rec])
+        XCTAssertTrue(initialMissing.isEmpty)
 
         // Simulate user deleting the file in iOS Files app.
-        try FileManager.default.removeItem(at: XCTUnwrap(migratedURL))
-        let missingIds = await store.reconcileExternalDeletions(localItems: migrated)
-        XCTAssertEqual(missingIds, ["vid_legacy"])
+        try FileManager.default.removeItem(at: url)
+        let missingIds = await store.reconcileExternalDeletions(localItems: ["vid_extdel": rec])
+        XCTAssertEqual(missingIds, ["vid_extdel"])
     }
 
     func testLegacyMirrorSettingsWithAccentDecodesCleanly() throws {
@@ -266,49 +262,6 @@ final class MirrorFileStoreTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: outside) }
         let plantedTraversalMediaURL = await store.mediaURL(videoId: "vid_ellipsis", fileName: "../secret.mp4")
         XCTAssertNil(plantedTraversalMediaURL)
-    }
-
-    func testMigrateAdoptsAlreadyMovedPublicFilesAfterCrash() async throws {
-        let store = DiskMirrorFileStore(rootURL: tempRoot)
-        let publicMediaName = DiskMirrorFileStore.publicMediaFileName(title: "Legacy Video", videoId: "vid_legacy", ext: "mp4")
-        let publicCapsPath = DiskMirrorFileStore.publicCaptionsRelativePath(title: "Legacy Video", videoId: "vid_legacy")
-        try FileManager.default.createDirectory(at: store.documentsDirectoryURL, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(
-            at: store.documentsDirectoryURL.appendingPathComponent("subtitles", isDirectory: true),
-            withIntermediateDirectories: true
-        )
-        let publicMediaURL = store.documentsDirectoryURL.appendingPathComponent(publicMediaName)
-        let maybePublicCapsURL = await store.publicCaptionsURL(relativePath: publicCapsPath)
-        let publicCapsURL = try XCTUnwrap(maybePublicCapsURL)
-        try Data("already-moved-video".utf8).write(to: publicMediaURL)
-        try Data("{\"cues\":[]}".utf8).write(to: publicCapsURL)
-
-        let rec = LocalItemRecord(
-            videoId: "vid_legacy",
-            state: .ready,
-            title: "Legacy Video",
-            sizeBytes: 19,
-            downloadedBytes: 19,
-            mediaExt: "mp4",
-            hasCaptions: true,
-            localFileName: "media.mp4",
-            captionsFileName: "captions.json",
-            updatedAt: 100
-        )
-
-        let migrated = await store.migrateLegacyFilesIfNeeded(localItems: ["vid_legacy": rec])
-        let updated = try XCTUnwrap(migrated["vid_legacy"])
-        XCTAssertEqual(updated.localFileName, publicMediaName)
-        XCTAssertEqual(updated.captionsFileName, publicCapsPath)
-
-        let migratedURL = await store.mediaURL(videoId: "vid_legacy", fileName: updated.localFileName!)
-        XCTAssertNotNil(migratedURL)
-        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(migratedURL)), Data("already-moved-video".utf8))
-        let migratedCaptions = await store.readCaptions(videoId: "vid_legacy", fileName: updated.captionsFileName)
-        XCTAssertEqual(migratedCaptions, Data("{\"cues\":[]}".utf8))
-
-        let missingIds = await store.reconcileExternalDeletions(localItems: migrated)
-        XCTAssertTrue(missingIds.isEmpty)
     }
 
     func testCleanupRemovesPublicFilesForRemovedRecordsByTitleAndId() async throws {

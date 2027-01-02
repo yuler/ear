@@ -60,7 +60,7 @@ mise run cli:dev               # debug-build `ear` into cli/target/debug/ear
 mise run cli:install           # build local CLI and symlink ~/.local/bin/ear (pass -- --release for release)
 mise run cli:install:prod      # download production CLI from GitHub Releases and symlink ~/.local/bin/ear
 mise run cli:status            # show active ~/.local/bin/ear mode (local vs prod) and version
-mise run desktop:dev           # rebuilds CLI (debug) then starts native desktop app (alias: run)
+mise run desktop:dev           # rebuilds CLI (debug) then starts native desktop app
 mise run desktop:install:prod  # download and install production Native Shell desktop app
 mise run macos:dev             # build & launch Debug `Ear Dev.app` under .build/macos/
 mise run macos:install         # build local Release `Ear Dev.app` (Canary) → /Applications/Ear Dev.app
@@ -70,7 +70,7 @@ mise run extension:install:prod # download production extension → ~/.local/sha
 mise run website:dev           # local static preview of website/public (http://localhost:8787)
 mise run dev                   # parallel all *:dev (cli + desktop + website)
 mise run test                  # run all *:test tasks
-mise run check                 # runs `nsh check desktop`
+mise run desktop:check         # runs `nsh check desktop`
 ```
 
 ### Linux Dependencies
@@ -89,7 +89,7 @@ GitHub writes: Cozilla41.
 
 ## CI & Release
 
-- **CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)): Runs on pull requests to `main`, installing tools via [mise](https://mise.jdx.dev) (`jdx/mise-action`) and running `mise run check` + `mise run test`.
+- **CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)): Runs on pull requests to `main`, installing tools via [mise](https://mise.jdx.dev) (`jdx/mise-action`) and running `mise run desktop:check` + `mise run test`.
 - **Website Deployment** ([.github/workflows/web-deploy.yml](.github/workflows/web-deploy.yml)): Publishes the static landing site (`website/public`) to GitHub Pages at `ear.yuler.dev` on pushes to `main` touching `website/public/**`, and whenever a `macos-v*` release triggers a redeploy. The macOS Native version and download link are stamped from the latest published `macos-v*` GitHub Release; other download links still resolve client-side via the GitHub API.
 - **Automated Trunk Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): Every merged PR or direct push to `main` (excluding pure doc changes) triggers an automated release. CI passes quality gates, resolves the next patch version, tags the commit, matrix-builds Linux x86_64, macOS aarch64, and Windows x86_64 packages with the bundled Rust `ear` CLI, outputs signed incremental OTA packages (`dev.yuler.ear-*.nshpkg`, ~200KB) + signed `latest.json` manifest via `nsh update-manifest`, and chains the native iOS TestFlight upload. See [docs/release-design.md](docs/release-design.md) for full architecture details.
 - **iOS TestFlight** ([.github/workflows/ios-testflight.yml](.github/workflows/ios-testflight.yml)): Triggered automatically by `release.yml`, by pushing a `v*` tag, or manually via `workflow_dispatch`. Generates `ios/Ear.xcodeproj` via XcodeGen, archives and exports the signed native SwiftUI IPA with `xcodebuild` on `macos-latest`, uploads to App Store Connect (`dev.yuler.ear`, App ID `6839099514`), and exits immediately (0 polling). External TestFlight distribution is handled by Flightdeck ([Join TestFlight](https://testflight.apple.com/join/qCAcBV77)). Use `mise run ios:testflight:check` to verify local TestFlight prerequisites.

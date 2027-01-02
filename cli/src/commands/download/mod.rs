@@ -782,12 +782,20 @@ mod tests {
         let lock_path = target.with_extension("download.lock");
 
         // Stale lock with nonexistent PID should be recovered automatically
-        fs::write(&lock_path, "99999999").unwrap();
+        fs::write(
+            &lock_path,
+            r#"{"pid":99999999,"source":"cli","startedAt":1}"#,
+        )
+        .unwrap();
         {
             let _guard = DownloadLock::acquire(&target, "cli").expect("stale lock should be recovered");
             assert!(lock_path.exists());
             // Re-acquiring while held by another live PID (e.g., PID 1) must fail
-            fs::write(&lock_path, "1").unwrap();
+            fs::write(
+                &lock_path,
+                r#"{"pid":1,"source":"cli","startedAt":1}"#,
+            )
+            .unwrap();
             let err = DownloadLock::acquire(&target, "desktop")
                 .err()
                 .expect("live PID lock must block")

@@ -39,7 +39,6 @@ public protocol MirrorFileStoring: Sendable {
         thumbnailFileName: String?,
         preserveStudyState: Bool
     ) async
-    func migrateLegacyFilesIfNeeded(localItems: [String: LocalItemRecord]) async -> [String: LocalItemRecord]
     func cleanupOrphanedPublicFiles(forRemovedItems localItems: [String: LocalItemRecord]) async
     func reconcileExternalDeletions(localItems: [String: LocalItemRecord]) async -> Set<String>
     func availableDeviceBytes() async -> Int64?
@@ -275,17 +274,10 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
     }
 
     public func readCaptions(videoId: String, fileName: String?) async -> Data? {
-        if let fileName, let url = publicCaptionsURL(relativePath: fileName),
-           let data = try? Data(contentsOf: url) {
-            return data
+        guard let fileName, let url = publicCaptionsURL(relativePath: fileName) else {
+            return nil
         }
-        if let dir = try? videoDir(videoId: videoId) {
-            let legacyURL = dir.appendingPathComponent("captions.json")
-            if let data = try? Data(contentsOf: legacyURL) {
-                return data
-            }
-        }
-        return nil
+        return try? Data(contentsOf: url)
     }
 
     public func writeSecondaryCaptions(videoId: String, title: String, data: Data) async throws -> String {
@@ -300,32 +292,16 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
     }
 
     public func readSecondaryCaptions(videoId: String, fileName: String?) async -> Data? {
-        if let fileName, let url = publicCaptionsURL(relativePath: fileName),
-           let data = try? Data(contentsOf: url) {
-            return data
+        guard let fileName, let url = publicCaptionsURL(relativePath: fileName) else {
+            return nil
         }
-        if let dir = try? videoDir(videoId: videoId) {
-            let legacyURL = dir.appendingPathComponent("captions.secondary.json")
-            if let data = try? Data(contentsOf: legacyURL) {
-                return data
-            }
-        }
-        return nil
+        return try? Data(contentsOf: url)
     }
 
     public func mediaURL(videoId: String, fileName: String) async -> URL? {
         guard isSafeSingleFileName(fileName) else { return nil }
         let publicURL = documentsDirectoryURL.appendingPathComponent(fileName)
-        if fm.fileExists(atPath: publicURL.path) {
-            return publicURL
-        }
-        if let dir = try? videoDir(videoId: videoId) {
-            let legacyURL = dir.appendingPathComponent(fileName)
-            if fm.fileExists(atPath: legacyURL.path) {
-                return legacyURL
-            }
-        }
-        return nil
+        return fm.fileExists(atPath: publicURL.path) ? publicURL : nil
     }
 
     public func writeThumbnail(videoId: String, title: String, data: Data) async throws -> String {
@@ -340,17 +316,11 @@ public actor DiskMirrorFileStore: MirrorFileStoring {
     }
 
     public func thumbnailURL(videoId: String, fileName: String) async -> URL? {
-        if let publicURL = publicPosterURL(relativePath: fileName),
-           fm.fileExists(atPath: publicURL.path) {
-            return publicURL
+        guard let publicURL = publicPosterURL(relativePath: fileName),
+              fm.fileExists(atPath: publicURL.path) else {
+            return nil
         }
-        if let dir = try? videoDir(videoId: videoId), isSafeSingleFileName(fileName) {
-            let legacyURL = dir.appendingPathComponent(fileName)
-            if fm.fileExists(atPath: legacyURL.path) {
-                return legacyURL
-            }
-        }
-        return nil
+        return publicURL
     }
 
     public func loadStudyState(videoId: String) async -> VideoStudyState {

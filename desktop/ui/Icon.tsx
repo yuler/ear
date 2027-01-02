@@ -11,7 +11,6 @@ import download from "./icons/download.svg";
 import ear from "./icons/ear.svg";
 import eye from "./icons/eye.svg";
 import eyeOff from "./icons/eye-off.svg";
-import film from "./icons/film.svg";
 import folder from "./icons/folder.svg";
 import headphones from "./icons/headphones.svg";
 import helpCircle from "./icons/help-circle.svg";
@@ -23,7 +22,6 @@ import link from "./icons/link.svg";
 import listChecks from "./icons/list-checks.svg";
 import loader from "./icons/loader.svg";
 import move from "./icons/move.svg";
-import music from "./icons/music.svg";
 import pause from "./icons/pause.svg";
 import play from "./icons/play.svg";
 import repeat from "./icons/repeat.svg";
@@ -59,7 +57,6 @@ const ICONS = {
   ear,
   eye,
   "eye-off": eyeOff,
-  film,
   folder,
   headphones,
   "help-circle": helpCircle,
@@ -71,7 +68,6 @@ const ICONS = {
   "list-checks": listChecks,
   loader,
   move,
-  music,
   pause,
   play,
   repeat,

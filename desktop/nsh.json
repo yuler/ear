@@ -29,7 +29,6 @@
   "theme": "theme.json",
   "capabilities": {
     "application": true,
-    "statusBar": true,
     "clipboard": true,
     "homeDir": true,
     "network": {
@@ -75,7 +74,6 @@
         "asset:/@ear/ear",
         "asset:/@ear/ear.exe",
         "ear.exe",
-        "yt-dlp",
         "ffmpeg",
         "df",
         "xdg-open",

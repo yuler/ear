@@ -1,7 +1,6 @@
 /* Localizable.strings — generated from Localizable.xcstrings for in-app language bundles. */
 
 "address_placeholder" = "电脑地址（例如 192.168.1.42）";
-"app_title" = "Ear";
 "appearance_dark" = "深色";
 "appearance_label" = "外观";
 "appearance_light" = "浅色";
@@ -29,7 +28,6 @@
 "close" = "关闭";
 "close_blocker" = "关闭遮挡";
 "code_placeholder" = "4 位配对码";
-"collapse" = "收起";
 "connect_button" = "连接并配对";
 "connected_chip" = "已连接 %@";
 "continue_learning" = "继续学习";
@@ -42,7 +40,6 @@
 "edit_note" = "编辑笔记";
 "expand" = "展开";
 "fullscreen" = "全屏播放";
-"pictureInPicture" = "画中画";
 "general_section" = "通用";
 "grid_view" = "网格";
 "hero_remaining_only" = "约剩 %lld 分钟";
@@ -119,7 +116,6 @@
 "reset_blocker" = "重置遮挡";
 "resolution" = "分辨率";
 "resume_play" = "继续播放";
-"retry" = "重试";
 "reveal_sentence" = "显示字幕";
 "save" = "保存";
 "scan_to_pair" = "扫码配对";
@@ -129,7 +125,6 @@
 "select_all" = "全选";
 "selected_count" = "已选 %lld";
 "selected_word" = "已选单词";
-"sentence_index_wpm" = "%lld/%lld · %lld wpm";
 "sentence_pause" = "单句暂停";
 "settings_title" = "设置";
 "site" = "来源";
@@ -173,7 +168,6 @@
 "unstar_word" = "取消收藏生词";
 "video_info" = "视频信息";
 "view_action" = "查看";
-"wpm_label" = "%lld wpm";
 "exit_fullscreen" = "退出全屏";
 "speed_boost_2x" = "2x 快进中";
 "resize_video_handle" = "调节视频高度";
@@ -187,7 +181,6 @@
 "reset_caption" = "重置字幕";
 "caption_placeholder" = "字幕预览";
 "airplay" = "投屏到电视";
-"airplaying_to" = "正在通过隔空播放投屏到 %@";
 "casting_to" = "正在投屏到 %@";
 "stop_casting" = "退出投屏";
 "cast_title" = "投屏到电视";

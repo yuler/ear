@@ -84,15 +84,6 @@ extension MirrorEngine: GroupPeerServerDataSource {
         if fm.fileExists(atPath: publicURL.path) {
             return (publicURL, rec.contentSha256, rec.mimeType)
         }
-        if let disk = files as? DiskMirrorFileStore {
-            let legacyURL = disk.rootURL
-                .appendingPathComponent("library", isDirectory: true)
-                .appendingPathComponent(videoId, isDirectory: true)
-                .appendingPathComponent(fileName)
-            if fm.fileExists(atPath: legacyURL.path) {
-                return (legacyURL, rec.contentSha256, rec.mimeType)
-            }
-        }
         return nil
     }
 
@@ -108,16 +99,6 @@ extension MirrorEngine: GroupPeerServerDataSource {
            fm.fileExists(atPath: publicURL.path) {
             return publicURL
         }
-        if let disk = files as? DiskMirrorFileStore {
-            let legacyName = secondary ? "captions.secondary.json" : "captions.json"
-            let legacyURL = disk.rootURL
-                .appendingPathComponent("library", isDirectory: true)
-                .appendingPathComponent(videoId, isDirectory: true)
-                .appendingPathComponent(legacyName)
-            if fm.fileExists(atPath: legacyURL.path) {
-                return legacyURL
-            }
-        }
         return nil
     }
 
@@ -131,15 +112,6 @@ extension MirrorEngine: GroupPeerServerDataSource {
         if let publicURL = resolvePublicRelativeURL(relPath, allowedSubdir: "posters"),
            fm.fileExists(atPath: publicURL.path) {
             return publicURL
-        }
-        if let disk = files as? DiskMirrorFileStore, Self.isSafeSingleFileName(relPath) {
-            let legacyURL = disk.rootURL
-                .appendingPathComponent("library", isDirectory: true)
-                .appendingPathComponent(videoId, isDirectory: true)
-                .appendingPathComponent(relPath)
-            if fm.fileExists(atPath: legacyURL.path) {
-                return legacyURL
-            }
         }
         return nil
     }

@@ -30,17 +30,14 @@ export interface ShellMessages {
   subtitles: string;
   primarySubtitle: string;
   secondarySubtitle: string;
-  subtitlesLabel: (name: string) => string;
   manual: string;
   auto: string;
   translated: string;
-  noSubtitles: string;
   secondaryNone: string;
   secondaryHintManual: string;
   secondaryHintTlang: string;
   secondaryHintNone: string;
   moreSubtitles: (n: number) => string;
-  fewerSubtitles: string;
   download: string;
   redownload: string;
   alreadyInLibrary: string;
@@ -54,7 +51,6 @@ export interface ShellMessages {
   libraryEmptyHint: string;
   librarySearchEmpty: (query: string) => string;
   clearSearch: string;
-  moreActions: string;
   playItem: string;
   openFolder: string;
   openDownloadFolder: string;
@@ -100,7 +96,6 @@ export interface ShellMessages {
   // Discover
   discoverSectionHint: string;
   browseDiscover: string;
-  allLanguages: string;
   english: string;
   japanese: string;
   allLevels: string;
@@ -180,17 +175,14 @@ const EN: ShellMessages = {
   subtitles: "Subtitles",
   primarySubtitle: "Primary",
   secondarySubtitle: "Secondary",
-  subtitlesLabel: (name) => `Subtitles: ${name}`,
   manual: "manual",
   auto: "auto",
   translated: "CC",
-  noSubtitles: "None",
   secondaryNone: "None",
   secondaryHintManual: "Auto-matched native manual track",
   secondaryHintTlang: "Auto-translated via YouTube",
   secondaryHintNone: "Primary subtitle only",
   moreSubtitles: (n) => `+${n} more`,
-  fewerSubtitles: "Less",
   download: "Download",
   redownload: "Re-download",
   alreadyInLibrary: "In library",
@@ -203,7 +195,6 @@ const EN: ShellMessages = {
   libraryEmptyHint: "Paste a YouTube link above, or pick a curated video below.",
   librarySearchEmpty: (query) => `No items matching “${query}”`,
   clearSearch: "Clear search",
-  moreActions: "More actions",
   playItem: "Play",
   openFolder: "Open folder",
   openDownloadFolder: "Open download folder",
@@ -248,7 +239,6 @@ const EN: ShellMessages = {
 
   discoverSectionHint: "Curated picks — click to configure & download",
   browseDiscover: "Browse all",
-  allLanguages: "All",
   english: "English",
   japanese: "Japanese",
   allLevels: "All levels",
@@ -326,17 +316,14 @@ const ZH: ShellMessages = {
   subtitles: "字幕",
   primarySubtitle: "主字幕",
   secondarySubtitle: "副字幕",
-  subtitlesLabel: (name) => `字幕：${name}`,
   manual: "人工",
   auto: "自动",
   translated: "机翻",
-  noSubtitles: "无",
   secondaryNone: "不下载",
   secondaryHintManual: "已按母语偏好自动匹配人工轨道",
   secondaryHintTlang: "无母语轨道，自动使用 YouTube 机翻补齐",
   secondaryHintNone: "本次仅下载主字幕（单语模式）",
   moreSubtitles: (n) => `+${n} 更多`,
-  fewerSubtitles: "收起",
   download: "下载",
   redownload: "重新下载",
   alreadyInLibrary: "已在媒体库",
@@ -349,7 +336,6 @@ const ZH: ShellMessages = {
   libraryEmptyHint: "在上方粘贴 YouTube 链接，或从下方精选素材中挑选。",
   librarySearchEmpty: (query) => `没有找到匹配「${query}」的内容`,
   clearSearch: "清空搜索",
-  moreActions: "更多操作",
   playItem: "播放",
   openFolder: "打开文件夹",
   openDownloadFolder: "打开下载目录",
@@ -394,7 +380,6 @@ const ZH: ShellMessages = {
 
   discoverSectionHint: "精选素材，点击预览配置后下载",
   browseDiscover: "查看全部",
-  allLanguages: "全部",
   english: "英语",
   japanese: "日语",
   allLevels: "全部等级",

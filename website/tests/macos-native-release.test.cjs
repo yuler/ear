@@ -192,29 +192,3 @@ test('syncLatestRelease points extension download links at extension-latest when
   assert.equal(elements.get('dl-ext-chrome-link').href, 'https://example.com/ext-chrome.zip');
   assert.equal(elements.get('dl-ext-firefox-link').href, 'https://example.com/ext-firefox.zip');
 });
-
-test('syncLatestRelease keeps legacy latest extension links before extension-latest exists', async () => {
-  const { ctx, elements } = loadMain({
-    fetchImpl: async (url) => {
-      if (String(url).includes('/releases/macos/version.json')) {
-        return { ok: true, json: async () => STAMPED_NATIVE };
-      }
-      if (String(url).endsWith('/releases/latest')) {
-        return {
-          ok: true,
-          json: async () => ({
-            tag_name: 'v0.0.124',
-            assets: [
-              { name: 'ear-extension-chrome.zip', browser_download_url: 'https://example.com/legacy-chrome.zip' },
-            ],
-          }),
-        };
-      }
-      return { ok: true, json: async () => ([{ tag_name: 'v0.0.124', draft: false, assets: [] }]) };
-    },
-  });
-
-  await ctx.syncLatestRelease();
-
-  assert.equal(elements.get('dl-ext-chrome-link').href, 'https://example.com/legacy-chrome.zip');
-});

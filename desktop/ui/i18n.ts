@@ -39,7 +39,6 @@ export interface I18nMessages {
   seekProgress: string;
   subtitleBlocker: string;
   toggleSubtitleBlocker: string;
-  subtitlesPanel: string;
   showSubtitlesPanel: string;
   hideSubtitlesPanel: string;
   switchToSideLayout: string;
@@ -75,7 +74,6 @@ export interface I18nMessages {
   selectedWord: string;
   revealSentence: string;
   hideSentence: string;
-  blindPeekHint: string;
   notePlaceholder: string;
   rawSubtitles: string;
   rawCuesTab: string;
@@ -118,7 +116,6 @@ export interface I18nMessages {
   settingsAppearanceSystem: string;
   settingsLanguage: string;
   settingsSecondarySubtitle: string;
-  settingsSecondarySubtitleDesc: string;
   settingsSecondaryAuto: string;
   settingsSecondaryOff: string;
   settingsDefaultQuality: string;
@@ -200,7 +197,6 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     seekProgress: "Seek video progress",
     subtitleBlocker: "Blocker",
     toggleSubtitleBlocker: "Toggle subtitle blocker (Shift+B)",
-    subtitlesPanel: "Subtitles",
     showSubtitlesPanel: "Show subtitles (C)",
     hideSubtitlesPanel: "Hide subtitles (C)",
     switchToSideLayout: "Switch to side-by-side layout",
@@ -232,7 +228,6 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     selectedWord: "Selected word",
     revealSentence: "Reveal sentence",
     hideSentence: "Mask sentence",
-    blindPeekHint: "Tap masked words to peek, or press M to reveal all",
     notePlaceholder: "Jot down a quick note for this sentence…",
     rawSubtitles: "Raw subtitles",
     rawCuesTab: "Raw Cues",
@@ -274,7 +269,6 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     settingsAppearanceSystem: "System",
     settingsLanguage: "Language",
     settingsSecondarySubtitle: "Secondary subtitle",
-    settingsSecondarySubtitleDesc: "Auto-paired native translation when downloading",
     settingsSecondaryAuto: "Follow app language",
     settingsSecondaryOff: "Off",
     settingsDefaultQuality: "Default quality",
@@ -354,7 +348,6 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     seekProgress: "拖动调整进度",
     subtitleBlocker: "拦截字幕条",
     toggleSubtitleBlocker: "切换拦截字幕条 (Shift+B)",
-    subtitlesPanel: "字幕区",
     showSubtitlesPanel: "显示字幕区 (C)",
     hideSubtitlesPanel: "隐藏字幕区 (C)",
     switchToSideLayout: "切换左右布局",
@@ -386,7 +379,6 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     selectedWord: "已选单词",
     revealSentence: "显示当前句",
     hideSentence: "重新打码",
-    blindPeekHint: "点击词块逐词揭晓，或按 M 显示整句",
     notePlaceholder: "给这一句记条简短笔记…",
     rawSubtitles: "原始字幕数据",
     rawCuesTab: "原始 Cues",
@@ -427,7 +419,6 @@ export const MESSAGES: Record<EarLocale, I18nMessages> = {
     settingsAppearanceSystem: "跟随系统",
     settingsLanguage: "界面语言",
     settingsSecondarySubtitle: "默认副字幕",
-    settingsSecondarySubtitleDesc: "下载时自动配对的母语翻译轨道",
     settingsSecondaryAuto: "跟随界面语言",
     settingsSecondaryOff: "关闭",
     settingsDefaultQuality: "默认清晰度",

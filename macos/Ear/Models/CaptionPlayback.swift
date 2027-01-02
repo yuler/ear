@@ -427,8 +427,4 @@ public enum CaptionPlayback {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
         return formatTime(Int(seconds * 1000.0))
     }
-
-    public static func formatTimeRange(startMs: Int, endMs: Int) -> String {
-        "\(formatTime(startMs)) - \(formatTime(endMs))"
-    }
 }

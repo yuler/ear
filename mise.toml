@@ -54,12 +54,10 @@ run = "bash scripts/import-prod.sh"
 
 [tasks."cli:dev"]
 description = "Debug-build Ear CLI for development (keeps ~/.local/bin/ear untouched)"
-alias = ["build-cli-dev"]
 run = "cargo build --manifest-path cli/Cargo.toml"
 
 [tasks."cli:build"]
 description = "Release-build Ear CLI into cli/target/release/ear (keeps ~/.local/bin/ear untouched)"
-alias = ["build-cli"]
 run = "cargo build --release --manifest-path cli/Cargo.toml"
 
 [tasks."cli:install"]
@@ -86,13 +84,11 @@ run = "cargo clean --manifest-path cli/Cargo.toml"
 
 [tasks."desktop:dev"]
 description = "Rebuild CLI (debug) then start native host"
-alias = ["run"]
 depends = ["cli:dev"]
 run = 'PATH="$PWD/cli/target/debug:$PATH" nsh run desktop'
 
 [tasks."desktop:check"]
 description = "Run TypeScript and styling checks on Native Shell desktop app"
-alias = ["check"]
 run = "nsh check desktop"
 
 [tasks."desktop:test"]
