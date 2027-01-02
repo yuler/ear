@@ -78,27 +78,6 @@ final class PlayerPullDownState {
     var isDragging: Bool = false
     private var hapticFired = false
 
-    func handleChanged(_ translationY: CGFloat) {
-        isDragging = true
-        offset = PlayerPullDownDismissMath.visualOffset(for: translationY)
-        horizontalOffset = 0
-        collapseProgress = PlayerPullDownDismissMath.interactiveProgress(for: offset)
-        updateHaptic(reachedThreshold: translationY >= PlayerPullDownDismissMath.dismissDistanceThreshold)
-    }
-
-    func handleEnded(translationY: CGFloat, predictedY: CGFloat, onDismiss: () -> Void) {
-        hapticFired = false
-        isDragging = false
-        if PlayerPullDownDismissMath.shouldDismiss(
-            translationY: translationY,
-            predictedEndTranslationY: predictedY
-        ) {
-            onDismiss()
-        } else {
-            resetInteractive()
-        }
-    }
-
     func handleEdgeSwipeChanged(_ translationX: CGFloat) {
         isDragging = true
         let clamped = max(0, translationX)

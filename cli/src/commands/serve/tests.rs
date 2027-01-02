@@ -329,7 +329,7 @@ fn catalog_scan_parses_desktop_metadata_fields() {
 }
 
 #[test]
-fn pairing_lockout_stays_locked_until_manual_recovery_and_migrates_legacy_tokens() {
+fn pairing_lockout_stays_locked_until_manual_recovery() {
     let tmp = std::env::temp_dir().join(format!(
         "ear-serve-lockout-{}-{}",
         std::process::id(),
@@ -338,28 +338,6 @@ fn pairing_lockout_stays_locked_until_manual_recovery_and_migrates_legacy_tokens
     fs::create_dir_all(&tmp).unwrap();
     let state_path = tmp.join("mirror-state.json");
 
-    // Seed legacy plaintext token state to verify one-time migration to tokenSha256.
-    let legacy_token = "legacy-secret-token-value-1234567890";
-    fs::write(
-        &state_path,
-        serde_json::to_string(&json!({
-            "serverId": "srv-legacy",
-            "serverName": "Lockout Test Mac",
-            "devices": [{
-                "id": "paired-device",
-                "name": "Old iPhone",
-                "token": legacy_token,
-                "pairedAt": 1,
-                "lastSeenAt": 1,
-                "syncedCount": 0,
-                "totalCount": 0,
-                "background": false
-            }]
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-
     let mut st = MirrorState::load_or_init(
         state_path.clone(),
         Some("Lockout Test Mac".to_string()),
@@ -367,13 +345,6 @@ fn pairing_lockout_stays_locked_until_manual_recovery_and_migrates_legacy_tokens
         7890,
     )
     .unwrap();
-
-    // Legacy token still authenticates via its migrated SHA-256 digest, and plaintext is gone from disk.
-    assert_eq!(st.verify_token(legacy_token).as_deref(), Some("paired-device"));
-    let persisted = fs::read_to_string(&state_path).unwrap();
-    assert!(!persisted.contains(legacy_token));
-    assert!(persisted.contains("tokenSha256"));
-    st.devices.clear();
 
     let t0 = 1_700_000_000u64;
     st.reopen_pairing_at(t0).unwrap();

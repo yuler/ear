@@ -162,9 +162,7 @@ public final class MirrorEngine {
         catalogs = data.catalogs
         studyProgress = data.studyProgress
         group = data.group
-
-        let migrated = await files.migrateLegacyFilesIfNeeded(localItems: data.localItems)
-        localItems = migrated
+        localItems = data.localItems
         await loadStudySyncStateOnHydrate()
         await backfillStudyProgressIfNeeded()
         await files.cleanupOrphanedPublicFiles(forRemovedItems: localItems)

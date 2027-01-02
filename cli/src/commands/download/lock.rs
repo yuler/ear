@@ -58,20 +58,13 @@ pub fn lock_path_for(output_path: &Path) -> PathBuf {
     output_path.with_extension("download.lock")
 }
 
-/// Parse lock file contents: supports JSON `DownloadLockInfo` and legacy plain-PID files.
+/// Parse JSON `DownloadLockInfo` lock file contents.
 pub fn parse_lock_contents(contents: &str) -> Option<DownloadLockInfo> {
     let trimmed = contents.trim();
     if trimmed.is_empty() {
         return None;
     }
-    if let Ok(info) = serde_json::from_str::<DownloadLockInfo>(trimmed) {
-        return Some(info);
-    }
-    trimmed.parse::<u32>().ok().map(|pid| DownloadLockInfo {
-        pid,
-        source: default_source(),
-        started_at: 0,
-    })
+    serde_json::from_str::<DownloadLockInfo>(trimmed).ok()
 }
 
 pub struct DownloadLock {
@@ -206,20 +199,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_json_and_legacy_pid_lock_contents() {
+    fn parses_json_lock_contents() {
         let json_lock = r#"{"pid":1234,"source":"extension","startedAt":1700000000000}"#;
         let parsed = parse_lock_contents(json_lock).unwrap();
         assert_eq!(parsed.pid, 1234);
         assert_eq!(parsed.source, "extension");
         assert_eq!(parsed.started_at, 1700000000000);
 
-        let legacy = parse_lock_contents("4242\n").unwrap();
-        assert_eq!(legacy.pid, 4242);
-        assert_eq!(legacy.source, "cli");
-        assert_eq!(legacy.started_at, 0);
-
         assert!(parse_lock_contents("").is_none());
-        assert!(parse_lock_contents("not-a-pid").is_none());
+        assert!(parse_lock_contents("not-json").is_none());
     }
 
     #[test]
@@ -229,8 +217,12 @@ mod tests {
         let target = temp_dir.join("sample.mp4");
         let lock_path = lock_path_for(&target);
 
-        // Stale legacy lock with nonexistent PID should be recovered automatically
-        fs::write(&lock_path, "99999999").unwrap();
+        // Stale lock with nonexistent PID should be recovered automatically
+        fs::write(
+            &lock_path,
+            r#"{"pid":99999999,"source":"cli","startedAt":1}"#,
+        )
+        .unwrap();
         {
             let _guard =
                 DownloadLock::acquire(&target, "extension").expect("stale lock should be recovered");

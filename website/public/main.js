@@ -142,14 +142,21 @@ function initLang() {
 }
 
 // ── 4. Upgrade download links to direct GitHub Release assets ──
-function pickAssets(release) {
+function pickDesktopAssets(release) {
+  const assets = {};
+  for (const { name = "", browser_download_url: url } of release.assets || []) {
+    if (/macos.*\.zip$/i.test(name) || /\.dmg$/i.test(name)) assets.mac = url;
+    else if (/windows.*\.zip$/i.test(name) || /\.exe$/i.test(name)) assets.windows = url;
+    else if (/linux.*\.tar\.gz$/i.test(name) || /\.AppImage$/i.test(name)) assets.linux = url;
+  }
+  return assets;
+}
+
+function pickExtensionAssets(release) {
   const assets = {};
   for (const { name = "", browser_download_url: url } of release.assets || []) {
     if (/ear-extension-chrome.*\.zip$/i.test(name)) assets.extChrome = url;
     else if (/ear-extension-firefox.*\.zip$/i.test(name)) assets.extFirefox = url;
-    else if (/macos.*\.zip$/i.test(name) || /\.dmg$/i.test(name)) assets.mac = url;
-    else if (/windows.*\.zip$/i.test(name) || /\.exe$/i.test(name)) assets.windows = url;
-    else if (/linux.*\.tar\.gz$/i.test(name) || /\.AppImage$/i.test(name)) assets.linux = url;
   }
   return assets;
 }
@@ -193,16 +200,12 @@ async function syncLatestRelease() {
       versionEl.textContent = release.tag_name;
       versionEl.hidden = false;
     }
-    state.assets = pickAssets(release);
-    // Per-product releases: extension zips live on the rolling extension-latest
-    // release, or on the legacy monolithic v* latest release before the first
-    // extension-v* release. Prefer extension-latest when it exists.
+    state.assets = pickDesktopAssets(release);
+    // Extension zips live on the rolling extension-latest release.
     if (listRes.status === "fulfilled" && Array.isArray(listRes.value)) {
       const ext = listRes.value.find((r) => r && !r.draft && r.tag_name === "extension-latest");
       if (ext) {
-        const extAssets = pickAssets(ext);
-        if (extAssets.extChrome) state.assets.extChrome = extAssets.extChrome;
-        if (extAssets.extFirefox) state.assets.extFirefox = extAssets.extFirefox;
+        Object.assign(state.assets, pickExtensionAssets(ext));
       }
     }
     const map = {

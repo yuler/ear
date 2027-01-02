@@ -60,7 +60,7 @@ mise run cli:dev               # debug-build `ear` into cli/target/debug/ear
 mise run cli:install           # build local CLI and symlink ~/.local/bin/ear (pass -- --release for release)
 mise run cli:install:prod      # download production CLI from GitHub Releases and symlink ~/.local/bin/ear
 mise run cli:status            # show active ~/.local/bin/ear mode (local vs prod) and version
-mise run desktop:dev           # rebuilds CLI (debug) then starts native desktop app (alias: run)
+mise run desktop:dev           # rebuilds CLI (debug) then starts native desktop app
 mise run desktop:install:prod  # download and install production Native Shell desktop app
 mise run macos:dev             # build & launch Debug `Ear Dev.app` under .build/macos/
 mise run macos:install         # build local Release `Ear Dev.app` (Canary) → /Applications/Ear Dev.app
@@ -70,7 +70,7 @@ mise run extension:install:prod # download production extension → ~/.local/sha
 mise run website:dev           # local static preview of website/public (http://localhost:8787)
 mise run dev                   # parallel all *:dev (cli + desktop + website)
 mise run test                  # run all *:test tasks
-mise run check                 # runs `nsh check desktop`
+mise run desktop:check         # runs `nsh check desktop`
 ```
 
 ### Linux Dependencies

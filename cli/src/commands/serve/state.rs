@@ -121,22 +121,10 @@ impl MirrorState {
                         )
                     };
 
-                let migrated: Vec<PairedDevice> = p
+                let devices: Vec<PairedDevice> = p
                     .devices
                     .into_iter()
-                    .filter_map(|mut dev| {
-                        if dev.id.trim().is_empty() || is_device_revoked(&revocations, &dev.id) {
-                            return None;
-                        }
-                        if dev.token_sha256.is_empty() {
-                            if let Some(legacy) = dev.token.take().filter(|t| !t.is_empty()) {
-                                dev.token_sha256 = sha256_bytes(legacy.as_bytes());
-                            }
-                        } else {
-                            dev.token = None;
-                        }
-                        Some(dev)
-                    })
+                    .filter(|dev| !dev.id.trim().is_empty() && !is_device_revoked(&revocations, &dev.id))
                     .collect();
 
                 let manual = p
@@ -153,7 +141,7 @@ impl MirrorState {
                     group_key_version,
                     manual,
                     revocations,
-                    migrated,
+                    devices,
                 )
             }
             None => (
@@ -345,7 +333,6 @@ impl MirrorState {
             role: DeviceRole::Mobile,
             endpoints: Vec::new(),
             token_sha256,
-            token: None,
             paired_at: now,
             last_seen_at: now,
             synced_count: 0,

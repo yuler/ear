@@ -15,7 +15,6 @@ function Install-Ear {
   $InstallDir = Join-Path $env:LOCALAPPDATA "Ear"
   $DataDir = Join-Path $env:APPDATA "dev.yuler.ear"
   $AssetBinDir = Join-Path $InstallDir "nsh\assets\@ear"
-  $BinDir = Join-Path $InstallDir "bin"
   $Shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Ear.lnk"
   $ProgressPreference = "SilentlyContinue"
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -41,7 +40,7 @@ function Install-Ear {
     if (Test-Path $Shortcut) { Remove-Item -Force $Shortcut }
     $kept = Get-UserPathEntries | Where-Object {
       $entry = $_.TrimEnd("\")
-      $entry -ne $AssetBinDir -and $entry -ne $BinDir -and $entry -ne $InstallDir
+      $entry -ne $AssetBinDir -and $entry -ne $InstallDir
     }
     [Environment]::SetEnvironmentVariable("Path", ($kept -join ";"), "User")
     if ($env:EAR_PURGE -eq "1") {
@@ -113,7 +112,6 @@ function Install-Ear {
     Assert-NotRunning
     $Stage = Join-Path $TempDir "stage"
     Expand-Archive -Path $ZipPath -DestinationPath $Stage -Force
-    # Releases up to v0.0.77 ship only Ear.exe (the CLI itself); newer bundles separate the CLI into a subdirectory.
     if (-not (Test-Path -LiteralPath (Join-Path $Stage "Ear.exe"))) {
       throw "Unexpected package layout: Ear.exe not found. Aborting install."
     }
@@ -125,12 +123,10 @@ function Install-Ear {
   }
 
   $Exe = Join-Path $InstallDir "Ear.exe"
-  # Bundled CLI in nsh\assets\@ear\ (current) or bin\ (v0.0.80–v0.0.83); fallback to root Ear.exe on older releases.
-  $CliExe = @(
-    (Join-Path $AssetBinDir "ear.exe"),
-    (Join-Path $BinDir "ear.exe"),
-    $Exe
-  ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  $CliExe = Join-Path $AssetBinDir "ear.exe"
+  if (-not (Test-Path -LiteralPath $CliExe)) {
+    throw "Unexpected package layout: bundled ear.exe not found at $CliExe. Aborting install."
+  }
   $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
   $link.TargetPath = $Exe
   $link.WorkingDirectory = $InstallDir

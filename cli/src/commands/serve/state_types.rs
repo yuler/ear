@@ -25,9 +25,6 @@ pub struct PairedDevice {
     pub endpoints: Vec<DeviceEndpoint>,
     #[serde(default)]
     pub token_sha256: String,
-    /// Legacy plaintext token accepted only during one-time migration on load; never written back.
-    #[serde(default, skip_serializing)]
-    pub(crate) token: Option<String>,
     pub paired_at: u64,
     pub last_seen_at: u64,
     pub synced_count: usize,
@@ -54,7 +51,6 @@ impl PairedDevice {
             role,
             endpoints,
             token_sha256: String::new(),
-            token: None,
             paired_at: now,
             last_seen_at: now,
             synced_count: 0,
@@ -93,7 +89,6 @@ impl PairedDevice {
             role: m.role,
             endpoints: m.endpoints.clone(),
             token_sha256,
-            token: None,
             paired_at: m.joined_at,
             last_seen_at: m.last_seen_at,
             synced_count: m.synced_count,

@@ -54,13 +54,6 @@ export function toVideoSrc(path: string | null | undefined): string | null {
   return trimmed;
 }
 
-/** @deprecated Use toVideoSrc — nsh Video wants bare paths, not file://. */
-export function toFileUrl(path: string | null | undefined): string | null {
-  const src = toVideoSrc(path);
-  if (!src) return null;
-  return src.startsWith("file://") ? src : `file://${src}`;
-}
-
 /** Prefer local video, then local audio, as a bare path for in-app `<Video>`. */
 export function localMediaFileUrl(entry: {
   videoPath?: string | null;

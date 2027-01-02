@@ -1,7 +1,6 @@
 /* Localizable.strings — generated from Localizable.xcstrings for in-app language bundles. */
 
 "address_placeholder" = "Computer address (e.g. 192.168.1.42)";
-"app_title" = "Ear";
 "appearance_dark" = "Dark";
 "appearance_label" = "Appearance";
 "appearance_light" = "Light";
@@ -29,7 +28,6 @@
 "close" = "Close";
 "close_blocker" = "Close blocker";
 "code_placeholder" = "4-digit code";
-"collapse" = "Collapse";
 "connect_button" = "Connect & Pair";
 "connected_chip" = "Connected to %@";
 "continue_learning" = "Continue Learning";
@@ -42,7 +40,6 @@
 "edit_note" = "Edit Note";
 "expand" = "Expand";
 "fullscreen" = "Fullscreen";
-"pictureInPicture" = "Picture in Picture";
 "general_section" = "General";
 "grid_view" = "Grid";
 "hero_remaining_only" = "~%lld min left";
@@ -119,7 +116,6 @@
 "reset_blocker" = "Reset blocker";
 "resolution" = "Resolution";
 "resume_play" = "Resume Playback";
-"retry" = "Retry";
 "reveal_sentence" = "Reveal Sentence";
 "save" = "Save";
 "scan_to_pair" = "Scan QR to Pair";
@@ -129,7 +125,6 @@
 "select_all" = "Select All";
 "selected_count" = "%lld Selected";
 "selected_word" = "Selected Word";
-"sentence_index_wpm" = "%lld/%lld · %lld wpm";
 "sentence_pause" = "Sentence Pause";
 "settings_title" = "Settings";
 "site" = "Site";
@@ -173,7 +168,6 @@
 "unstar_word" = "Unstar Word";
 "video_info" = "Video Info";
 "view_action" = "View";
-"wpm_label" = "%lld wpm";
 "exit_fullscreen" = "Exit Fullscreen";
 "speed_boost_2x" = "2x Speed";
 "resize_video_handle" = "Resize Video Height";
@@ -187,7 +181,6 @@
 "reset_caption" = "Reset captions";
 "caption_placeholder" = "Caption preview";
 "airplay" = "Cast to TV";
-"airplaying_to" = "Playing on %@ via AirPlay";
 "casting_to" = "Casting to %@";
 "stop_casting" = "Exit Cast";
 "cast_title" = "Cast to TV";
